@@ -516,7 +516,7 @@ void nr_occ_begin(VkCommandBuffer cb, int in_pass) {
     nrv.vkCmdBeginQuery(cb, s->oq, (uint32_t)s->noq, N.oq_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0); g_oq_open = 1;
 }
 void nr_occ_end(VkCommandBuffer cb) { nr_sub *s = g_nr_sub; if (g_oq_open && s) { nrv.vkCmdEndQuery(cb, s->oq, (uint32_t)s->noq); s->noq++; g_oq_open = 0; } }
-static void oq_apply(nr_sub *s, const nr_cpu_write *w) {   // completion, in submission order
+static void oq_apply(nr_sub *s, const nr_cpu_write *w, rt_vals *rv, int *rvf) {   // completion, in submission order (rv / rvf: sub_done's timestamps, fetched once)
     if (w->oqm == OQ_ZERO) { g_oq_acc = 0; return; }
     uint64_t sum = w->oqu ? OQ_UNSURE : 0;
     if (w->oqn) { uint64_t r[OQ_PER];
@@ -529,14 +529,14 @@ static void oq_apply(nr_sub *s, const nr_cpu_write *w) {   // completion, in sub
     g_oq_stat[0]++; if (w->oqu) g_oq_stat[1]++; if (!g_oq_acc) g_oq_stat[3]++;
     if (g_oq_stat[0] == 60 || g_oq_stat[0] % 3600 == 0) NLOG("occlusion queries: %llu reports, %llu of them unsure (read visible), %llu read 0 (hidden); %llu draws counted",
         (unsigned long long)g_oq_stat[0], (unsigned long long)g_oq_stat[1], (unsigned long long)g_oq_stat[3], (unsigned long long)g_oq_stat[2]);
-    uint64_t t = guest_ticks(); if (w->value && s->rq) t = report_time(s, w->value, t); if (t < g_rt_last) t = g_rt_last; g_rt_last = t;
+    uint64_t t = guest_ticks(); if (w->value && s->rq) { if (!*rvf) { *rvf = 1; rt_fetch(s, rv); } t = report_time(s, rv, (uint32_t)w->value, t); } if (t < g_rt_last) t = g_rt_last; g_rt_last = t;
     uint64_t rec[2] = { g_oq_acc, t }; memcpy(w->ptr, rec, sizeof rec);
 }
 static void sub_done(nr_sub *s) {   // its fence passed: the CPU side of its events, then it is free
     gpu_time(s); nr_frame_gpu_pending(s->frame, -1);
     rt_vals rv; rv.ok = 0; int rvf = 0;
     for (int i = 0; i < s->ncw; i++) { nr_cpu_write *w = &s->cw[i];
-        if (w->mode == 3) oq_apply(s, w);
+        if (w->mode == 3) oq_apply(s, w, &rv, &rvf);
         else if (w->mode == 1) __atomic_fetch_add((uint32_t *)w->ptr, w->value, __ATOMIC_SEQ_CST);
         else if (w->mode == 2) {   // a counter report: occlusion counts are not measured (reported as visible, as the older engine does); timestamps on the guest's clock
             uint32_t type = w->value & 0xffffu, q = w->value >> 16; uint64_t t = guest_ticks();
