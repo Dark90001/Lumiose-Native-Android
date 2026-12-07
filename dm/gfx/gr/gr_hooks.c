@@ -369,6 +369,9 @@ void zae_dispatch(uint8_t *ctx, int32_t x, int32_t y, int32_t z); void zae_draw_
 void zae_draw_arrays_instanced(uint8_t *ctx, int32_t count, int32_t inst, int32_t first, int32_t base_inst);
 void zae_draw_elements(uint8_t *ctx, int32_t count, uint32_t first_index, int32_t base_vertex);
 void zae_draw_elements_instanced(uint8_t *ctx, int32_t count, int32_t inst, uint32_t first_index, int32_t base_vertex, int32_t base_inst);
+void zae_bind_ubo(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *e); void zae_bind_ssbo(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *e);
+void zae_bind_texture(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *tex, const uint8_t *smp, int32_t *tid, int32_t *sid);
+void zae_bind_vertex_buffer(uint8_t *ctx, uint32_t idx, const uint8_t *e);
 static const gr_hook_m k_hooks[] = {
 #include "gr_hooks.inc"
 #include "gr_hooks_za.inc"   // (Legends: Z-A: gr_table.py --za)

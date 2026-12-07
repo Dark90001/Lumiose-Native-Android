@@ -9,6 +9,7 @@
 #include "gr.h"
 #include "gr_cl.h"
 #include <stdint.h>
+#include <string.h>
 
 void *gr_nvn_put(void *cb, uint16_t op, uint32_t payload);
 
@@ -55,4 +56,65 @@ void zae_draw_elements_instanced(uint8_t *ctx, int32_t count, int32_t inst, uint
     grc_draw_indexed *g = gr_nvn_put(cb, GRC_DRAW_INDEXED, sizeof *g);
     if (g) *g = (grc_draw_indexed){ (int32_t)p, (int32_t)t, count, base_vertex, inst, base_inst, a };
     else ZA_GFN(ZS_DRAW_ELEM_INST, void (*)(void *, uint32_t, uint32_t, int32_t, uint64_t, int32_t, int32_t, int32_t))(cb, p, t, count, a, base_vertex, base_inst, inst);
+}
+
+// ---------- The encoder's binds (main+0x18b7a30.., read from the instructions 12-07). A resource entry e ({u8 valid; ...}, 16 bytes) resolves to its object through
+//   the game's own lookup on *ctx (main+0x18a4da4 buffers and textures, +0x18a4d4c samplers: called as they are); a buffer object's +0x20 is the NVNbuffer, whose
+//   address and size are queries. A stage bit maps to the NVN stage as the game's jump tables (main+0x331339c, +0x33133dc): 1 vertex 0, 2 fragment 1, 4 geometry 2,
+//   8 tess control 3, 0x10 tess evaluation 4, 0x20 compute 5, any other 1; the bits are walked from 1 while not above the mask ----------
+enum { ZS_BUF_ADDRESS = 0x3f9a4f8, ZS_BUF_SIZE = 0x3f9a520, ZS_TEX_HANDLE = 0x3f9a108, ZS_BIND_VBUF = 0x3f9ac98, ZS_BIND_UBO = 0x3f9aca8, ZS_BIND_SSBO = 0x3f9acd0,
+       ZS_BIND_TEX = 0x3f9ace8 };
+#define ZA_FN(off, type) ((type)(void *)(g_gr_main + (off)))
+static const uint8_t *zae_res(const uint8_t *ctx, const uint8_t *e) { return ZA_FN(0x18a4da4, const uint8_t *(*)(void *, const uint8_t *))(*(void *const *)ctx, e); }
+static const uint8_t *zae_smp(const uint8_t *ctx, const uint8_t *e) { return ZA_FN(0x18a4d4c, const uint8_t *(*)(void *, const uint8_t *))(*(void *const *)ctx, e); }
+static uint64_t zae_buf_address(void *buf) { return ZA_GFN(ZS_BUF_ADDRESS, uint64_t (*)(void *))(buf); }   // nvnBufferGetAddress
+static uint64_t zae_buf_size(void *buf) { return ZA_GFN(ZS_BUF_SIZE, uint64_t (*)(void *))(buf); }         // nvnBufferGetSize
+static uint32_t zae_stage(uint32_t bit) {
+    switch (bit) { case 1: return 0; case 4: return 2; case 8: return 3; case 0x10: return 4; case 0x20: return 5; default: return 1; }
+}
+static void zae_buffers(uint8_t *ctx, int storage, uint32_t bits, int32_t slot, const uint8_t *e) {
+    if (!e[0]) return;
+    void *buf = *(void *const *)(zae_res(ctx, e) + 0x20), *cb = ZAE_CB(ctx);
+    for (uint32_t bit = 1; bits && bit && bit <= bits; bit <<= 1) {
+        if (!(bits & bit)) continue;
+        uint32_t st = zae_stage(bit); uint64_t a = zae_buf_address(buf), n = zae_buf_size(buf);
+        grc_buf *g = gr_nvn_put(cb, storage ? GRC_STORAGE_BUFFER : GRC_CONSTANT_BUFFER, sizeof *g);
+        if (g) *g = (grc_buf){ slot, (int32_t)st, a, n };
+        else ZA_GFN(storage ? ZS_BIND_SSBO : ZS_BIND_UBO, void (*)(void *, uint32_t, int32_t, uint64_t, uint64_t))(cb, st, slot, a, n);
+    }
+}
+// main+0x18b7a30 / +0x18b7b50: a uniform / storage buffer (entry e) for each stage bit
+void zae_bind_ubo(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *e) { zae_buffers(ctx, 0, bits, slot, e); }
+void zae_bind_ssbo(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *e) { zae_buffers(ctx, 1, bits, slot, e); }
+// main+0x18b7df0: a texture with its sampler. The IDs are cached back through tid / sid (negative: not yet; taken when the texture entry is valid: the texture
+//   object's +0x88, the sampler object's +0x68); the handle (nvnDeviceGetTextureHandle on *ctx + 0x10) is 0 while either is negative; BindTexture for each stage bit
+void zae_bind_texture(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *tex, const uint8_t *smp, int32_t *tid, int32_t *sid) {
+    if (tex[0]) {
+        if (*tid < 0) { const uint8_t *o = zae_res(ctx, tex); if (o) *tid = *(const int32_t *)(o + 0x88); }
+        if (*sid < 0) { const uint8_t *o = zae_smp(ctx, smp); if (o) *sid = *(const int32_t *)(o + 0x68); }
+    }
+    uint64_t h = 0;
+    if (*tid >= 0 && *sid >= 0) h = ZA_GFN(ZS_TEX_HANDLE, uint64_t (*)(const void *, int32_t, int32_t))(*(const uint8_t *const *)ctx + 0x10, *tid, *sid);
+    void *cb = ZAE_CB(ctx);
+    for (uint32_t bit = 1; bits && bit && bit <= bits; bit <<= 1) {
+        if (!(bits & bit)) continue;
+        uint32_t st = zae_stage(bit); grc_tex *g = gr_nvn_put(cb, GRC_TEXTURE, sizeof *g);
+        if (g) *g = (grc_tex){ slot, (int32_t)st, h };
+        else ZA_GFN(ZS_BIND_TEX, void (*)(void *, uint32_t, int32_t, uint64_t))(cb, st, slot, h);
+    }
+}
+// main+0x18b786c: vertex buffer idx (entry e), against the encoder's cache of each slot (ctx + 0x210 + 16 x idx, a copy of the entry): the same valid entry (its +8)
+//   binds nothing; a valid entry where the cache was invalid or held another binds it; an invalid one only updates a valid cache, an invalid cache with an invalid
+//   entry stays as it is. The entry is copied into the cache whenever the cache is updated, as the game does
+void zae_bind_vertex_buffer(uint8_t *ctx, uint32_t idx, const uint8_t *e) {
+    uint8_t *c = ctx + 0x210 + 16 * (uint64_t)idx;
+    if (c[0] && e[0]) { if (*(const uint64_t *)(c + 8) == *(const uint64_t *)(e + 8)) return; }
+    else if ((c[0] != 0) ^ (e[0] == 0)) return;
+    else if (!e[0]) { memcpy(c, e, 16); return; }
+    void *buf = *(void *const *)(zae_res(ctx, e) + 0x20), *cb = ZAE_CB(ctx);
+    uint64_t a = zae_buf_address(buf), n = zae_buf_size(buf);
+    grc_vbuf *g = idx < 16 ? gr_nvn_put(cb, GRC_VERTEX_BUFFER, sizeof *g) : NULL;
+    if (g) *g = (grc_vbuf){ (int32_t)idx, 0, a, n };
+    else ZA_GFN(ZS_BIND_VBUF, void (*)(void *, int32_t, uint64_t, uint64_t))(cb, (int32_t)idx, a, n);
+    memcpy(c, e, 16);
 }

@@ -709,9 +709,13 @@ ZA = [
     ('zae_draw_arrays_instanced',   0x18b9564),
     ('zae_draw_elements',           0x18b9590),
     ('zae_draw_elements_instanced', 0x18b95dc),
+    ('zae_bind_ubo',                0x18b7a30),
+    ('zae_bind_ssbo',               0x18b7b50),
+    ('zae_bind_texture',            0x18b7df0),
+    ('zae_bind_vertex_buffer',      0x18b786c),
 ]
 NL = chr(10)
-ZA_LEAVES = {0x2695560, 0x26963cc, 0x26963f4, 0x18b9ac4, 0x18b9544, 0x18b9564, 0x18b9590, 0x18b95dc}   # (Dispatch: ADRP first; the two barriers: MOV first, after a BR / RET: whole leaf functions, Scarlet's PAL_LEAVES too; the encoder's five: one NVN tail call each, ADRP / LDR / MOV first)
+ZA_LEAVES = {0x2695560, 0x26963cc, 0x26963f4, 0x18b9ac4, 0x18b9544, 0x18b9564, 0x18b9590, 0x18b95dc, 0x18b7a30, 0x18b7b50}   # (Dispatch: ADRP first; the two barriers: MOV first, after a BR / RET: whole leaf functions, Scarlet's PAL_LEAVES too; the encoder's five draws: one NVN tail call each, ADRP / LDR / MOV first; its uniform / storage binds test the entry (LDRB) before their prologue)
 
 def za_main(path):
     zb = open(path, 'rb').read(); out, bad = [], 0
