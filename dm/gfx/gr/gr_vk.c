@@ -872,7 +872,7 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
             if (DC.ib != ib || DC.io != io || DC.it != (int)VK_INDEX_TYPE_UINT32) { nrv.vkCmdBindIndexBuffer(cb, ib, io, VK_INDEX_TYPE_UINT32); DC.ib = ib; DC.io = io; DC.it = VK_INDEX_TYPE_UINT32; DC.sent++; } else DC.skipped++;
             re->stage = 4;
             nrv.vkCmdDrawIndexed(cb, nq * 6, inst, 0, dw->first, (uint32_t)dw->base_instance);
-        } else nrv.vkCmdDraw(cb, (uint32_t)dw->count, inst, (uint32_t)dw->first, (uint32_t)dw->base_instance);
+        } else { uint32_t oq = nr_occl_draw_begin(cb, P.scaled ? P.scx * P.scy : 1.0f); nrv.vkCmdDraw(cb, (uint32_t)dw->count, inst, (uint32_t)dw->first, (uint32_t)dw->base_instance); nr_occl_draw_end(cb, oq); }
     } else {
         VkBuffer ib; VkDeviceSize io; VkIndexType it = di->itype == NVN_INDEX_TYPE_UNSIGNED_INT ? VK_INDEX_TYPE_UINT32 : di->itype == NVN_INDEX_TYPE_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT8_EXT;
         if (!nr_pool_buf(di->ibuf, &ib, &io, NULL)) GRET0;
@@ -891,7 +891,7 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
         if (DC.ib != ib || DC.io != io || DC.it != (int)it) { nrv.vkCmdBindIndexBuffer(cb, ib, io, it); DC.ib = ib; DC.io = io; DC.it = (int)it; DC.sent++; } else DC.skipped++;
         re->stage = 4;
         if (di->ind) { VkBuffer ab; VkDeviceSize ao; if (!nr_pool_buf(di->ind, &ab, &ao, NULL)) GRET0; if (mgroup) { VkBuffer cbf; VkDeviceSize co; if (!nr_pool_buf(mdi, &cbf, &co, NULL)) GRET0; nrv.vkCmdDrawIndexedIndirectCount(cb, ab, ao, cbf, co, mmax, mstride); } else nrv.vkCmdDrawIndexedIndirect(cb, ab, ao, 1, 20); }
-        else nrv.vkCmdDrawIndexed(cb, count, inst, 0, di->base_vertex, (uint32_t)di->base_instance);
+        else { uint32_t oq = nr_occl_draw_begin(cb, P.scaled ? P.scx * P.scy : 1.0f); nrv.vkCmdDrawIndexed(cb, count, inst, 0, di->base_vertex, (uint32_t)di->base_instance); nr_occl_draw_end(cb, oq); }   // (DM_NR_OCCL: an occlusion test, nr_occl.c)
     }
     gr_vk_ds_wrote(S); g_gr_draws++;
     return 1;

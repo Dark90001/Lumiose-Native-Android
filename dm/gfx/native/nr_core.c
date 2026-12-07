@@ -538,6 +538,7 @@ static void sub_done(nr_sub *s) {   // its fence passed: the CPU side of its eve
     for (int i = 0; i < s->ncw; i++) { nr_cpu_write *w = &s->cw[i];
         if (w->mode == 3) oq_apply(s, w, &rv, &rvf);
         else if (w->mode == 1) __atomic_fetch_add((uint32_t *)w->ptr, w->value, __ATOMIC_SEQ_CST);
+        else if (w->mode == 4) { uint64_t t = guest_ticks(); if (t < g_rt_last) t = g_rt_last; g_rt_last = t; nr_occl_write(s, w->ptr, w->value, t); }   // (nr_occl.c)
         else if (w->mode == 2) {   // a counter report: occlusion counts are not measured (reported as visible, as the older engine does); timestamps on the guest's clock
             uint32_t type = w->value & 0xffffu, q = w->value >> 16; uint64_t t = guest_ticks();
             if (q && s->rq) { if (!rvf) { rvf = 1; rt_fetch(s, &rv); } t = report_time(s, &rv, q, t); } if (t < g_rt_last) t = g_rt_last; g_rt_last = t;
@@ -648,6 +649,7 @@ void nr_sub_begin(void) {
     s->frame = nr_cur_frame(); nr_frame_gpu_pending(s->frame, 1);
     if (s->rq) { nrv.vkCmdResetQueryPool(s->cb, s->rq, 0, RQ_PER); s->nrq = s->rq_pend = 0; }
     if (s->oq) { nrv.vkCmdResetQueryPool(s->cb, s->oq, 0, OQ_PER); s->noq = s->oq_w0 = 0; s->oq_u = 0; }   // (occlusion queries: before any pass, in the first part)
+    nr_occl_sub_begin(s);   // (DM_NR_OCCL: its occlusion tests' pool)
     if (s->qp) { nrv.vkCmdResetQueryPool(s->cb, s->qp, 0, 128); nrv.vkCmdWriteTimestamp(s->cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, s->qp, 0); s->nq = 0; }
     g_nr_sub = s; g_nr_cbgen++; g_nr_subgen++;
 }

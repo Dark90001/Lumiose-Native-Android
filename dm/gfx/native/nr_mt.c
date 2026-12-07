@@ -126,13 +126,16 @@ void nr_mt_slot_begin(int slot) { if (slot >= 0 && slot < MAXSLOT) { g_slot = sl
 
 // ---------- Wrappers: a record per call on VCB ----------
 enum { O_RQP = 1, O_TS, O_BR, O_ER, O_PC, O_BP, O_BDS, O_BIB, O_BVB, O_D, O_DI, O_DIN, O_DIIN, O_DINC, O_DIINC, O_DS, O_DSIN, O_PB, O_CB, O_CBI, O_CI, O_CIB,
-       O_BLIT, O_RES, O_FILL, O_UPD, O_CLA, O_CCI, O_CDS, O_VP, O_SC, O_DB, O_BC, O_SCM, O_SWM, O_SR, O_BRP, O_ERP, O_PDS, O_EXE };
+       O_BLIT, O_RES, O_FILL, O_UPD, O_CLA, O_CCI, O_CDS, O_VP, O_SC, O_DB, O_BC, O_SCM, O_SWM, O_SR, O_BRP, O_ERP, O_PDS, O_EXE, O_BQ, O_EQ };
 #define PASS(fn, ...) do { if (cb != VCB) { R.fn(cb, __VA_ARGS__); return; } } while (0)
 #define PASS0(fn) do { if (cb != VCB) { R.fn(cb); return; } } while (0)
 
 typedef struct { VkQueryPool p; uint32_t a, n; } a_rqp;
 static VKAPI_ATTR void VKAPI_CALL w_rqp(VkCommandBuffer cb, VkQueryPool p, uint32_t a, uint32_t n) { PASS(vkCmdResetQueryPool, p, a, n); a_rqp *x = rec(O_RQP, sizeof *x, 0); if (x) *x = (a_rqp){ p, a, n }; }
 typedef struct { VkPipelineStageFlagBits s; VkQueryPool p; uint32_t q; } a_ts;
+typedef struct { VkQueryPool p; uint32_t q; VkQueryControlFlags f; } a_bq;   // (nr_occl.c's occlusion tests)
+static VKAPI_ATTR void VKAPI_CALL w_bq(VkCommandBuffer cb, VkQueryPool p, uint32_t q, VkQueryControlFlags f) { PASS(vkCmdBeginQuery, p, q, f); a_bq *x = rec(O_BQ, sizeof *x, 0); if (x) *x = (a_bq){ p, q, f }; }
+static VKAPI_ATTR void VKAPI_CALL w_eq(VkCommandBuffer cb, VkQueryPool p, uint32_t q) { PASS(vkCmdEndQuery, p, q); a_bq *x = rec(O_EQ, sizeof *x, 0); if (x) *x = (a_bq){ p, q, 0 }; }
 static VKAPI_ATTR void VKAPI_CALL w_ts(VkCommandBuffer cb, VkPipelineStageFlagBits s, VkQueryPool p, uint32_t q) { PASS(vkCmdWriteTimestamp, s, p, q); a_ts *x = rec(O_TS, sizeof *x, 0); if (x) *x = (a_ts){ s, p, q }; }
 static size_t att_sz(const VkRenderingAttachmentInfo *a) { return a ? A16(sizeof *a) : 0; }
 static VKAPI_ATTR void VKAPI_CALL w_br(VkCommandBuffer cb, const VkRenderingInfo *ri) {
@@ -271,6 +274,8 @@ static void replay(VkCommandBuffer cb, chunk *c) {
             switch (h->op) {
             case O_RQP: { const a_rqp *x = p; R.vkCmdResetQueryPool(cb, x->p, x->a, x->n); break; }
             case O_TS: { const a_ts *x = p; R.vkCmdWriteTimestamp(cb, x->s, x->p, x->q); break; }
+            case O_BQ: { const a_bq *x = p; R.vkCmdBeginQuery(cb, x->p, x->q, x->f); break; }
+            case O_EQ: { const a_bq *x = p; R.vkCmdEndQuery(cb, x->p, x->q); break; }
             case O_BR: R.vkCmdBeginRendering(cb, p); break;
             case O_ER: R.vkCmdEndRendering(cb); break;
             case O_PC: { const a_pc *x = p; R.vkCmdPushConstants(cb, x->l, x->s, x->o, x->n, x->d); break; }
@@ -367,7 +372,7 @@ void nr_mt_install(void) {
     const char *e = getenv("DM_NR_MT"); int nw = e ? atoi(e) : 0; if (nw <= 0) return; if (nw > MAXW) nw = MAXW;
     { const char *c = getenv("DM_NR_MT_CUT"); if (c && atoi(c) > 0) g_cut = (uint32_t)atoi(c); }
     R = nrv;
-    nrv.vkCmdResetQueryPool = w_rqp; nrv.vkCmdWriteTimestamp = w_ts; nrv.vkCmdPushConstants = w_pc;
+    nrv.vkCmdResetQueryPool = w_rqp; nrv.vkCmdWriteTimestamp = w_ts; nrv.vkCmdBeginQuery = w_bq; nrv.vkCmdEndQuery = w_eq; nrv.vkCmdPushConstants = w_pc;
     if (R.vkCmdBeginRendering && R.vkCmdEndRendering) { nrv.vkCmdBeginRendering = w_br; nrv.vkCmdEndRendering = w_er; }
     nrv.vkCmdBindPipeline = w_bp; nrv.vkCmdBindDescriptorSets = w_bds; nrv.vkCmdBindIndexBuffer = w_bib; nrv.vkCmdBindVertexBuffers = w_bvb; nrv.vkCmdDraw = w_d;
     nrv.vkCmdDrawIndexed = w_di; nrv.vkCmdDrawIndirect = w_din; nrv.vkCmdDrawIndexedIndirect = w_diin;

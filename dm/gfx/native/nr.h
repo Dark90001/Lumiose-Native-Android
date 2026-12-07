@@ -106,7 +106,7 @@ void nr_pool_fd_del(const void *mem, uint64_t size, VkBuffer buf, VkDeviceMemory
 // descriptor sets, reused once the submission's fence has passed
 typedef struct nr_chunk { VkBuffer buf; VkDeviceMemory mem; uint8_t *map; VkDeviceSize size, used; struct nr_chunk *next; } nr_chunk;
 typedef struct { void *ptr; uint32_t mode, value; uint16_t oq0, oqn; uint8_t oqu, oqm; } nr_cpu_write;   // mode 0: write value (32-bit), 1: add value, 2: a counter report (16 bytes: value 0, timestamp in ns),
-//   3: occlusion queries oq0 .. oq0 + oqn - 1 added to the samples-passed total (oqu: some draws in their window went uncounted; oqm: report / fold / zero; value: the report's timestamp query + 1)
+//   3: occlusion queries oq0 .. oq0 + oqn - 1 added to the samples-passed total (oqu: some draws in their window went uncounted; oqm: report / fold / zero; value: the report's timestamp query + 1); 4: an occlusion test's report (nr_occl.c, value = its query)
 typedef struct {
     VkCommandPool pool; VkCommandBuffer cb, pre; VkFence fence; uint64_t value; int busy, pre_used;
     nr_chunk *arena;
@@ -127,6 +127,10 @@ void nr_barrier_all(VkCommandBuffer cb);
 // nr_mt.c (DM_NR_MT=<workers>): the submission's commands recorded on worker threads; g_nr_sub->cb is then a stand-in that only nrv's functions take
 extern int g_nr_mt;
 void nr_mt_install(void); void nr_mt_slot_begin(int slot); VkCommandBuffer nr_mt_vcb(void); void nr_mt_stats(void);
+// nr_occl.c (DM_NR_OCCL=1): the game's occlusion tests (SAMPLES_PASSED counter reset, a draw, its report) answered by a Vulkan occlusion query; cpu write mode 4
+int nr_occl_on(void); void nr_occl_sub_begin(nr_sub *s); void nr_occl_arm(uint64_t type); uint32_t nr_occl_draw_begin(VkCommandBuffer cb, float scale);
+void nr_occl_draw_end(VkCommandBuffer cb, uint32_t q1); int nr_occl_report(uint64_t type, void *addr); void nr_occl_write(nr_sub *s, void *ptr, uint32_t q1, uint64_t t);
+void nr_occl_stats(uint64_t *tests, uint64_t *hidden, uint64_t *fallback);
 PFN_vkCmdExecuteCommands nr_mt_exec_fn(PFN_vkCmdExecuteCommands real);   // (gr_vk.c's own vkCmdExecuteCommands, wrapped the same way)
 VkCommandBuffer nr_once_begin(void);   // a one-off command buffer (outside any submission), submitted and waited for by nr_once_end
 void nr_once_end(VkCommandBuffer cb);
