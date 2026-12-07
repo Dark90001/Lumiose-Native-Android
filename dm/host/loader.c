@@ -1136,6 +1136,19 @@ static uint32_t gr_words_check(const uint8_t *p) {
         for (int b = 0; b < 4; b++) { h ^= (w >> (8 * b)) & 0xff; h *= 16777619u; } }
     return h;
 }
+// Scarlet / Violet at 60 (DM_FPS_TARGET=60, also Dynamic; DM_PAL_LUA60=0 leaves it out): the main Lua script's two indoor movement steps 1/30 → 1/60 s as the game decodes
+//   it (hle_oodle.c dm_oodle_wrap, after seedds/nxnative 2d953578): the game's OodleLZ_Decompress enters the host first
+uint64_t dm_oodle_find_soft(const module_t *m); int dm_oodle_wrap_install(module_t *m, uint64_t off);
+static int pal_lua60(module_t *m, int64_t p0, int64_t p1) {
+    const char *e = getenv("DM_PAL_LUA60");
+    if ((e && !strcmp(e, "0")) || !pfps_wanted(getenv("DM_FPS_TARGET"))) return 0;
+    uint64_t off = dm_oodle_find_soft(m);
+    if (!off || off + 32 > m->text_end || overlaps_rewrite(m, off, 16, p0, p1)) { LOG("[RED] %s: 60 fps Lua steps not applied (no OodleLZ_Decompress found, or its code was rewritten)", m->name); return 0; }
+    if (!dm_oodle_wrap_install(m, off)) { LOG("[RED] %s: 60 fps Lua steps not applied (OodleLZ_Decompress at +%#llx starts with PC-relative code)", m->name, (unsigned long long)off); return 0; }
+    mod_page_note(m, off, 16);
+    LOG("%s: 60 fps: OodleLZ_Decompress (+%#llx) goes through the host: the main Lua script's movement steps become 1/60 s (DM_PAL_LUA60=0 leaves them)", m->name, (unsigned long long)off);
+    return 1;
+}
 static int gr_hooks(module_t *m, int64_t p0, int64_t p1) {
     const char *e = getenv("DM_GR"); if (!e || atoi(e) <= 0 || !gr_hook_table) return 0;
     int64_t d0; int gi = galar_shift(m, &d0);
@@ -1165,7 +1178,7 @@ static int builtin_patches(module_t *m, uint64_t lim, int64_t p0, int64_t p1, in
     (void)modded;
     if (strcmp(m->name, "main")) return 0;
     int n = bmod_apply(m, lim, p0, p1);
-    if (pfps_build(m->build_id)) return n + paldea_fps_patch(m, lim, p0, p1) + pal_quality(m, p0, p1) + gr_hooks(m, p0, p1);   // (Scarlet / Violet 4.0.0: none of the Sword / Shield patches below are its)
+    if (pfps_build(m->build_id)) return n + paldea_fps_patch(m, lim, p0, p1) + pal_lua60(m, p0, p1) + pal_quality(m, p0, p1) + gr_hooks(m, p0, p1);   // (Scarlet / Violet 4.0.0: none of the Sword / Shield patches below are its)
     if (!strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) return n + gr_hooks(m, p0, p1);   // (Legends: Z-A 2.0.2: none of the Sword / Shield patches are its)
     if (!strncasecmp(m->build_id, "aee8f150dda1b5a838806e1a5ea6827a", 32)) return n + arc_wide(m, lim, p0, p1) + arc_res(m, p0, p1) + arc_wide_render(m, p0, p1) + arc_pool_retry(m, lim, p0, p1) + arc_scale(m, lim, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Arceus 1.1.1: its 60 is hle_nvn.c arc_step, not the Sword / Shield patch; the game renderer after its patches)
     n += wide_patch(m, lim, p0, p1);
