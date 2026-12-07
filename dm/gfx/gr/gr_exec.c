@@ -351,7 +351,7 @@ static void draw_in(gr_vk_cb *into, const p_draw *dw, const p_draw_idx *di) {
         if (!S.tf_on) return;
         if (into) { static int once; if (!once++) LOG("[RED] DM_GR=2: a transform feedback capture inside a kept secondary: left out"); return; }
         pass_end(); if (gr_vk_tf_draw) gr_vk_tf_draw(&S, &B, dw); g_draws++; return; }
-    if (into) { gr_vk_draw(into, &S, &B, dw, di); g_draws++; return; }
+    if (into) { extern void nr_occl_disarm(void) __attribute__((weak)); if (nr_occl_disarm) nr_occl_disarm(); gr_vk_draw(into, &S, &B, dw, di); g_draws++; return; }   // (a kept secondary never holds an occlusion query: replayed later against other query slots)
     if (gr_vk_sgsr && gr_vk_sgsr(&P.rt, &S, &B, 1)) { pass_end(); gr_vk_sgsr(&P.rt, &S, &B, 0); }   // (DM_NR_SGSR: the scaled images this draw samples upscaled first, outside the pass)
     if (P.open && gr_vk_hazard && gr_vk_hazard(&S, &B)) pass_end();
     if (gr_vk_narrow_check && gr_vk_narrow_check(&S, &B)) { pass_end(); gr_vk_want_full(); }   // (narrow barriers: its vertex side reads what a pass just drew)

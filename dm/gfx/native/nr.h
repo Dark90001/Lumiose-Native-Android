@@ -128,7 +128,7 @@ void nr_barrier_all(VkCommandBuffer cb);
 extern int g_nr_mt;
 void nr_mt_install(void); void nr_mt_slot_begin(int slot); VkCommandBuffer nr_mt_vcb(void); void nr_mt_stats(void);
 // nr_occl.c (DM_NR_OCCL=1): the game's occlusion tests (SAMPLES_PASSED counter reset, a draw, its report) answered by a Vulkan occlusion query; cpu write mode 4
-int nr_occl_on(void); void nr_occl_sub_begin(nr_sub *s); void nr_occl_arm(uint64_t type); uint32_t nr_occl_draw_begin(VkCommandBuffer cb, float scale);
+int nr_occl_on(void); void nr_occl_sub_begin(nr_sub *s); void nr_occl_arm(uint64_t type); void nr_occl_disarm(void); uint32_t nr_occl_draw_begin(VkCommandBuffer cb, float scale);
 void nr_occl_draw_end(VkCommandBuffer cb, uint32_t q1); int nr_occl_report(uint64_t type, void *addr); void nr_occl_write(nr_sub *s, void *ptr, uint32_t q1, uint64_t t);
 void nr_occl_stats(uint64_t *tests, uint64_t *hidden, uint64_t *fallback);
 PFN_vkCmdExecuteCommands nr_mt_exec_fn(PFN_vkCmdExecuteCommands real);   // (gr_vk.c's own vkCmdExecuteCommands, wrapped the same way)
