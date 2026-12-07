@@ -9,7 +9,8 @@
 //   the command buffer it is recorded into (a secondary or the submission's own: a query begun and ended in one command buffer needs no inheritance, and nr_mt.c
 //   never sees secondaries); gr_exec.c's report then takes that query (nr_occl_report) instead of nr_report_counter. The submission's pool is reset when it begins
 //   (nr_occl_sub_begin, through nrv so nr_mt.c records it in its first chunk); at completion (nr_core.c sub_done, mode 4) all results are read with one call.
-//   A count is scaled back to the game's resolution (the draw ran with gr's resolution scale): the game may compare it with a pixel threshold.
+//   Queries are not precise unless DM_NR_OCCL_PRECISE=1: the game only asks zero or not (its reader, main+0x2ce864c), so any non-zero answer reports visible;
+//   a precise count is scaled back to the game's resolution (the draw ran with gr's resolution scale).
 //   Anything not available (no pool, too many tests, a result not written) reports 0xffff, as before.
 #include "nr.h"
 #include <stdlib.h>
@@ -54,7 +55,7 @@ uint32_t nr_occl_draw_begin(VkCommandBuffer cb, float scale) {
     g_armed = 0;
     nr_sub *s = g_nr_sub; int i = s ? slot_of(s, 0) : -1;
     if (i < 0 || !Q[i].p || Q[i].n >= OQ_PER) return 0;
-    if (g_precise < 0) { VkPhysicalDeviceFeatures f; memset(&f, 0, sizeof f); nrv.vkGetPhysicalDeviceFeatures(N.pd, &f); g_precise = f.occlusionQueryPrecise && !(getenv("DM_NR_OCCL_PRECISE") && *getenv("DM_NR_OCCL_PRECISE") == '0'); }
+    if (g_precise < 0) { VkPhysicalDeviceFeatures f; memset(&f, 0, sizeof f); nrv.vkGetPhysicalDeviceFeatures(N.pd, &f); g_precise = f.occlusionQueryPrecise && getenv("DM_NR_OCCL_PRECISE") && *getenv("DM_NR_OCCL_PRECISE") == '1'; }   // (precise counts only on request: the game reads zero / non-zero only, main+0x2ce864c; on the S25+ the precise queries cost +0.7 ms GPU, 12-07)
     uint32_t q = Q[i].n++; Q[i].scale[q] = scale > 0 ? scale : 1.0f;
     nrv.vkCmdBeginQuery(cb, Q[i].p, q, g_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
     return q + 1;
