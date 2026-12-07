@@ -1174,12 +1174,25 @@ static int gr_hooks(module_t *m, int64_t p0, int64_t p1) {
     LOG("%s: DM_GR: the game renderer: %d of %s's graphics functions go to the host", m->name, n, gi == 1 ? "Shield 1.3.2" : gi == 2 ? "Sword 1.3.2" : gi == 3 ? "Legends: Arceus 1.1.1" : gi == 4 ? "Scarlet / Violet 4.0.0" : "Legends: Z-A 2.0.2");
     return n;
 }
+// Legends: Z-A 2.0.2 at 60 (DM_FPS_TARGET=60, not Dynamic; DM_ZA_60=0 leaves it out), after seedds/nxnative (MIT, 999bfbb7): the game's frame clock (main+0x1b29660)
+//   reads a mode byte (LDRB W20, [X9, #0x20] at +0x1b296d8) for both the present interval and the simulation step: mode 0 is one 60 Hz tick a frame, 1 two. Made MOV W20, WZR:
+//   always one vsync. Fixed: a frame that runs late is slow motion
+static int za_60(module_t *m, int64_t p0, int64_t p1) {
+    const char *e = getenv("DM_ZA_60"), *ft = getenv("DM_FPS_TARGET");
+    if ((e && !strcmp(e, "0")) || !ft || atoi(ft) != 60) return 0;
+    if (getenv("DM_FPS_DYN")) { LOG("%s: Legends: Z-A has no Dynamic frame rate yet: its own 30", m->name); return 0; }
+    uint64_t so[1] = { 0x1b296d8 }; const uint32_t ow[1] = { 0x39c08134u }, nw = 0x2a1f03f4u;
+    if (!words_are(m, p0, p1, so, ow, 1)) { LOG("[RED] %s: 60 fps not applied (Legends: Z-A's frame clock differs)", m->name); return 0; }
+    memcpy(m->base + so[0], &nw, 4); mod_page_note(m, so[0], 4);
+    LOG("%s: 60 fps for Legends: Z-A 2.0.2: the frame clock's mode 0, one vsync per frame (+%#llx)", m->name, (unsigned long long)so[0]);
+    return 1;
+}
 static int builtin_patches(module_t *m, uint64_t lim, int64_t p0, int64_t p1, int modded) {
     (void)modded;
     if (strcmp(m->name, "main")) return 0;
     int n = bmod_apply(m, lim, p0, p1);
     if (pfps_build(m->build_id)) return n + paldea_fps_patch(m, lim, p0, p1) + pal_lua60(m, p0, p1) + pal_quality(m, p0, p1) + gr_hooks(m, p0, p1);   // (Scarlet / Violet 4.0.0: none of the Sword / Shield patches below are its)
-    if (!strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) return n + gr_hooks(m, p0, p1);   // (Legends: Z-A 2.0.2: none of the Sword / Shield patches are its)
+    if (!strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) return n + za_60(m, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Z-A 2.0.2: none of the Sword / Shield patches are its)
     if (!strncasecmp(m->build_id, "aee8f150dda1b5a838806e1a5ea6827a", 32)) return n + arc_wide(m, lim, p0, p1) + arc_res(m, p0, p1) + arc_wide_render(m, p0, p1) + arc_pool_retry(m, lim, p0, p1) + arc_scale(m, lim, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Arceus 1.1.1: its 60 is hle_nvn.c arc_step, not the Sword / Shield patch; the game renderer after its patches)
     n += wide_patch(m, lim, p0, p1);
     n += galar_shadow_patch(m, p0, p1) + galar_draw_patch(m, p0, p1) + galar_step_pin(m, p0, p1);
