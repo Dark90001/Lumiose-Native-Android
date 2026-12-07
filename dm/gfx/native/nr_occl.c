@@ -85,7 +85,8 @@ void nr_occl_write(nr_sub *s, void *ptr, uint32_t q1, uint64_t t) {
             if (e != VK_SUCCESS && e != VK_NOT_READY) memset(Q[i].got, 0, sizeof Q[i].got[0] * Q[i].n);
         }
         const uint64_t *g = Q[i].got[q1 - 1];
-        if (g[1]) { double c = (double)g[0] / Q[i].scale[q1 - 1]; r[0] = !g_precise && g_got_any(g) ? 0xffffu : c > 0 && c < 1 ? 1 : (uint64_t)c;   // (without precise queries a count is only 0 / non-zero: non-zero as visible, never a small count a pixel threshold would cull) g_tests++; g_hidden += r[0] == 0; }
+        // (without precise queries a count is only 0 / non-zero: non-zero reports visible, never a small count a pixel threshold would cull)
+        if (g[1]) { double c = (double)g[0] / Q[i].scale[q1 - 1]; r[0] = !g_precise && g_got_any(g) ? 0xffffu : c > 0 && c < 1 ? 1 : (uint64_t)c; g_tests++; g_hidden += r[0] == 0; }
         else g_fallback++;
         static int lg = -1; if (lg < 0) lg = getenv("DM_NR_OCCL_LOG") != NULL;
         if (lg && q1 == Q[i].n) { uint32_t h = 0, v = 0; for (uint32_t k = 0; k < Q[i].n; k++) { if (!Q[i].got[k][1]) continue; if (Q[i].got[k][0]) v++; else h++; }
