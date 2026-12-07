@@ -1177,8 +1177,8 @@ static int gr_hooks(module_t *m, int64_t p0, int64_t p1) {
     int64_t d0; int gi = galar_shift(m, &d0);
     if (!gi && !strncasecmp(m->build_id, "aee8f150dda1b5a838806e1a5ea6827a", 32)) gi = 3;   // (Legends: Arceus 1.1.1: its own table entries, no shift)
     if (!gi && pfps_build(m->build_id)) gi = 4;
-    if (!gi && !strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) gi = 5;   // (Legends: Z-A 2.0.2: no table entries yet; with DM_GR=2 every NVN command buffer records into a gr list)   // (Scarlet / Violet 4.0.0: nn::gfx 13.3.13's command buffer methods (gr_api_pal.c); with DM_GR=2 every command buffer records into a gr list)
-    if (!gi) { LOG("[RED] %s: DM_GR: the game renderer is for Sword and Shield 1.3.2, Legends: Arceus 1.1.1 and Scarlet / Violet 4.0.0 only", m->name); return 0; }
+    if (!gi && !strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) gi = 5;   // (Legends: Z-A 2.0.2: nn::gfx 19.3.11's command buffer methods that are Scarlet's, run by gr_api_pal.c with gr.h gr_za_off; with DM_GR=2 every NVN command buffer records into a gr list)
+    if (!gi) { LOG("[RED] %s: DM_GR: the game renderer is for Sword and Shield 1.3.2, Legends: Arceus 1.1.1, Scarlet / Violet 4.0.0 and Legends: Z-A 2.0.2 only", m->name); return 0; }
     int n = 0; const gr_hook_t *t = gr_hook_table(&n, gi);
     if (!n) {
         if (t && gi >= 3 && atoi(e) == 2 && gr_set_main) { gr_set_main(m->base, gi); LOG("%s: DM_GR=2: %s: its command buffers record into the game renderer's lists (no function hooked at this stage)", m->name, gi == 3 ? "Legends: Arceus 1.1.1" : gi == 4 ? "Scarlet / Violet 4.0.0" : "Legends: Z-A 2.0.2"); return 0; }

@@ -15,6 +15,7 @@ int g_gr_game;
 void *gr_buffer_map(void *buf);
 void *gr_buffer_map(void *buf) { return GR_HLE(nvnBufferMap, void *(*)(void *))(buf); }
 void *gr_bufmap_slot = (void *)gr_buffer_map;
+void gr_za_unmapped(uint64_t off) { LOG("[RED] gr: Legends: Z-A has no address for Scarlet's main+%#llx (gr.h gr_za_off): a host function not paired for Z-A", (unsigned long long)off); abort(); }
 void gr_set_main(uint8_t *base, int game) {
     g_gr_main = base; g_gr_game = game;
     if (game == 4) *(void **)(void *)(base + 0x46d8da8) = &gr_bufmap_slot;
@@ -365,6 +366,7 @@ void grl_blit(void *o, const void *dst, const int32_t *dreg, const void *src, co
 
 static const gr_hook_m k_hooks[] = {
 #include "gr_hooks.inc"
+#include "gr_hooks_za.inc"   // (Legends: Z-A: gr_table.py --za)
 };
 const gr_hook_t *gr_hook_table(int *n, int game);
 const gr_hook_t *gr_hook_table(int *n, int game) {

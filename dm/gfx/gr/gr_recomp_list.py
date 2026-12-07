@@ -17,7 +17,7 @@ def main():
     game, sword = GAMES[sys.argv[1]]
     ent = re.compile(r'\{\s*(\d+),\s*(\d+),\s*\{\s*(0x[0-9a-f]+),\s*(-?\d+),\s*0x[0-9a-f]+,\s*\(void \*\)(\w+),')
     offs = {}
-    for line in open(os.path.join(HERE, 'gr_hooks.inc')):
+    for line in open(os.path.join(HERE, 'gr_hooks.inc')).readlines() + open(os.path.join(HERE, 'gr_hooks_za.inc')).readlines():   # (Legends: Z-A's own file)
         m = ent.search(line)
         if not m or int(m.group(2)) != game:
             continue

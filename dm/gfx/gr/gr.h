@@ -7,7 +7,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-// main's base in this process (set by the loader before it applies the hooks), and the game build: 1 Shield 1.3.2, 2 Sword 1.3.2, 3 Legends: Arceus 1.1.1
+// main's base in this process (set by the loader before it applies the hooks), and the game build: 1 Shield 1.3.2, 2 Sword 1.3.2, 3 Legends: Arceus 1.1.1,
+//   4 Scarlet / Violet 4.0.0, 5 Legends: Z-A 2.0.2
 extern uint8_t *g_gr_main;
 extern int g_gr_game;
 void gr_set_main(uint8_t *base, int game);
@@ -18,7 +19,27 @@ void gr_set_main(uint8_t *base, int game);
 #define GR_NVN(got, type) ((type)(**(void *const *const *)(void *)(g_gr_main + (got))))
 // Legends: Arceus 1.1.1: an NVN function from Game Freak's own table (main+0x42f0000, filled at start by main+0x2a8e180): the entry holds the function
 //   (ADRP / LDR X8, [X8, #slot] / BLR X8: checked in main+0x2a9cd4c and +0x2aaa8b0). GR_GFN(0x42f0c18, void (*)(void *, ...))(cb, ...)
-#define GR_GFN(slot, type) ((type)(*(void *const *)(void *)(g_gr_main + (slot))))
+// Legends: Z-A 2.0.2 (game 5) runs Scarlet / Violet's host functions for the nn::gfx 19.3.11 command buffer methods whose instructions are Scarlet's 13.3.13 ones
+//   (gr_table.py ZA): the Scarlet addresses those functions use, translated here to Z-A's, each read from the paired functions' calls and NVN slot loads (12-07,
+//   the GOT entries resolved through main's relocations). A Scarlet address not in the list stops the process (gr_za_unmapped): a host function used for Z-A
+//   that was not paired
+__attribute__((noreturn)) void gr_za_unmapped(uint64_t off);
+static inline uint64_t gr_za_off(uint64_t off) {
+    switch (off) {
+    // nn::gfx's conversions (the primitive, the index format, a GpuAddress, the shader stage, the stage bits)
+    case 0x7f1388: return 0x269a4c0; case 0x7f13dc: return 0x269a514; case 0x7f13fc: return 0x269a534; case 0x7f1398: return 0x269a4d0; case 0x7f13a8: return 0x269a4e0;
+    // the NVN function pointer variables (the SDK's table: Z-A's command-buffer part sits 0x602618 lower, its device part 0x602620)
+    case 0x4700308: return 0x40fdcf0; case 0x47002a0: return 0x40fdc88; case 0x47002b8: return 0x40fdca0; case 0x47002b0: return 0x40fdc98; case 0x47002c0: return 0x40fdca8;
+    case 0x47001c0: return 0x40fdba8; case 0x47001c8: return 0x40fdbb0; case 0x4700320: return 0x40fdd08; case 0x4700338: return 0x40fdd20; case 0x4700340: return 0x40fdd28;
+    case 0x4700350: return 0x40fdd38; case 0x47001b0: return 0x40fdb98; case 0x47003c8: return 0x40fddb0; case 0x47001a8: return 0x40fdb90; case 0x47003d8: return 0x40fddc0;
+    case 0x47003e8: return 0x40fddd0; case 0x47003e0: return 0x40fddc8; case 0x47003f0: return 0x40fddd8; case 0x4700190: return 0x40fdb78; case 0x4700198: return 0x40fdb80;
+    case 0x47001a0: return 0x40fdb88; case 0x47003b0: return 0x40fdd98; case 0x47001b8: return 0x40fdba0; case 0x4700398: return 0x40fdd80; case 0x47003a0: return 0x40fdd88;
+    case 0x47003a8: return 0x40fdd90; case 0x4700348: return 0x40fdd30; case 0x47001d0: return 0x40fdbb8; case 0x47001d8: return 0x40fdbc0; case 0x46ff650: return 0x40fd030;
+    case 0x4700228: return 0x40fdc10; case 0x47001e8: return 0x40fdbd0; case 0x4700210: return 0x40fdbf8;
+    default: gr_za_unmapped(off);
+    }
+}
+#define GR_GFN(slot, type) ((type)(*(void *const *)(void *)(g_gr_main + (g_gr_game == 5 ? gr_za_off(slot) : (uint64_t)(slot)))))
 // A function of the game's nn::gfx block (main+0x189c000.., 0x90 earlier in Sword), called as it is (its small translation helpers)
 // NVNCALL(slot, name, type): an NVN operation from the game renderer's own code. DM_GR=2: the host's implementation of nvn<name>, called directly (it records into the
 //   command buffer's gr list; the game makes no NVN call); else the game's own table entry at main+slot, as the game called it
@@ -28,7 +49,7 @@ void *gr_impl(const char *name); int gr_nvn_mode(void);   // (gr_nvn.c: the game
 // the same for Sword / Shield, whose code reaches NVN through a GOT entry to a pointer variable (GR_NVN): DM_GR=2 the host's implementation, else the game's pointer
 int gr_stage2(void);
 #define NVNCALL_GOT(got, name, type) (gr_stage2() ? GR_HLE(name, type) : GR_NVN(got, type))
-#define GR_FN(off, type) ((type)(void *)(g_gr_main + (off) - (g_gr_game == 2 ? 0x90 : 0)))
+#define GR_FN(off, type) ((type)(void *)(g_gr_main + (g_gr_game == 5 ? gr_za_off(off) : (uint64_t)(off) - (g_gr_game == 2 ? 0x90 : 0))))
 
 // The game's current buffered-frame index (*(int *)*(main+0x2615500)): its per-frame objects are arrays indexed by it (command buffer objects 0x170 bytes apart)
 static inline int gr_frame_index(void) { return **(int *const *)(void *)(g_gr_main + 0x2615500); }
