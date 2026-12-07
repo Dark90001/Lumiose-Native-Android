@@ -364,6 +364,11 @@ void grl_copy_image(void *o, const void *dst, const int32_t *dsub, int32_t x, in
 void grl_buffer_to_image(void *o, const void *dst_tex, const void *src_buf, const int32_t *reg); void grl_image_to_buffer(void *o, const void *dst_buf, const void *src_tex, const int32_t *reg);
 void grl_blit(void *o, const void *dst, const int32_t *dreg, const void *src, const int32_t *sreg, uint32_t flags); void grl_execute(void *queue, const void *o, uint8_t *fence);
 
+// Legends: Z-A's engine encoder (gr_api_za.c)
+void zae_dispatch(uint8_t *ctx, int32_t x, int32_t y, int32_t z); void zae_draw_arrays(uint8_t *ctx, int32_t count, int32_t first);
+void zae_draw_arrays_instanced(uint8_t *ctx, int32_t count, int32_t inst, int32_t first, int32_t base_inst);
+void zae_draw_elements(uint8_t *ctx, int32_t count, uint32_t first_index, int32_t base_vertex);
+void zae_draw_elements_instanced(uint8_t *ctx, int32_t count, int32_t inst, uint32_t first_index, int32_t base_vertex, int32_t base_inst);
 static const gr_hook_m k_hooks[] = {
 #include "gr_hooks.inc"
 #include "gr_hooks_za.inc"   // (Legends: Z-A: gr_table.py --za)

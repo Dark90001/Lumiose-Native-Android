@@ -28,16 +28,8 @@ static inline uint64_t gr_za_off(uint64_t off) {
     switch (off) {
     // nn::gfx's conversions (the primitive, the index format, a GpuAddress, the shader stage, the stage bits)
     case 0x7f1388: return 0x269a4c0; case 0x7f13dc: return 0x269a514; case 0x7f13fc: return 0x269a534; case 0x7f1398: return 0x269a4d0; case 0x7f13a8: return 0x269a4e0;
-    // the NVN function pointer variables (the SDK's table: Z-A's command-buffer part sits 0x602618 lower, its device part 0x602620)
-    case 0x4700308: return 0x40fdcf0; case 0x47002a0: return 0x40fdc88; case 0x47002b8: return 0x40fdca0; case 0x47002b0: return 0x40fdc98; case 0x47002c0: return 0x40fdca8;
-    case 0x47001c0: return 0x40fdba8; case 0x47001c8: return 0x40fdbb0; case 0x4700320: return 0x40fdd08; case 0x4700338: return 0x40fdd20; case 0x4700340: return 0x40fdd28;
-    case 0x4700350: return 0x40fdd38; case 0x47001b0: return 0x40fdb98; case 0x47003c8: return 0x40fddb0; case 0x47001a8: return 0x40fdb90; case 0x47003d8: return 0x40fddc0;
-    case 0x47003e8: return 0x40fddd0; case 0x47003e0: return 0x40fddc8; case 0x47003f0: return 0x40fddd8; case 0x4700190: return 0x40fdb78; case 0x4700198: return 0x40fdb80;
-    case 0x47001a0: return 0x40fdb88; case 0x47003b0: return 0x40fdd98; case 0x47001b8: return 0x40fdba0; case 0x4700398: return 0x40fdd80; case 0x47003a0: return 0x40fdd88;
-    case 0x47003a8: return 0x40fdd90; case 0x4700348: return 0x40fdd30; case 0x47001d0: return 0x40fdbb8; case 0x47001d8: return 0x40fdbc0; case 0x46ff650: return 0x40fd030;
-    case 0x4700228: return 0x40fdc10; case 0x47001e8: return 0x40fdbd0; case 0x4700210: return 0x40fdbf8;
-    case 0x4700478: return 0x40fde60; case 0x4700330: return 0x40fdd18; case 0x4700300: return 0x40fdce8; case 0x4700490: return 0x40fde78; case 0x47004b0: return 0x40fde98;
-    case 0x47003c0: return 0x40fdda8;
+    // the NVN function slots, both tables (each paired by its name in the two games' start-up code)
+#include "gr_za_slots.inc"
     // nn::gfx's assert (the depth-stencil clear's bad-mode path; Z-A's takes no message)
     case 0x343db20: return 0x31633f0;
     default: gr_za_unmapped(off);

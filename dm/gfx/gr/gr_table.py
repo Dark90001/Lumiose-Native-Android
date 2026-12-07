@@ -703,9 +703,15 @@ ZA = [
     ('palg_barrier',               0x26963f4),   # (ORR of the 0 / 1 flags where Scarlet has BFI: the same bits)
     ('palg_barrier_order',         0x26963cc),
     ('palg_set_line_width',        0x2696438),
+    # Game Freak's engine encoder (gr_api_za.c: Z-A's own, its executor main+0x17fe6c0 calls these where Scarlet's called NVN)
+    ('zae_dispatch',                0x18b9ac4),
+    ('zae_draw_arrays',             0x18b9544),
+    ('zae_draw_arrays_instanced',   0x18b9564),
+    ('zae_draw_elements',           0x18b9590),
+    ('zae_draw_elements_instanced', 0x18b95dc),
 ]
 NL = chr(10)
-ZA_LEAVES = {0x2695560, 0x26963cc, 0x26963f4}   # (Dispatch: ADRP first; the two barriers: MOV first, after a BR / RET: whole leaf functions, Scarlet's PAL_LEAVES too)
+ZA_LEAVES = {0x2695560, 0x26963cc, 0x26963f4, 0x18b9ac4, 0x18b9544, 0x18b9564, 0x18b9590, 0x18b95dc}   # (Dispatch: ADRP first; the two barriers: MOV first, after a BR / RET: whole leaf functions, Scarlet's PAL_LEAVES too; the encoder's five: one NVN tail call each, ADRP / LDR / MOV first)
 
 def za_main(path):
     zb = open(path, 'rb').read(); out, bad = [], 0
