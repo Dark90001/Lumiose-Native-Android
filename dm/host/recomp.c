@@ -258,5 +258,5 @@ void recomp_init(void) {
 }
 void recomp_log_stats(void) {
     if (g_fpcr_traps && *g_fpcr_traps) LOG("recomp: the game asked for floating-point traps (FPCR %#llx); left off, as on the Switch", (unsigned long long)*g_fpcr_traps);
-    if (g_stats) LOG("recomp: indirect-call cache misses %llu, calls into native code %llu, into the game renderer %llu", (unsigned long long)g_stats[2],
+    if (g_stats) LOG("recomp: indirect-call cache misses %llu, native targets met %llu, calls into the game renderer about %llu", (unsigned long long)g_stats[2],
                      (unsigned long long)g_stats[3], g_lib_v2 ? (unsigned long long)g_stats[4] : 0ull); }
