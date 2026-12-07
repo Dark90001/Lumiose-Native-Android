@@ -684,6 +684,29 @@ static int pal_quality(module_t *m, int64_t p0, int64_t p1) {
     }
     return n;
 }
+// Quality levers for Legends: Z-A 2.0.2 (12-07 RE on Z-A's main; start-up patches, every word checked first). The start-up settings (a FlatBuffer table read
+//   at +0x1b2ff54..: field 9 the shadow maps' size, default 2048; field 10 the cascade count, default 4) are copied for the shadow system by two LDRs at
+//   +0xa8aa98 (count) / +0xa8aaa0 (size), before the call that publishes them as AvailableShadowCascades / ShadowResolution (+0xe69a00; the shadow system
+//   sizes its maps, size x size with a layer a cascade, from those at +0xf11df0). Each LDR becomes a MOV of the lighter value:
+//   DM_ZA_SHADOW=1024    shadow maps 1024 x 1024 instead of 2048 (a quarter of the texels a cascade): softer shadow edges
+//   DM_ZA_CASCADES=2     two cascades instead of four: shadows end nearer the camera
+//   The recompiled C has the same two sites (the lifter's quality.py ZA_SHADOW / ZA_CASCADES, rtshim.c rt_quality)
+static int za_quality(module_t *m, int64_t p0, int64_t p1) {
+    static const struct { const char *env, *want, *what; uint64_t off; uint32_t orig, rep; } Q[] = {
+        { "DM_ZA_SHADOW", "1024", "shadow maps 1024 instead of 2048", 0xa8aaa0, 0xb9403109u, 0x52808009u },
+        { "DM_ZA_CASCADES", "2", "two shadow cascades instead of four", 0xa8aa98, 0xb9403509u, 0x52800049u },
+    };
+    int n = 0;
+    for (unsigned i = 0; i < sizeof Q / sizeof *Q; i++) {
+        const char *e = getenv(Q[i].env); if (!e || strcmp(e, Q[i].want)) continue;
+        uint32_t w = 0; int ok = Q[i].off + 4 <= m->text_end;
+        if (ok) { memcpy(&w, m->base + Q[i].off, 4); ok = w == Q[i].orig && !overlaps_rewrite(m, Q[i].off, 4, p0, p1); }
+        if (!ok) { LOG("[RED] %s: %s not applied: +%#llx holds %08x, not %08x", m->name, Q[i].what, (unsigned long long)Q[i].off, w, Q[i].orig); continue; }
+        memcpy(m->base + Q[i].off, &Q[i].rep, 4); mod_page_note(m, Q[i].off, 4); n++;
+        LOG("%s: %s (+%#llx)", m->name, Q[i].what, (unsigned long long)Q[i].off);
+    }
+    return n;
+}
 // Widescreen for Legends: Arceus 1.1.1 (DM_ASPECT=wide, the menu's Picture → Widescreen; off by default): after Fl4sh's Ultrawide mods for 1.1.1, with this screen's own
 //   aspect (DM_WIDE_RATIO, its long side over its short, written by the app) instead of a fixed 21:9. The picture fills the screen (nvn_ovl.h) and the camera sees
 //   as much wider, so nothing is stretched:
@@ -1192,7 +1215,7 @@ static int builtin_patches(module_t *m, uint64_t lim, int64_t p0, int64_t p1, in
     if (strcmp(m->name, "main")) return 0;
     int n = bmod_apply(m, lim, p0, p1);
     if (pfps_build(m->build_id)) return n + paldea_fps_patch(m, lim, p0, p1) + pal_lua60(m, p0, p1) + pal_quality(m, p0, p1) + gr_hooks(m, p0, p1);   // (Scarlet / Violet 4.0.0: none of the Sword / Shield patches below are its)
-    if (!strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) return n + za_60(m, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Z-A 2.0.2: none of the Sword / Shield patches are its)
+    if (!strncasecmp(m->build_id, "b1f12fd919eae86ab8a978317677e64b", 32)) return n + za_60(m, p0, p1) + za_quality(m, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Z-A 2.0.2: none of the Sword / Shield patches are its)
     if (!strncasecmp(m->build_id, "aee8f150dda1b5a838806e1a5ea6827a", 32)) return n + arc_wide(m, lim, p0, p1) + arc_res(m, p0, p1) + arc_wide_render(m, p0, p1) + arc_pool_retry(m, lim, p0, p1) + arc_scale(m, lim, p0, p1) + gr_hooks(m, p0, p1);   // (Legends: Arceus 1.1.1: its 60 is hle_nvn.c arc_step, not the Sword / Shield patch; the game renderer after its patches)
     n += wide_patch(m, lim, p0, p1);
     n += galar_shadow_patch(m, p0, p1) + galar_draw_patch(m, p0, p1) + galar_step_pin(m, p0, p1);

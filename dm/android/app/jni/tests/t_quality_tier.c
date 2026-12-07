@@ -41,6 +41,7 @@ int main(void) {
     for (int g = QT_GALAR; g <= QT_PALDEA; g++) CHECK(has(g, QT_TOP, "DM_NR_MT", "2") && !has(g, QT_MID, "DM_NR_MT", "2") && !has(g, QT_LOW, "DM_NR_MT", "2"), "recording threads: top sd8 only");
     CHECK(has(QT_PALDEA, QT_TOP, "DM_NVN_SYNC_LAG", "1") && !has(QT_PALDEA, QT_MID, "DM_NVN_SYNC_LAG", "1") && !has(QT_PALDEA, QT_LOW, "DM_NVN_SYNC_LAG", "1") && !has(QT_GALAR, QT_TOP, "DM_NVN_SYNC_LAG", "1") && !has(QT_ARCEUS, QT_TOP, "DM_NVN_SYNC_LAG", "1"), "fence lag: Scarlet / Violet, top sd8 only");
     CHECK(!has(QT_LUMIOSE, QT_LOW, "DM_SHADOWS", "lowest") && !has(QT_LUMIOSE, QT_LOW, "DM_PAL_CASCADES", "1") && has(QT_LUMIOSE, QT_LOW, "DM_NR_TEX_LOD", "1"), "Z-A low: the renderer's settings, no other game's levers");
+    CHECK(has(QT_LUMIOSE, QT_MID, "DM_ZA_SHADOW", "1024") && !has(QT_LUMIOSE, QT_MID, "DM_ZA_CASCADES", "2") && has(QT_LUMIOSE, QT_LOW, "DM_ZA_CASCADES", "2") && !has(QT_LUMIOSE, QT_TOP, "DM_ZA_SHADOW", "1024"), "Z-A: shadow maps 1024 on mid and low, two cascades on low, top untouched");
     CHECK(has(QT_GALAR, QT_MID, "DM_SHADOWS", "low") && has(QT_GALAR, QT_MID, "DM_DRAW_DIST", "85"), "Sword / Shield mid: shadows low, draw 85 %");
     CHECK(has(QT_GALAR, QT_LOW, "DM_SHADOWS", "lowest") && has(QT_GALAR, QT_LOW, "DM_DRAW_DIST", "75"), "Sword / Shield low: shadows lowest, draw 75 %");
     { struct qt_set e[8]; int nt = qt_engine_settings(QT_TOP, e), nl = qt_engine_settings(QT_LOW, e);

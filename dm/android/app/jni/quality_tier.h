@@ -7,7 +7,7 @@
 #include <string.h>
 
 enum { QT_TOP, QT_MID, QT_LOW };
-enum { QT_GALAR, QT_ARCEUS, QT_PALDEA, QT_LUMIOSE };   // (Legends: Z-A: no game-side levers found yet, the renderer's own settings only)
+enum { QT_GALAR, QT_ARCEUS, QT_PALDEA, QT_LUMIOSE };
 static const char *const qt_names[] = { "top", "mid", "low" };
 
 // The tier from the chip's profile name (NULL: not in the table), the memory in GB (0: unknown) and DM_GRAPHICS (NULL: unset)
@@ -52,7 +52,9 @@ static int qt_settings(int game, int tier, int sd8, struct qt_set *out) {
         out[n++] = (struct qt_set){ "DM_PAL_CASCADES", "1" };
         if (low) out[n++] = (struct qt_set){ "DM_PAL_DYNRES_MIN", "0.5" };
         break;
-    case QT_LUMIOSE:   // (Scarlet / Violet's lever sites are not in Z-A's code, 12-07: none of their neighbourhoods match)
+    case QT_LUMIOSE:   // (its own sites, loader.c za_quality: the game's defaults are 4 cascades of 2048 x 2048)
+        out[n++] = (struct qt_set){ "DM_ZA_SHADOW", "1024" };
+        if (low) out[n++] = (struct qt_set){ "DM_ZA_CASCADES", "2" };
         break;
     }
     // the native renderer's lighter textures (nr DM_NR_TEX_LOD, session 37 12-05; PC goldens clean in all 3 games, only softer), every game
