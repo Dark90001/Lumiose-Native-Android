@@ -36,6 +36,10 @@ static inline uint64_t gr_za_off(uint64_t off) {
     case 0x47001a0: return 0x40fdb88; case 0x47003b0: return 0x40fdd98; case 0x47001b8: return 0x40fdba0; case 0x4700398: return 0x40fdd80; case 0x47003a0: return 0x40fdd88;
     case 0x47003a8: return 0x40fdd90; case 0x4700348: return 0x40fdd30; case 0x47001d0: return 0x40fdbb8; case 0x47001d8: return 0x40fdbc0; case 0x46ff650: return 0x40fd030;
     case 0x4700228: return 0x40fdc10; case 0x47001e8: return 0x40fdbd0; case 0x4700210: return 0x40fdbf8;
+    case 0x4700478: return 0x40fde60; case 0x4700330: return 0x40fdd18; case 0x4700300: return 0x40fdce8; case 0x4700490: return 0x40fde78; case 0x47004b0: return 0x40fde98;
+    case 0x47003c0: return 0x40fdda8;
+    // nn::gfx's assert (the depth-stencil clear's bad-mode path; Z-A's takes no message)
+    case 0x343db20: return 0x31633f0;
     default: gr_za_unmapped(off);
     }
 }

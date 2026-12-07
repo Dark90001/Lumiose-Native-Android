@@ -680,7 +680,7 @@ PAL = [
 # Legends: Z-A 2.0.2 (nn::gfx 19.3.11): the command buffer methods whose instructions are Scarlet's (the same words but for B / BL / ADRP targets, the order the compiler
 #   chose, an ADRP / ADD in place of a GOT load and padding; the depth-stencil one reads +0x1a as a halfword, bit 3 the same), each run by Scarlet's host function with
 #   gr.h gr_za_off translating the addresses it uses (paired 12-07: scratchpad zmap.py / zdiff.py over both mains). Scarlet's scissors-only / viewports-only setters
-#   (+0xb6cf4c / +0xb6d064) have no Z-A function of the same words yet: the game keeps its own. Written to gr_hooks_za.inc: python3 gr_table.py --za <Z-A main.bin>
+#   (+0xb6cf4c / +0xb6d064), the colour clear and the image copy (their locals laid out otherwise) and the queue / present have no Z-A pair yet: the game keeps its own. Written to gr_hooks_za.inc: python3 gr_table.py --za <Z-A main.bin>
 ZA = [
     ('pal_dispatch',               0x2695560),
     ('pal_draw',                   0x2695574),
@@ -697,9 +697,15 @@ ZA = [
     ('pal_set_rasterizer',         0x269594c),
     ('pal_set_blend',              0x2695a50),
     ('pal_set_depth_stencil',      0x2695af4),
+    ('palg_set_render_targets',    0x2695c80),   # (gr_api_pal_gfx.c; Scarlet's two LDRs are one LDP here)
+    ('palg_clear_depth_stencil',   0x269628c),   # (its bad-mode assert takes no message here)
+    ('palg_downsample',            0x26963ac),
+    ('palg_barrier',               0x26963f4),   # (ORR of the 0 / 1 flags where Scarlet has BFI: the same bits)
+    ('palg_barrier_order',         0x26963cc),
+    ('palg_set_line_width',        0x2696438),
 ]
 NL = chr(10)
-ZA_LEAVES = {0x2695560}   # (Dispatch: ADRP first, no prologue)
+ZA_LEAVES = {0x2695560, 0x26963cc, 0x26963f4}   # (Dispatch: ADRP first; the two barriers: MOV first, after a BR / RET: whole leaf functions, Scarlet's PAL_LEAVES too)
 
 def za_main(path):
     zb = open(path, 'rb').read(); out, bad = [], 0
