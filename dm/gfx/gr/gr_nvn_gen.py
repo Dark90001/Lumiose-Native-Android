@@ -19,18 +19,18 @@ PURE = [
     # (2026-12-05, batch 2) initializers / finalizers / setters of the object given, with at most a call into the renderer's backend (mtl_*: the native
     #   renderer's own shim, dm/gfx/native/nr_shim.c, not the NVN layer)
     r'nvnDevice(Initialize|Finalize|InstallDebugCallback|SetWindowOriginMode|SetDepthMode)',
-    r'nvnQueueBuilder\w+', r'nvnQueue(Initialize|Finalize|GetError|Flush|WaitSync)',
+    r'nvnQueueBuilder\w+', r'nvnQueue(Initialize|Finalize|GetError|Flush)',
     r'nvnSync(Initialize|Finalize)',
     r'nvnCommandBuffer(Initialize|Finalize|SetMemoryCallback|SetMemoryCallbackData|IsRecording|RestoreZCullData|SaveZCullData)',
     r'nvn(Texture|Sampler)PoolGetSize',
-    r'nvnWindowBuilder\w+', r'nvnWindowSetCrop',
+    r'nvnWindowBuilderSetNumActiveTextures',
     r'nvnProgramInitialize', r'nvnSampler(Initialize|Finalize)', r'nvnBuffer(Initialize|Finalize)',
     r'nvn(Buffer|MemoryPool|Program|Sampler|Texture|TexturePool|SamplerPool|Queue|Sync|Window|CommandBuffer|Event|Device)SetDebugLabel',
     r'nvnEvent(BuilderSetDefaults|BuilderSetStorage|Initialize|Finalize|GetValue|Signal)',
     # (batch 3) command recording: every record goes into the game renderer's list for that command buffer (gr_nvn.c cmd_alloc → gr_rec.c gr_nvn_alloc), in the
     #   NVN layer's record format, which gr_exec.c nvn_op runs. Not here: the binds that number textures by descriptor pool (the pool tables move with the
-    #   resources), FenceSync (with the queue), Begin / EndRecording, Copy / CallCommands, Add*Memory and BindProgram (gr_nvn.c, by hand)
-    r'nvnCommandBuffer(SignalEvent|ResetCounter|ReportCounter|ReportValue|CopyBufferToBuffer|UpdateUniformBuffer|ClearBuffer|SetRenderTargets|ClearColor(ui|i)?'
+    #   resources), Begin / EndRecording, Copy / CallCommands, Add*Memory and BindProgram (gr_nvn.c, by hand)
+    r'nvnCommandBuffer(SignalEvent|FenceSync|ResetCounter|ReportCounter|ReportValue|CopyBufferToBuffer|UpdateUniformBuffer|ClearBuffer|SetRenderTargets|ClearColor(ui|i)?'
     r'|SetStencilCullCriteria|ClearDepthStencil|SetViewports?|SetScissors?|SetDepthRanges?|Bind(Blend|Color|ChannelMask|Multisample|Polygon|DepthStencil|VertexAttrib|VertexStream)State'
     r'|BindVertexBuffers?|Bind(Uniform|Storage)Buffers?|SetStencil(ValueMask|Mask|Ref)|SetPolygonOffsetClamp|Draw\w+|MultiDraw\w+|DispatchCompute\w*|Barrier'
     r'|CopyBufferToTexture|CopyTextureToBuffer|ClearTexture(ui)?|CopyTextureToTexture|SetCopy(Row|Image)Stride|SetBlendColor|\w*TransformFeedback\w*'
@@ -50,10 +50,12 @@ PURE = [
     # (batch 7) what Legends: Arceus asks besides: a sampler compare, GPU timestamps (gr_nvn.c gr_gpu_ts614: the DM_GPU_TS setting, read as the NVN layer does)
     r'nvnSamplerCompare', r'nvnDevice(GetTimestampInNanoseconds|GetCurrentTimestampInNanoseconds|RegisterFastClearColor|RegisterFastClearDepth|FinalizeCommandHandle)',
 ]
+# (2026-12-07) Not here, though they were: the queue's WaitSync, the window builders and WindowSetCrop. They moved with the frame driver to
+#   dm/gfx/nvn/nvn_frame.c, which lists them in the game renderer's table itself (NVN_FRAME): one copy for both renderers
 # Not pure though they match: they reach hle_nvn.c's tables or the old engine (left to it until their family moves)
 NOT = {'nvnTextureBuilderSetPackagedTextureData'}
 HELPERS = ['log_layout', 'tex_swz', 'ev_signal', 'rec', 'copy_view', 'tex_snap', 'bind_state', 'rec_downsample', 'dpool_add', 'dpool_base', 'cb_pool_set', 'reg_note', 'bind_handles',
-           'tex_cpu_written', 'write_region_bl', 'write_texels', 'read_texels', 'pk_get', 'pk_drop', 'keys_hash']   # static helpers the copies call (copied too); g_devinfo / nvn_api / g_layout_logged come with them below
+           'tex_cpu_written', 'write_region_bl', 'write_texels', 'read_texels', 'pk_get', 'pk_drop', 'keys_hash', 'qb_size', 'sparse_layout']   # static helpers the copies call (copied too); g_devinfo / nvn_api / g_layout_logged come with them below
 STATIC_BLOCKS = [r'^static const int g_devinfo\[\] = \{', r'^__attribute__\(\(weak\)\) int dm_sdk_major', r'^static void nvn_api\(int api\[2\]\) \{',
                  r'^static uint64_t g_layout_logged;', r'^typedef struct \{ NVNdevice \*dev; const pool_t \*pool; int64_t off; uint64_t size; \} buf_builder_t;',
                  r'^typedef struct \{ uint32_t magic; const pool_t \*pool; int64_t off; uint64_t size; \} buf_t;',
@@ -61,7 +63,8 @@ STATIC_BLOCKS = [r'^static const int g_devinfo\[\] = \{', r'^__attribute__\(\(we
                  r'^enum \{ NDPOOL = ', r'^static struct dpool_base ', r'^static int g_ntpb, ', r'^static pthread_mutex_t g_dpool_mu ', r'^static struct \{ const void \*cmd; ',
                  r'^static _Atomic uint64_t g_reg_changes;',
                  r'^typedef struct \{ uint8_t key\[6\]\[8\]; uint8_t ok; \} prog_keys_t;', r'^static pthread_mutex_t g_pk_mu ',
-                 r'^typedef struct \{ NVNbufferAddress data; const void \*control; uint64_t ext; \} shader_data_ext;']
+                 r'^typedef struct \{ NVNbufferAddress data; const void \*control; uint64_t ext; \} shader_data_ext;',
+                 r'^typedef struct \{ int levels, tw, th, td; \} sparse_tiles;']   # (Legends: Z-A: the sparse tile layout getter)
 
 def blocks(src):
     """(name, text) of every NVN(...) / NVN_NOPROTO(...) definition, braces balanced"""
