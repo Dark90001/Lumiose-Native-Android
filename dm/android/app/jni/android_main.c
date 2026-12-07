@@ -728,7 +728,7 @@ static void quality_tier(void) {
     int f = qt_force(getenv("DM_QUALITY_TIER"));
     if (f == -1) { fprintf(stderr, "boot: quality tier off (DM_QUALITY_TIER=0): the game-side quality settings as chosen\n"); return; }
     int tier = f >= 0 ? f : qt_tier(p ? p->name : NULL, gb, getenv("DM_GRAPHICS"));
-    int game = DM_PORT_ARCEUS ? QT_ARCEUS : DM_PORT_PALDEA ? QT_PALDEA : QT_GALAR;
+    int game = DM_PORT_ARCEUS ? QT_ARCEUS : DM_PORT_PALDEA ? QT_PALDEA : DM_PORT_LUMIOSE ? QT_LUMIOSE : QT_GALAR;
     const char *la = getenv("DM_LITE_AUTO"); int lite = la && !strcmp(la, "1");
     struct qt_set q[24]; int n = qt_settings(game, tier, p && !strcmp(p->name, "sd8"), q); n += qt_engine_settings(tier, q + n); char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
     // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, or DM_RES_FIXED=1). The 3D render scale slider

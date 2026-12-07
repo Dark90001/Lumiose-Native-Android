@@ -3,12 +3,12 @@
 one a line, for the lifter's --gr (D:/recomp/lifter/gen.py). Each of those functions' C then asks the host once (dm/host/recomp.c api_gr_fn) which host function
 replaces it under the running DM_GR stage and calls it directly; the game's own code stays below it for DM_GR=0.
 
-  python3 dm/gfx/gr/gr_recomp_list.py shield|sword|arceus|paldea > gr_<game>.txt
+  python3 dm/gfx/gr/gr_recomp_list.py shield|sword|arceus|paldea|za > gr_<game>.txt
 """
 import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GAMES = {'shield': (1, False), 'sword': (1, True), 'arceus': (3, False), 'paldea': (4, False)}   # (gr_hooks.inc's game field; Sword = Shield's entry + its shift)
+GAMES = {'shield': (1, False), 'sword': (1, True), 'arceus': (3, False), 'paldea': (4, False), 'za': (5, False)}   # (gr_hooks.inc's game field; Sword = Shield's entry + its shift)
 
 
 def main():
