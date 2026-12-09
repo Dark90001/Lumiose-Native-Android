@@ -1,5 +1,7 @@
 // Native renderer: images, their views, samplers, and the game's texture / sampler registrations (see nr.h)
 #include "../nvn/nvn_dirty.h"
+#include "../../host/cpu_roles.h"   // (thread roles by the phone's cores)
+#include "vk_quirks.h"   // (Q_*: the older engine's driver rules, decided in nr_quirk.c)
 #include "nr.h"
 #include "../tex/nvn_fmt_vk.h"
 #include "../tex/nvn_deswizzle.h"
@@ -17,6 +19,7 @@
 #include <sys/resource.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include <math.h>   // (log2f: the mip bias under the resolution scale)
 
 static pthread_mutex_t g_tmu = PTHREAD_MUTEX_INITIALIZER;
 
@@ -99,8 +102,14 @@ void nr_res_host(float s) {
     if (old != b) NLOG("resolution scale: %d %% asked by the game's settings", (int)(s * 100 + 0.5f));
 }
 static float res_host(void) { uint32_t b = __atomic_load_n(&g_res_host_bits, __ATOMIC_RELAXED); float f; memcpy(&f, &b, 4); return b ? f : -1; }
+// ---------- One target at half the 3D targets' scale (nr_img_half; gr_vk.c DM_GR_HALF: a costly full-screen pass's own target, Legends: Arceus's R8 shadow mask):
+//   marked by the draw, made again at the frame's end (res_remake: its content blitted over) and kept so through every later change of scale (res_apply_with).
+//   The passes reading it get its scale through the render-scale support, as any scaled target ----------
+static _Atomic int g_half_want; static uint64_t g_nhalf;
+void nr_img_half(nr_img *x) { if (!x || x->half) return; x->half = 1; g_nhalf++; atomic_store(&g_half_want, 1); }
+static float img_f(const nr_img *x, float f) { if (!x->elig) f = 1; if (x->half) { f *= 0.5f; if (f < 0.25f) f = 0.25f; } return f; }
 static uint64_t g_ndrop;   // (textures made a level smaller, DM_NR_TEX_LOD: the shaders' per-draw scales are needed for them too)
-int nr_res_on(void) { if (g_res_cur < 0) res_init(); return g_res_auto || g_res_cur < 1 || res_host() > 0 || g_ndrop; }   // (the scale can be other than 1 at some point: the per-draw work is needed)
+int nr_res_on(void) { if (g_res_cur < 0) res_init(); return g_res_auto || g_res_cur < 1 || res_host() > 0 || g_ndrop || g_nhalf; }   // (the scale can be other than 1 at some point: the per-draw work is needed)
 static int cpu_written(uint64_t serial);
 static uint64_t g_nscaled;
 static int res_eligible(const tex_t *t, const nr_img *x, VkImageUsageFlags use) {   // (asked of every image, scale or not: a scale set later remakes the eligible ones)
@@ -134,10 +143,19 @@ static int tex_over_budget(void) {
     return 1;
 }
 static int tex_lod_drop(const tex_t *t, const nr_img *x, VkImageUsageFlags use) {
+    // Arm's own driver before r49 (vk_quirks.h Q_TEX_HALF_UNSAFE) closed the game three frames in with half textures (Mali-G615 MC2 on r44p1: #63 #65 #71 #82), the
+    //   same phones ran with full ones (#77, #21) and r49p1 runs half (#53): there the lighter textures are used only when the player chose them, not when the
+    //   phone's tiers did (android_main.c marks those: DM_NR_TEX_LOD_AUTO from the quality tier, DM_NR_TEX_BUDGET_AUTO from the memory tier), as the older engine
+    //   keeps full textures there unless DM_VK_TEX_QUALITY=half is the player's own
+    static int keep_full = -1, budget_ok = 1;
     static long on = -1, minw; if (on < 0) { const char *e = getenv("DM_NR_TEX_LOD"), *m = getenv("DM_NR_TEX_LOD_MIN"); on = e && atoi(e) > 0; minw = m ? atol(m) : 1024;
+        int unsafe = nr_q(Q_TEX_HALF_UNSAFE), mine = on && !getenv("DM_NR_TEX_LOD_AUTO");
+        nr_qnote(Q_TEX_HALF_UNSAFE, unsafe && !mine, unsafe && mine); keep_full = unsafe && !mine;
+        if (keep_full && on) { on = 0; NLOG("textures: whole, not the phone profile's lighter ones (DM_NR_TEX_LOD): Arm's driver r%dp%d closed the game with half textures (Mali-G615 MC2, #82); DM_NR_TEX_LOD=1 in env.txt uses them anyway", nr_arm_rel(), nr_arm_p()); }
+        if (keep_full && getenv("DM_NR_TEX_BUDGET_AUTO")) { budget_ok = 0; NLOG("textures: the memory tier's budget does not load textures from their second level here (Arm's driver r%dp%d, #82); DM_NR_TEX_BUDGET in env.txt does", nr_arm_rel(), nr_arm_p()); }
         if (on) NLOG("textures: the game's large textures loaded from their second level (DM_NR_TEX_LOD, at least %ld on the long side)", minw); }
     long mw = on ? minw : 0;
-    if ((x->w >= 256 || x->h >= 256) && tex_over_budget()) mw = mw && mw < 256 ? mw : 256;   // (over the budget: from 256 up, on or off)
+    if (budget_ok && (x->w >= 256 || x->h >= 256) && tex_over_budget()) mw = mw && mw < 256 ? mw : 256;   // (over the budget: from 256 up, on or off)
     if (!mw) return 0;
     { static int dbg = -1; if (dbg < 0) dbg = getenv("DM_NR_TEX_LOD_WHY") != NULL; int bw_ = 1, bh_ = 1; nvn_fmt_bpb(t->d.format, &bw_, &bh_);
       if (dbg && (x->w >= 512 || x->h >= 512)) NLOG("textures: lod? %ux%u fmt %#x levels %u layout %d target %d use %#x flags %#x block %dx%d cpu %d", x->w, x->h, t->d.format, x->levels, t->has_layout, t->d.target, use, t->d.flags, bw_, bh_, cpu_written(t->serial)); }
@@ -202,9 +220,20 @@ static nr_img *img_make_ex(const tex_t *t, float force, VkCommandBuffer wcb) {  
     VkFormat fl[2] = { x->fmt, twin }; VkImageFormatListCreateInfo fli = { .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, .viewFormatCount = 2, .pViewFormats = fl };
     static int nolist = -1; if (nolist < 0) nolist = getenv("DM_NR_NO_FMT_LIST") != NULL;
     x->twin = twin; x->fixed = 0;
+    // Mali (vk_quirks.h Q_ARM_FORMATS: Arm's vendor ID; DM_VK_ARM_FORMATS set: any GPU) keeps AFBC only on images that are not mutable (Bifrost) or list their view
+    //   formats (Valhall): there every colour image that is not block-compressed gets what render targets get, as the older engine does (nvn_vk.c tex_new), not only
+    //   the formats that can be render targets
+    static int arm = -1; if (arm < 0) arm = nr_qnote(Q_ARM_FORMATS, nr_q(Q_ARM_FORMATS) || getenv("DM_VK_ARM_FORMATS") != NULL, getenv("DM_VK_ARM_FORMATS") != NULL);
+    int plain = !((int)x->fmt >= VK_FORMAT_BC1_RGB_UNORM_BLOCK && (int)x->fmt <= VK_FORMAT_ASTC_12x12_SRGB_BLOCK) && (int)x->fmt < 1000000000;
     if (x->aspect == VK_IMAGE_ASPECT_COLOR_BIT) {
-        if (!nolist && !x->is3d && (use & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) { if (twin != x->fmt) { ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT; ci.pNext = &fli; x->fixed = 2; } else x->fixed = 1; }
+        if (!nolist && !x->is3d && ((use & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) || (arm && plain))) { if (twin != x->fmt) { ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT; ci.pNext = &fli; x->fixed = 2; } else x->fixed = 1; }
         else ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+        // DM_VK_B10_NOCOMPRESS (route B of the Mali white-screen tests, nr_mali.c): an R11G11B10F render target made without framebuffer compression, for the case that
+        //   Arm's driver mishandles the packed float format in AFBC: by the driver's own rule, mutable with no list of view formats (the older engine uses
+        //   VK_EXT_image_compression_control where the driver has it; this renderer does not enable that extension)
+        if (x->fmt == VK_FORMAT_B10G11R11_UFLOAT_PACK32 && (use & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) && nr_mw_route_b()) {
+            ci.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT; ci.pNext = NULL; x->fixed = 0; x->twin = x->fmt;
+            static int said; if (said++ < 8) NLOG("b10 nocompress: an R11G11B10F target %ux%u made mutable with no list of view formats (framebuffer compression off: DM_VK_B10_NOCOMPRESS)", x->w, x->h); }
     } else x->fixed = 1;   // (depth / stencil: views keep the format)
     x->usage = use;
     if (x->cube_ok) ci.flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
@@ -258,6 +287,7 @@ nr_img *nr_img_for(const tex_t *t) {
 //   memory only growing (#422: a 4 GB phone closed by Android after a while). Only plain textures: never a render target, an image the GPU wrote, a
 //   resolution-scaled one or its twin (other parts keep pointers to those); their memory goes to the grave (freed some frames later)
 void nr_grave_add(int kind, uint64_t h, uint64_t h2);   // (below: freed some frames later)
+static void pre_used(nr_img *x);   // (below: an image uploaded ahead and never drawn gives its bytes back to the worker's budget)
 void nr_tex_pool_gone(const void *base, uint64_t size) {
     if (!N.dev || !size) return;
     uint64_t freed = 0, kept = 0; int n = 0;
@@ -267,6 +297,7 @@ void nr_tex_pool_gone(const void *base, uint64_t size) {
         if (!(x->mem >= lo && x->mem < hi)) { pp = &x->next; continue; }
         if (x->gpu || x->elig || x->twin_img || (x->scaled && !x->drop) || (x->usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT)) && x->wr_p) { kept++; pp = &x->next; continue; }
         pre_wait_locked(x);
+        pre_used(x);   // (uploaded ahead, never drawn, now gone: before 12-08 its bytes stayed on the budget for good and later areas' textures went to their first draw)
         *pp = x->next;
         if (x->img) nr_grave_add(0, (uint64_t)(uintptr_t)x->img, (uint64_t)(uintptr_t)x->dmem);
         for (int i = 0; i < x->nviews; i++) if (x->views[i].v) nr_grave_add(1, (uint64_t)(uintptr_t)x->views[i].v, 0);
@@ -446,7 +477,7 @@ static uint64_t pre_budget(void) {
     static uint64_t b; if (b) return b;
     const char *e = getenv("DM_NR_PREUPLOAD_MB"); long mb = e ? atol(e) : 0;
     if (!e || mb <= 0) { long kb = 0; FILE *f = fopen("/proc/meminfo", "r"); char ln[128]; while (f && fgets(ln, sizeof ln, f)) if (sscanf(ln, "MemTotal: %ld kB", &kb) == 1) break; if (f) fclose(f);
-        double gb = kb / 1048576.0; mb = gb >= 11.0 ? 512 : gb >= 7.0 ? 256 : 96; }
+        double gb = kb / 1048576.0; mb = gb >= 9.5 ? 512 : gb >= 6.8 ? 256 : 96; }   // (MemTotal is under the sold size: a 12 GB S25+ reports 10.7 GiB, 8 GB phones 7.2-7.5)
     b = (uint64_t)mb << 20; NLOG("packaged textures: up to %ld MB uploaded ahead and not drawn yet", mb); return b;
 }
 static void pre_used(nr_img *x) { uint64_t n = __atomic_exchange_n(&x->pre_bytes, 0, __ATOMIC_RELAXED); if (n) __atomic_sub_fetch(&g_pre_unused, n, __ATOMIC_RELAXED); }
@@ -480,6 +511,7 @@ static void *pre_main(void *a) {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, (id_t)gettid(), 4);   // (below the game's threads: it only saves them work)
 #endif
+    DM_CPU_ROLE(DM_ROLE_ASSIST, 1);
     VkCommandPool pool; VkFence fence; static pre_stage st;
     VkCommandPoolCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, .queueFamilyIndex = N.qf };
     VkFenceCreateInfo fci = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
@@ -604,7 +636,7 @@ VkImageView nr_view_get(nr_img *x, VkImageViewType vt, VkFormat fmt, uint32_t lv
 // x: the registration's image once nr_img_for found it (images are never dropped, so it holds until the ID is registered again; gen tells a store that raced a new registration)
 typedef struct { int ok, has_v; tex_t t; view_t v; nr_img *x; uint32_t gen; } treg_t;
 static treg_t *g_treg; static int g_ntreg;
-typedef struct { int ok; samp_par p; VkSampler s, sn; } sreg_t;
+typedef struct { int ok; samp_par p; VkSampler s, sn; float sb; } sreg_t;   // (sb: the scale bias s / sn were made with)
 static sreg_t *g_sreg; static int g_nsreg;
 void nr_reg_tex(int id, const tex_t *t, const view_t *v) {
     nr_init();
@@ -658,6 +690,14 @@ static VkSamplerAddressMode wrapm(int w) {
                  case 4: case 5: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER; case 6: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT; }
     return VK_SAMPLER_ADDRESS_MODE_REPEAT;
 }
+// Mip bias while the 3D is drawn under 100 % (DM_NR_RES_SCALE, auto included): log2(scale) on mip-mapped linear samplers, so textures keep the sharpness of the
+//   full resolution instead of a level picked for the smaller target (75 %: -0.42). Quantized to 1/8 so a scale step remakes samplers once. Not for shadow
+//   compares or min/max reductions. DM_NR_RES_MIPBIAS=0: the game's bias alone
+static float samp_scale_bias(void) {
+    static int on = -1; if (on < 0) { const char *e = getenv("DM_NR_RES_MIPBIAS"); on = !(e && !strcmp(e, "0")); }
+    if (!on) return 0; float f = nr_res_scale(); if (!(f > 0) || f >= 0.999f) return 0;
+    float b = log2f(f); if (b < -1) b = -1; return roundf(b * 8) / 8;
+}
 static VkSampler samp_make(const samp_par *p, int nearest) {
     VkSamplerCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
     ci.magFilter = p->magf && !nearest ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
@@ -668,7 +708,8 @@ static VkSampler samp_make(const samp_par *p, int nearest) {
     //   (VUID-VkSamplerCreateInfo-maxLod-01973); passing the game's values unchanged left the result to the driver. NaN reads as 0
     { float lo = p->lod_min > 0 ? p->lod_min : 0, hi = p->lod_max > lo ? p->lod_max : lo;
       if (p->minf <= 1) { hi = 0.25f; if (lo > hi) lo = hi; }
-      ci.minLod = lo; ci.maxLod = hi; } ci.mipLodBias = p->lod_bias;   // (no mip filter: the base level only)
+      ci.minLod = lo; ci.maxLod = hi; } ci.mipLodBias = p->lod_bias;
+    if (p->minf >= 4 && !nearest && !p->cmp_mode && !p->reduction) ci.mipLodBias += samp_scale_bias();   // (no mip filter: the base level only)
     // anisotropic filtering capped at 8x (DM_VK_MAX_ANISO, as the older engine): past 8x the texture units fetch far more at glancing angles for little to see
     { static float cap = -1; if (cap < 0) { const char *e = getenv("DM_VK_MAX_ANISO"); cap = e ? (float)atof(e) : 8.0f; if (cap < 1) cap = 1; }
       float want = p->aniso > cap ? cap : p->aniso;
@@ -691,7 +732,9 @@ static VkSampler samp_make(const samp_par *p, int nearest) {
 }
 VkSampler nr_samp(int id, int nearest) {
     VkSampler s = VK_NULL_HANDLE; pthread_mutex_lock(&g_tmu);
-    if (id >= 0 && id < g_nsreg && g_sreg[id].ok) { sreg_t *e = &g_sreg[id]; VkSampler *p = nearest ? &e->sn : &e->s; if (!*p) *p = samp_make(&e->p, nearest); s = *p; }
+    if (id >= 0 && id < g_nsreg && g_sreg[id].ok) { sreg_t *e = &g_sreg[id]; float sb = samp_scale_bias();
+        if (sb != e->sb) { e->s = e->sn = VK_NULL_HANDLE; e->sb = sb; }   // (the scale moved: made again; the old ones are kept, a pending draw may hold them)
+        VkSampler *p = nearest ? &e->sn : &e->s; if (!*p) *p = samp_make(&e->p, nearest); s = *p; }
     pthread_mutex_unlock(&g_tmu); return s;
 }
 
@@ -794,13 +837,36 @@ void nr_grave_add(int kind, uint64_t h, uint64_t h2) {
     if (g_ngrave == g_cgrave) { g_cgrave = g_cgrave ? 2 * g_cgrave : 256; g_grave = realloc(g_grave, g_cgrave * sizeof *g_grave); }
     g_grave[g_ngrave++] = (grave_t){ kind, h, h2, g_res_frames };
 }
+// View quarantine (vk_quirks.h Q_VIEW_QUARANTINE: Arm's own driver with dynamic rendering, 2048), as the older engine (nvn_vk.c q_put): vkCmdBeginRendering keeps
+//   state per image-view handle value, and a value the driver hands out again after vkDestroyImageView hits that stale entry - the pass can leave its attachment
+//   unwritten (Arm erratum 3786926, r49p1-r51; seen on a G720 r44p1 too: a stale picture once images were being made and destroyed). Destroyed views and images wait
+//   in a FIFO, views ahead of their images, so a handle value does not come back soon; the memory under them is freed at once (only handles are held).
+//   DM_VK_VIEW_QUARANTINE=n sets its size, 0 turns it off
+typedef struct { uint64_t h; uint8_t img; } qent;
+static qent *g_vq; static int g_vqcap = -1; static size_t g_vqhead, g_vqcount;
+static int quarantine_on(void) {
+    if (g_vqcap < 0) { const char *e = getenv("DM_VK_VIEW_QUARANTINE"); g_vqcap = nr_qnote(Q_VIEW_QUARANTINE, e ? atoi(e) : nr_q(Q_VIEW_QUARANTINE), e != NULL);
+        if (g_vqcap > 0 && !(g_vq = calloc((size_t)g_vqcap, sizeof *g_vq))) g_vqcap = 0;
+        if (g_vqcap > 0) NLOG("image views: the last %d destroyed views and images kept back (Arm's driver: a reused view handle hits stale rendering state)", g_vqcap); }
+    return g_vqcap > 0;
+}
+static uint64_t g_vq_total;
+static void q_put(int img, uint64_t h) {
+    if (g_vqcount == (size_t)g_vqcap) { qent e = g_vq[g_vqhead]; g_vqhead = (g_vqhead + 1) % (size_t)g_vqcap; g_vqcount--;
+        if (e.img) nrv.vkDestroyImage(N.dev, (VkImage)(uintptr_t)e.h, NULL); else nrv.vkDestroyImageView(N.dev, (VkImageView)(uintptr_t)e.h, NULL); }
+    g_vq[(g_vqhead + g_vqcount) % (size_t)g_vqcap] = (qent){ h, (uint8_t)img }; g_vqcount++;
+    if (!(++g_vq_total & 1023)) NLOG("image views: %llu destroyed views and images through the quarantine, %zu held", (unsigned long long)g_vq_total, g_vqcount);
+}
 static void grave_tick(void) {
-    int k = 0;
+    int k = 0, qon = g_ngrave ? quarantine_on() : 0; VkImage imgs[256]; int nimg = 0;
     for (int i = 0; i < g_ngrave; i++) { grave_t *e = &g_grave[i];
-        if (g_res_frames - e->at < 8) { g_grave[k++] = *e; continue; }
-        if (e->kind == 0) { nrv.vkDestroyImage(N.dev, (VkImage)(uintptr_t)e->h, NULL); nrv.vkFreeMemory(N.dev, (VkDeviceMemory)(uintptr_t)e->h2, NULL); }
+        if (g_res_frames - e->at < 8 || (qon && e->kind == 0 && nimg == 256)) { g_grave[k++] = *e; continue; }   // (an image past 256 this tick: the next takes it, after its views)
+        if (e->kind == 0 && qon) { nrv.vkFreeMemory(N.dev, (VkDeviceMemory)(uintptr_t)e->h2, NULL); imgs[nimg++] = (VkImage)(uintptr_t)e->h; }   // (its memory now, the handle kept back)
+        else if (e->kind == 0) { nrv.vkDestroyImage(N.dev, (VkImage)(uintptr_t)e->h, NULL); nrv.vkFreeMemory(N.dev, (VkDeviceMemory)(uintptr_t)e->h2, NULL); }
+        else if (e->kind == 1 && qon) q_put(0, e->h);
         else if (e->kind == 1) nrv.vkDestroyImageView(N.dev, (VkImageView)(uintptr_t)e->h, NULL);
         else nrv.vkDestroyFramebuffer(N.dev, (VkFramebuffer)(uintptr_t)e->h, NULL); }
+    for (int i = 0; i < nimg; i++) q_put(1, (uint64_t)(uintptr_t)imgs[i]);   // (after every view of this tick: a view never outlives its image's handle)
     g_ngrave = k;
 }
 void nr_rp_drop_view_fbs(void);   // nr_rp.c: framebuffers holding views, to the graveyard (views are about to change)
@@ -868,13 +934,13 @@ static void res_apply_with(float f, int use_pre) {
     VkCommandBuffer cb = nr_once_begin();
     int n = 0, pre_used = 0;
     for (int h = 0; h < IMG_HASH; h++) for (nr_img *x = g_imgs[h]; x; x = x->next) {
-        if (!x->elig || !x->img) continue;
+        if (!(x->elig || x->half) || !x->img) continue;
         nr_img *pre = NULL; if (use_pre) for (int i = 0; i < g_rp.n; i++) if (g_rp.x[i] == x) { pre = g_rp.nn[i]; g_rp.nn[i] = NULL; break; }
         if (pre) pre_used++;
-        n += res_remake(x, f, cb, pre); }
+        n += res_remake(x, img_f(x, f), cb, pre); }
     if (use_pre) { for (int i = 0; i < g_rp.n; i++) img_unmade(g_rp.nn[i]); free(g_rp.x); free(g_rp.nn); g_rp.x = g_rp.nn = NULL; g_rp.n = 0; atomic_store(&g_rp.state, 0); }
     clock_gettime(CLOCK_MONOTONIC, &m);
-    nr_once_end(cb);
+    nr_once_end_nowait(cb);
     if (n) nr_rp_drop_view_fbs();
     clock_gettime(CLOCK_MONOTONIC, &b);
     NLOG("resolution scale: now %d %% (%d targets made again in %.1f ms on the render thread: %.1f recording%s, %.1f the GPU's; %d made ahead)", (int)(f * 100 + 0.5f), n, (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6,
@@ -921,13 +987,18 @@ void nr_res_heat(float f) { if (f > 0.5f && f <= 1.0f) atomic_store(&g_res_heat,
 void nr_res_frame(void) {
     g_res_frames++; grave_tick();
     if (g_nr_sub || !N.dev) return;
+    if (atomic_exchange(&g_half_want, 0)) {   // (targets newly marked half: made so now, at half of the current scale)
+        float f = g_res_cur < 0 ? 1 : g_res_cur; VkCommandBuffer cb = nr_once_begin(); int n = 0;
+        for (int h = 0; h < IMG_HASH; h++) for (nr_img *x = g_imgs[h]; x; x = x->next) if (x->half && x->img) n += res_remake(x, img_f(x, f), cb, NULL);
+        nr_once_end(cb); if (n) nr_rp_drop_view_fbs();
+        NLOG("resolution scale: %d target%s kept at half the 3D targets' scale (DM_GR_HALF)", n, n == 1 ? "" : "s"); }
     if (atomic_load(&g_rp.state) == 2) { res_apply_with(g_rp.f, 1); return; }   // (the helper's images ready: swapped in now)
     float hs = res_host();
     if (hs > 0) { float want = (float)(int)(hs * 20 + 0.5f) / 20; if (want > 0.99f) want = 1; if (want < 0.25f) want = 0.25f;   // (the settings' scale: the ceiling under auto)
         if (!g_res_auto ? want != g_res_cur : g_res_cur > want + 0.001f) { res_request(want); return; } }
     if (!g_res_auto) return;
     static double sum; static int n, up_ok, cool; static double budget0 = -1;
-    if (budget0 < 0) { double budget; const char *b = getenv("DM_NR_RES_BUDGET"), *t = getenv("DM_FPS_TARGET"); budget = b ? atof(b) : 1000.0 / (t && atoi(t) == 60 ? 60 : 30); if (budget < 4) budget = 33.3; budget0 = budget; }
+    if (budget0 < 0) { double budget; const char *b = getenv("DM_NR_RES_BUDGET"), *t = getenv("DM_FPS_TARGET"); const char *cp = getenv("DM_FPS_CAP"); budget = b ? atof(b) : 1000.0 / (cp && atoi(cp) == 40 ? 40 : t && atoi(t) == 60 ? 60 : 30); if (budget < 4) budget = 33.3; budget0 = budget; }
     double g = nr_gpu_last_ms(); if (g > 0 && g < 1000) { sum += g; n++; }
     if (n < 60) return;
     double avg = sum / n; sum = 0; n = 0;

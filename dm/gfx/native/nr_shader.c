@@ -1,6 +1,9 @@
 // Native renderer: the game's shaders (its own, compiled ahead of time to SPIR-V: shaders.pak, or <DM_SPV_DIR>/b-<chain>/<key>.spv + .vkr), programs and pipelines
 #include "nr.h"
+#include "../../host/cpu_roles.h"   // (thread roles by the phone's cores)
 #include "dmsh_chain.h"
+#include "vk_quirks.h"   // (Q_PIPE_KEEP: nr_pso_evict)
+#include <stdatomic.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -153,6 +156,147 @@ static void spv_written(const uint32_t *code, size_t words, uint8_t wb[256]) {
         i += n; }
     free(root); free(bind); free(isvar);
 }
+// The Switch's float rules written into every shader, on every GPU (DM_NR_SPV_NORM: a mask of the steps below, default NORM_ALL; 0 none).
+// The shaders are Maxwell machine code translated to SPIR-V, and they count on Maxwell's answers where SPIR-V leaves the result to the driver: min / max / saturate
+// that drop NaN, log2 (0) = -inf and exp2 of it 0, registers read before written as 0, textureQueryLod clamped to the levels there are. Mesa's compilers and Adreno's
+// happen to give those answers; Arm's and Samsung's own drivers do not, and the old engine fixed it there by vendor (vk_quirks.h Q_FLOAT_CONTROLS, Q_NAN_MINMAX,
+// Q_EXACT_MATH, Q_INIT_LOCALS, Q_CLAMP_ZERO: the Mali white scene, #47 #110 #111 #128). The native renderer had none of it. Here the answers are written into the SPIR-V
+// itself for every driver, so every GPU runs the same defined maths and no rule asks which driver it is:
+//   NORM_FCTL     the module asks for SignedZeroInfNanPreserve (where the device has it), so a driver may not assume no value is NaN or infinite and fold the rules away
+//   NORM_NANMM    FMin / FMax / FClamp → NMin / NMax / NClamp (the NaN rule by definition; same length)
+//   NORM_CLAMP0   a clamp's constant zero hidden from the compiler (Arm erratum 3779215 compiles it away; elsewhere one load, the same answer)
+//   NORM_NANSEL   the NaN rule also written out as isnan + select after each min / max / clamp (Arm's driver ignored the N forms, #111): only with NORM_FCTL in effect
+//   NORM_EXACT    log2 / exp2 / inversesqrt / sqrt / float→int at their edge cases as Maxwell gives them (scalar ops, as the translator writes them)
+//   NORM_INITLOC  the translator's registers (Function variables) start at zero
+//   NORM_QLOD     textureQueryLod's level clamped to the texture's levels
+//   NORM_FMZ      (off by default: a multiply by 0 gives 0 even for inf / NaN, on every multiply; the shader no longer says which ones Maxwell marked)
+// Cost: selects and compares, a few % more instructions in the shaders that have such ops; on the Adreno 830 shader arithmetic cuts of 40 % moved nothing (11-25).
+enum { NORM_FCTL = 1, NORM_NANMM = 2, NORM_CLAMP0 = 4, NORM_NANSEL = 8, NORM_EXACT = 16, NORM_INITLOC = 32, NORM_QLOD = 64, NORM_FMZ = 128, NORM_ALL = 127 };
+// Float controls proven by the driver before every shader asks for them (the older engine's self-test, nvn_vk.c mtl_init): an empty compute shader patched by
+//   spv_float_controls must make a pipeline. A marker file beside the pipeline cache is written before and removed after, so a driver that crashed building it
+//   is not asked again at the next start (DM_NR_FCTL_RETRY=1 tries again). Decided by what the driver does, not by its name
+static int fctl_proven(void) {
+    if (!N.fctl) return 0;
+    char mk[1200] = ""; const char *pc = getenv("DM_VK_PCACHE"); const char *sl = pc ? strrchr(pc, '/') : NULL;
+    if (sl) snprintf(mk, sizeof mk, "%.*s/nr_float_controls.mark", (int)(sl - pc), pc);
+    FILE *f = *mk ? fopen(mk, "r") : NULL;
+    if (f) { fclose(f); if (!getenv("DM_NR_FCTL_RETRY")) { NLOG("[RED] float controls: the driver crashed on their test shader at an earlier start: not asked for (DM_NR_FCTL_RETRY=1 tries again)"); return 0; } }
+    f = *mk ? fopen(mk, "w") : NULL; if (f) { fputs("building the float-controls test shader; if this file is still here the driver crashed doing so\n", f); fclose(f); }
+    static const uint32_t tiny[] = { 0x07230203, 0x00010300, 0, 5, 0, 2u << 16 | 17, 1, 3u << 16 | 14, 0, 1, 5u << 16 | 15, 5, 1, 0x6e69616d, 0, 6u << 16 | 16, 1, 17, 1, 1, 1,
+                                     2u << 16 | 19, 2, 3u << 16 | 33, 3, 2, 5u << 16 | 54, 2, 1, 0, 3, 2u << 16 | 248, 4, 1u << 16 | 253, 1u << 16 | 56 };   // (main(): local size 1, returns)
+    size_t nw; uint32_t *c = spv_float_controls(tiny, sizeof tiny / 4, &nw); VkShaderModule m = VK_NULL_HANDLE; VkPipelineLayout pl = VK_NULL_HANDLE; VkPipeline pp = VK_NULL_HANDLE; VkResult r = VK_ERROR_UNKNOWN;
+    VkShaderModuleCreateInfo mci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = c };
+    VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+    if (c && !nrv.vkCreateShaderModule(N.dev, &mci, NULL, &m) && !nrv.vkCreatePipelineLayout(N.dev, &pli, NULL, &pl)) {
+        VkComputePipelineCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .layout = pl,
+            .stage = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main" } };
+        r = nrv.vkCreateComputePipelines(N.dev, VK_NULL_HANDLE, 1, &ci, NULL, &pp); }
+    if (pp) nrv.vkDestroyPipeline(N.dev, pp, NULL); if (pl) nrv.vkDestroyPipelineLayout(N.dev, pl, NULL); if (m) nrv.vkDestroyShaderModule(N.dev, m, NULL); free(c);
+    if (*mk) remove(mk);
+    if (r != VK_SUCCESS) { NLOG("[RED] float controls: the driver refused a test shader asking for them (%d): not this start", (int)r); return 0; }
+    return 1;
+}
+static unsigned norm_mask(void) {
+    static int v = -1;
+    if (__atomic_load_n(&v, __ATOMIC_ACQUIRE) < 0) { const char *e = getenv("DM_NR_SPV_NORM"); int m = e && *e ? (int)strtol(e, NULL, 0) : NORM_ALL;
+        if ((m & (NORM_FCTL | NORM_NANSEL)) && !fctl_proven()) { N.fctl = 0; }
+        if (!N.fctl) m &= ~(NORM_FCTL | NORM_NANSEL);   // (without float controls a driver may drop the isnan selects: no point adding them)
+        NLOG("shaders: the Switch's float rules written in (mask %#x%s)", m, N.fctl ? "" : "; no float controls on this GPU: the NaN selects left out");
+        __atomic_store_n(&v, m, __ATOMIC_RELEASE); }
+    return (unsigned)v;
+}
+static unsigned g_norm_n; static unsigned long long g_norm_w0, g_norm_w1;   // (under g_shload: loads are serialised)
+static void spv_norm(uint32_t **code, size_t *ns, const char *hex) {
+    unsigned m = norm_mask(); if (!m) return;
+    { static unsigned seq; const char *r = getenv("DM_NR_SPV_NORM_RANGE"); unsigned a = 0, b = 0; seq++;   // (a test: only the a-th to b-th modules rewritten, to find one shader)
+      if (r && sscanf(r, "%u-%u", &a, &b) == 2 && (seq < a || seq > b)) return;
+      if (r && getenv("DM_NR_SPV_NORM_LOG") && seq >= a && seq <= b) NLOG("spv_norm #%u: %s", seq, hex); }
+    size_t w0 = *ns / 4, nw; uint32_t *c2;
+#define STEP(bit, call) if ((m & (bit)) && (c2 = (call))) { free(*code); *code = c2; *ns = nw * 4; }
+    STEP(NORM_FCTL, spv_float_controls(*code, *ns / 4, &nw))
+    STEP(NORM_NANMM, spv_nan_minmax(*code, *ns / 4, &nw))      // (before spv_clamp_zero, which knows both forms)
+    STEP(NORM_CLAMP0, spv_clamp_zero(*code, *ns / 4, &nw))
+    STEP(NORM_NANSEL, spv_nan_select(*code, *ns / 4, &nw))     // (after spv_clamp_zero: its zero is the operand selected)
+    STEP(NORM_FMZ, spv_fmz(*code, *ns / 4, &nw))
+    STEP(NORM_EXACT, spv_exact_math(*code, *ns / 4, &nw, EXACT_ALL))
+    STEP(NORM_INITLOC, spv_init_locals(*code, *ns / 4, &nw))
+    STEP(NORM_QLOD, spv_query_lod(*code, *ns / 4, &nw))
+#undef STEP
+    unsigned n = ++g_norm_n; g_norm_w0 += w0; g_norm_w1 += *ns / 4;
+    if (n == 64 || n == 1024 || n == 8192) NLOG("shaders: %u written with the Switch's float rules, %.1f %% more words", n, 100.0 * ((double)g_norm_w1 - (double)g_norm_w0) / (double)g_norm_w0);
+}
+static void spv_dump(const uint32_t *code, size_t ns) {   // DM_NR_SPV_DUMP=<folder> (a test): every module as it goes to the driver, for spirv-val
+    const char *d = getenv("DM_NR_SPV_DUMP"); if (!d || !*d) return;
+    static unsigned k; char p[1200]; snprintf(p, sizeof p, "%s/%u.spv", d, ++k); FILE *f = fopen(p, "wb"); if (f) { fwrite(code, 1, ns, f); fclose(f); }
+}
+static int pcache_path(char *out, size_t n);
+// The rewritten shaders kept on disk (DM_NR_NORM_CACHE=0: off): spv_norm's result depends only on the shader, the mask (this phone's float controls, its test
+//   and DM_NR_SPV_NORM) and the rewrite code, so it is made once per phone: nr_norm_cache.bin beside the pipeline cache. A file made under another mask or
+//   NR_NORM_VER is started again. Each entry carries the input's length and a hash of its words, so a shader whose SPIR-V changed (a new pack) is rewritten
+//   again rather than taken from the file. Grows to NC_MAX at most; under g_shload like every load. Bump NR_NORM_VER when nvn_spv.c's output for these steps changes
+#define NR_NORM_VER 1u
+#define NC_MAX (192u << 20)
+struct nc_ent { uint8_t key[8]; uint32_t gl, inh, inw, nw; long off; };
+static struct nc_ent *g_nc; static size_t g_ncn, g_ncc; static uint32_t *g_nct; static size_t g_nctn;   // (entries; open-addressed index of entry + 1)
+static FILE *g_ncf; static long g_nc_end; static int g_nc_st; static unsigned g_nc_hit, g_nc_miss;   // (st: 0 not opened, 1 on, -1 off)
+static uint32_t nc_hash(const uint32_t *w, size_t n) { uint32_t h = 0x811c9dc5u ^ (uint32_t)n; for (size_t i = 0; i < n; i++) { h = (h ^ w[i]) * 0x9e3779b1u; h ^= h >> 15; } return h; }
+static size_t nc_slot(const uint8_t key[8], uint32_t gl) { uint32_t k; memcpy(&k, key, 4); return (size_t)((k ^ gl * 0x85ebca6bu) * 0x9e3779b1u) & (g_nctn - 1); }
+static void nc_index(size_t i) {
+    if (g_ncn * 2 >= g_nctn) { size_t on = g_nctn; uint32_t *ot = g_nct; g_nctn = on ? on * 2 : 4096; g_nct = calloc(g_nctn, 4);
+        for (size_t j = 0; j < on; j++) if (ot[j]) { size_t s = nc_slot(g_nc[ot[j] - 1].key, g_nc[ot[j] - 1].gl); while (g_nct[s]) s = (s + 1) & (g_nctn - 1); g_nct[s] = ot[j]; }
+        free(ot); }
+    size_t s = nc_slot(g_nc[i].key, g_nc[i].gl);
+    while (g_nct[s]) { struct nc_ent *o = &g_nc[g_nct[s] - 1]; if (!memcmp(o->key, g_nc[i].key, 8) && o->gl == g_nc[i].gl) { g_nct[s] = (uint32_t)i + 1; return; } s = (s + 1) & (g_nctn - 1); }   // (a newer entry for the same shader wins)
+    g_nct[s] = (uint32_t)i + 1;
+}
+static struct nc_ent *nc_add(void) { if (g_ncn == g_ncc) { g_ncc = g_ncc ? g_ncc * 2 : 1024; g_nc = realloc(g_nc, g_ncc * sizeof *g_nc); } return &g_nc[g_ncn++]; }
+static void nc_open(unsigned mask) {
+    g_nc_st = -1; const char *e = getenv("DM_NR_NORM_CACHE"); if ((e && !strcmp(e, "0")) || getenv("DM_NR_SPV_NORM_RANGE")) return;
+    char p[1100]; if (!pcache_path(p, sizeof p)) return;
+    char *sl = strrchr(p, '/'); size_t at = sl ? (size_t)(sl + 1 - p) : 0; snprintf(p + at, sizeof p - at, "nr_norm_cache.bin");
+    uint32_t hd[4] = { 0x4d524f4e, NR_NORM_VER, mask, 0 }, fh[4];
+    FILE *f = fopen(p, "r+b"); long end = 16;
+    if (f && fread(fh, 4, 4, f) == 4 && !memcmp(fh, hd, 16)) {
+        fseek(f, 0, SEEK_END); long len = ftell(f); fseek(f, 16, SEEK_SET);
+        for (;;) { uint32_t r[6]; if (fread(r, 4, 6, f) != 6) break; long body = end + 24;
+            if (!r[5] || r[5] > (1u << 22) || body + (long)r[5] * 4 > len) break;
+            struct nc_ent *x = nc_add(); memcpy(x->key, r, 8); x->gl = r[2]; x->inh = r[3]; x->inw = r[4]; x->nw = r[5]; x->off = body; nc_index(g_ncn - 1);
+            end = body + (long)r[5] * 4; if (fseek(f, end, SEEK_SET)) break; }
+        if (end < len && ftruncate(fileno(f), end)) {}   // (a record cut short by the app being killed: dropped)
+    } else {
+        if (f) { fclose(f); NLOG("shader rewrite cache %s is from another mask or version: started again", p); }
+        f = fopen(p, "w+b"); if (!f || fwrite(hd, 4, 4, f) != 4) { if (f) fclose(f); NLOG("[RED] shader rewrite cache %s: cannot be written", p); return; } }
+    g_ncf = f; g_nc_end = end; g_nc_st = 1;
+    NLOG("shader rewrite cache: %zu shaders on disk (%.1f MB)", g_ncn, end / 1048576.0);
+}
+static int nc_get(const uint8_t key[8], uint32_t gl, uint32_t inh, uint32_t inw, uint32_t **code, size_t *ns) {
+    if (!g_nctn) return 0;
+    for (size_t s = nc_slot(key, gl); g_nct[s]; s = (s + 1) & (g_nctn - 1)) { struct nc_ent *x = &g_nc[g_nct[s] - 1];
+        if (memcmp(x->key, key, 8) || x->gl != gl) continue;
+        if (x->inh != inh || x->inw != inw) return 0;   // (the shader's SPIR-V changed: rewritten again, the new entry then wins)
+        uint32_t *c = malloc((size_t)x->nw * 4);
+        if (!c || fseek(g_ncf, x->off, SEEK_SET) || fread(c, 4, x->nw, g_ncf) != x->nw || c[0] != 0x07230203) { free(c); return 0; }
+        free(*code); *code = c; *ns = (size_t)x->nw * 4; return 1; }
+    return 0;
+}
+static void nc_put(const uint8_t key[8], uint32_t gl, uint32_t inh, uint32_t inw, const uint32_t *code, size_t nw) {
+    if ((unsigned long)g_nc_end + 24 + nw * 4 > NC_MAX) return;
+    uint32_t r[6]; memcpy(r, key, 8); r[2] = gl; r[3] = inh; r[4] = inw; r[5] = (uint32_t)nw;
+    if (fseek(g_ncf, g_nc_end, SEEK_SET) || fwrite(r, 4, 6, g_ncf) != 6 || fwrite(code, 4, nw, g_ncf) != nw || fflush(g_ncf)) {
+        NLOG("[RED] shader rewrite cache: a write failed, not written to again this run"); g_nc_st = -1; return; }
+    struct nc_ent *x = nc_add(); memcpy(x->key, key, 8); x->gl = gl; x->inh = inh; x->inw = inw; x->nw = (uint32_t)nw; x->off = g_nc_end + 24; nc_index(g_ncn - 1);
+    g_nc_end += 24 + (long)nw * 4;
+}
+// spv_norm through the cache: gl 1 for the GL-depth variant (the same key, other code)
+static void spv_norm_c(uint32_t **code, size_t *ns, const char *hex, const uint8_t key[8], uint32_t gl) {
+    unsigned m = norm_mask(); if (!m) return;
+    if (!g_nc_st) nc_open(m);
+    if (g_nc_st < 0) { spv_norm(code, ns, hex); return; }
+    uint32_t inw = (uint32_t)(*ns / 4), inh = nc_hash(*code, inw);
+    if (nc_get(key, gl, inh, inw, code, ns)) g_nc_hit++;
+    else { spv_norm(code, ns, hex); g_nc_miss++; if (g_nc_st > 0) nc_put(key, gl, inh, inw, *code, *ns / 4); }
+    unsigned n = g_nc_hit + g_nc_miss; if (n == 64 || n == 1024 || n == 8192) NLOG("shader rewrite cache: %u from disk, %u rewritten", g_nc_hit, g_nc_miss);
+}
 static nr_shader *shader_load(const uint8_t key[8]) {
     char hex[17]; for (int i = 0; i < 8; i++) sprintf(hex + 2 * i, "%02x", key[i]);
     uint32_t *code = NULL; char *meta = NULL; size_t ns = 0, nr = 0;
@@ -212,6 +356,7 @@ static nr_shader *shader_load(const uint8_t key[8]) {
     c1_store(s, c1 ? c1 : (const uint8_t *)"", c1n); free(c1); free(meta);
     // the patches every driver needs (nvn_spv.c): bindings moved to this stage's range, unused capabilities and clip / cull arrays dropped, image capabilities,
     // vertex outputs starting at (0, 0, 0, 1) as on the hardware
+    spv_norm_c(&code, &ns, hex, key, 0);
     if (s->shift) spv_rebind(code, ns / 4, s->shift);
     ns = spv_strip_unused(code, ns / 4) * 4;
     ns = spv_strip_clipcull(code, ns / 4) * 4;
@@ -220,10 +365,14 @@ static nr_shader *shader_load(const uint8_t key[8]) {
     layer_varying(&code, &ns, hex);   // (gl_Layer as a flat varying: Arm GPUs, GPUs without geometry shaders)
     spv_io_masks(code, ns / 4, &s->in_mask, &s->out_mask);
     if (st == 1) spv_frag_outputs(code, ns / 4, s->out_cls);
+    if (st == 1) { uint64_t h = 0xcbf29ce484222325ull; const uint8_t *b = (const uint8_t *)code; for (size_t i = 0; i < ns; i++) { h ^= b[i]; h *= 0x100000001b3ull; } s->fnv = h; }
     if (st == 1) {   // DM_NR_FS_RELAXED=1 / 2 (a test, off): fragment float math 16 bits would not break marked RelaxedPrecision (Adreno and Mali run it at about twice the rate)
         static int lv = -1; if (lv < 0) { const char *e = getenv("DM_NR_FS_RELAXED"); lv = e ? atoi(e) : 0; if (lv) NLOG("fragment shaders: RelaxedPrecision level %d (DM_NR_FS_RELAXED)", lv); }
-        if (lv > 0) { size_t nw; unsigned nr = 0; uint32_t *rc = spv_relaxed(code, ns / 4, lv, &nw, &nr); if (rc) { free(code); code = rc; ns = nw * 4; } } }
+        if (lv > 0) { size_t nw; unsigned nr = 0; uint32_t *rc = spv_relaxed(code, ns / 4, lv, &nw, &nr); if (rc) { free(code); code = rc; ns = nw * 4; }
+            static unsigned nfs, nrel, nnone; nfs++; nrel += nr; nnone += !rc;   // (under g_shload)
+            if (nfs == 64 || nfs == 512 || nfs == 4096) NLOG("fragment shaders: %u loaded, %u ops at 16 bits, %u left all 32-bit", nfs, nrel, nnone); } }
     if (N.props.apiVersion < VK_API_VERSION_1_1) patch(&code, &ns, spv_to_10);   // (a Vulkan 1.0 GPU takes SPIR-V 1.0 only (VUID-VkShaderModuleCreateInfo-pCode-08737): the older engine's converter, nvn_spv.c; its variants are made from this)
+    spv_dump(code, ns);
     VkShaderModuleCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = ns, .pCode = code };
     if (nrv.vkCreateShaderModule(N.dev, &ci, NULL, &s->mod)) { NLOG("[RED] shader %s: module not made", hex); free(code); free(s); return NULL; }
     if (st == 0 && (s->tf_stride[0] | s->tf_stride[1] | s->tf_stride[2] | s->tf_stride[3])) {   // transform feedback: the capture variant
@@ -241,6 +390,7 @@ static nr_shader *shader_load(const uint8_t key[8]) {
     if (st == 0 && !N.clip_control) { size_t ng = 0; uint32_t *gc = spv_get_gl(key, hex, &ng);
         if (gc && ng >= 20) {
             { spv_res gr[64]; int ngr = 0, gst; uint32_t gls[3]; if (spv_reflect(gc, ng / 4, gr, 64, &ngr, s->glin, 32, &s->nglin, &gst, gls)) s->nglin = -1; }   // (-1: unreadable, the shader's own inputs then)
+            spv_norm_c(&gc, &ng, hex, key, 1);
             ng = spv_strip_unused(gc, ng / 4) * 4; ng = spv_strip_clipcull(gc, ng / 4) * 4;
             patch(&gc, &ng, spv_image_caps); patch(&gc, &ng, spv_init_outputs);
             layer_varying(&gc, &ng, hex);
@@ -373,6 +523,16 @@ static nr_prog *prog_for(nr_shader *const shin[6]) {
         for (int i = 0; i < s->nres && n < 384; i++) b[n++] = (VkDescriptorSetLayoutBinding){ s->res[i].binding + s->shift, desc_type(s->res[i].kind), s->res[i].count ? s->res[i].count : 1, s->vkstage, NULL }; }
     o->tf = o->sh[0] && (o->sh[0]->tfmod || o->sh[0]->ptsmod);
     if (o->tf) for (int k = 0; k < 4 && n < 384; k++) if (o->sh[0]->tf_stride[k]) b[n++] = (VkDescriptorSetLayoutBinding){ NR_TF_BIND + (uint32_t)k, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT, NULL };
+    // a capture program (the vertex stage alone, nr_prog_of_vs) under the compute route (nr_tfc.c): the same layout serves its compute variants, so every binding is
+    // visible to compute too, the vertex streams are storage buffers NR_TFC_VB + slot, and the push constants 64 bytes for both stages. (Not the programs that draw:
+    // their fragment shader's resources would count against compute's per-stage limits)
+    int tfc = o->tf && !o->sh[1] && !o->sh[2] && !o->sh[3] && !o->sh[4] && !o->sh[5] && o->sh[0]->vcode && nr_tfc_on();
+    if (tfc) { uint32_t nsb = NR_TFC_NVB; for (uint32_t i = 0; i < n; i++) if (b[i].descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER) nsb += b[i].descriptorCount;   // (Vulkan promises only 4 a stage)
+        if (nsb > N.props.limits.maxPerStageDescriptorStorageBuffers || nsb > N.props.limits.maxDescriptorSetStorageBuffers) {
+            tfc = 0; NRED_ONCE(156, "vertex %s's capture as compute would bind %u storage buffers, past this GPU's %u: the vertex route", o->sh[0]->hex, nsb, N.props.limits.maxPerStageDescriptorStorageBuffers); } }
+    if (tfc) { for (uint32_t i = 0; i < n; i++) b[i].stageFlags |= VK_SHADER_STAGE_COMPUTE_BIT;
+        for (uint32_t s = 0; s < NR_TFC_NVB && n < 384; s++) b[n++] = (VkDescriptorSetLayoutBinding){ NR_TFC_VB + s, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL }; }
+    o->pcst = VK_SHADER_STAGE_VERTEX_BIT | (tfc ? VK_SHADER_STAGE_COMPUTE_BIT : 0);
     uint32_t nd = 0; for (uint32_t i = 0; i < n; i++) nd += b[i].descriptorCount;
     // DM_NR_DYNUBO=1: uniform buffers as dynamic ones. A draw then binds the set the draw before made (most of a frame's draws differ only in where their constants
     //   are) with its offsets, rather than pushing or writing every descriptor again (gr_vk.c wg_commit, nr_exec.c desc_bind). Programs with more than the device's
@@ -385,7 +545,7 @@ static nr_prog *prog_for(nr_shader *const shin[6]) {
     o->push = N.maxpush && nd <= N.maxpush && !o->dyn;   // (its descriptors pushed into the command buffer, no set: nr_exec.c desc_bind; a layout with dynamic ones cannot be pushed)
     for (uint32_t i = 1; i < n; i++) { VkDescriptorSetLayoutBinding t = b[i]; uint32_t j = i; while (j > 0 && b[j - 1].binding > t.binding) { b[j] = b[j - 1]; j--; } b[j] = t; }   // (binding order: one layout per kind of set)
     VkDescriptorSetLayoutCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .flags = o->push ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0, .bindingCount = n, .pBindings = b };
-    VkPushConstantRange pcr = { VK_SHADER_STAGE_VERTEX_BIT, 0, 20 };   // (a capture: the first vertex and each buffer's starting word)
+    VkPushConstantRange pcr = { o->pcst, 0, tfc ? 64u : 20u };   // (a capture: the first vertex and each buffer's starting word; the compute route's, nr_tfc.c, past them)
     VkPipelineLayoutCreateInfo pci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &o->dsl, .pushConstantRangeCount = o->tf ? 1u : 0u, .pPushConstantRanges = &pcr };
     if (!layout_shared(b, n, o)) { nrv.vkCreateDescriptorSetLayout(N.dev, &dci, NULL, &o->dsl); nrv.vkCreatePipelineLayout(N.dev, &pci, NULL, &o->pl); layout_keep(b, n, o); }
     pthread_mutex_lock(&g_shmu);
@@ -498,16 +658,36 @@ static int vfmt_int(VkFormat f) {   // 1 an 8 / 16-bit UINT vertex format, 2 SIN
 // (nvn_spv.c spv_vin_raw), as the older engine does on Arm's GPUs (nvn_vk.c intbits: the Mali white picture); DM_VK_VFMT_INTBITS=1 / 0 on any GPU / off
 static int intbits_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_VK_VFMT_INTBITS"); v = e && *e ? *e != '0' : N.props.vendorID == 0x13B5;
     NLOG("vertex attributes: 8 / 16-bit integer formats under float inputs %s", v ? "read as integers and bitcast in the vertex shader" : "left as they are (Arm's GPUs only; DM_VK_VFMT_INTBITS=1 on any)"); } return v; }
-static VkShaderModule vraw_module(nr_shader *vs, int gl, uint32_t um, uint32_t sm) {   // (under g_vrmu: pipelines are made on several threads)
+// Vertex outputs the fragment stage never reads, dropped (spv_drop_outputs): on every GPU, DM_NR_VDROP=0 off. The game's vertex shaders write every attribute
+//   their material might need (nine vec4 in Pikachu's); a pipeline whose fragment shader reads fewer then has no varying memory spent on the rest (Mali writes
+//   each one out per vertex). The picture cannot change: what is dropped is never read
+static int vdrop_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NR_VDROP"); v = !(e && *e == '0'); } return v; }
+static _Atomic unsigned g_vdrop_n, g_vdrop_slots;
+// the vertex module variant a pipeline gets: integer reads (um / sm) and dropped outputs (drop), made once per combination, kept per shader (16 at most:
+//   past that a drop-only variant is not made, the shader's own module serves; an integer-read one is made and not kept, as before)
+static VkShaderModule vraw_module(nr_shader *vs, int gl, uint32_t um, uint32_t sm, uint64_t drop, int lay) {   // (under g_vrmu: pipelines are made on several threads)
     static pthread_mutex_t g_vrmu = PTHREAD_MUTEX_INITIALIZER; VkShaderModule m = VK_NULL_HANDLE;
     pthread_mutex_lock(&g_vrmu);
-    for (int i = 0; i < vs->nvraw; i++) if (vs->vraw[i].um == um && vs->vraw[i].sm == sm && vs->vraw[i].gl == gl) { m = vs->vraw[i].m; pthread_mutex_unlock(&g_vrmu); return m; }
-    const uint32_t *c = gl ? vs->glcode : vs->vcode; size_t cw = gl ? vs->glnw : vs->vnw, nw = 0; uint32_t *rc = c ? spv_vin_raw(c, cw, 0, um, sm, &nw) : NULL;
-    if (rc) { VkShaderModuleCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = rc }; if (nrv.vkCreateShaderModule(N.dev, &ci, NULL, &m)) m = VK_NULL_HANDLE; free(rc); }
-    if (!m) NRED_ONCE(147, "vertex shader %s: integer-read variant not made: the integer formats read as they are", vs->hex);
-    if (vs->nvraw < 8) { vs->vraw[vs->nvraw].um = um; vs->vraw[vs->nvraw].sm = sm; vs->vraw[vs->nvraw].gl = gl; vs->vraw[vs->nvraw++].m = m; }
+    for (int i = 0; i < vs->nvraw; i++) if (vs->vraw[i].um == um && vs->vraw[i].sm == sm && vs->vraw[i].gl == gl && vs->vraw[i].drop == drop && vs->vraw[i].lay == lay) { m = vs->vraw[i].m; pthread_mutex_unlock(&g_vrmu); return m; }
+    if (!(um | sm) && !lay && vs->nvraw >= 16) { pthread_mutex_unlock(&g_vrmu); return VK_NULL_HANDLE; }
+    const uint32_t *c = gl ? vs->glcode : vs->vcode; size_t cw = gl ? vs->glnw : vs->vnw, nw = 0; uint32_t *rc = NULL;
+    if (c && (um | sm)) { rc = spv_vin_raw(c, cw, 0, um, sm, &nw); if (!rc) NRED_ONCE(147, "vertex shader %s: integer-read variant not made: the integer formats read as they are", vs->hex); }
+    if (c && drop) { size_t n2; uint32_t *d = spv_drop_outputs(rc ? rc : c, rc ? nw : cw, drop, &n2);
+        if (d) { free(rc); rc = d; nw = n2; g_vdrop_n++; g_vdrop_slots += (unsigned)__builtin_popcountll(drop);
+                 unsigned n = g_vdrop_n; if (n == 16 || n == 256 || n == 2048) NLOG("vertex shaders: %u pipelines' variants without the outputs their fragment shader never reads (%.1f slots each)", n, (double)g_vdrop_slots / n); } }
+    if (c && lay) { size_t n2; uint32_t *d = spv_layer_out(rc ? rc : c, rc ? nw : cw, NR_LAYER_SPEC, &n2); free(rc); rc = d; nw = n2;   // (no variant: no module, the pipeline is not made)
+        if (!d) NRED_ONCE(218, "vertex shader %s: its gl_Layer variant not made", vs->hex); }
+    if (rc) { VkShaderModuleCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = nw * 4, .pCode = rc }; spv_dump(rc, nw * 4); if (nrv.vkCreateShaderModule(N.dev, &ci, NULL, &m)) m = VK_NULL_HANDLE; free(rc); }
+    if (vs->nvraw < 16) { vs->vraw[vs->nvraw].um = um; vs->vraw[vs->nvraw].sm = sm; vs->vraw[vs->nvraw].gl = gl; vs->vraw[vs->nvraw].lay = lay; vs->vraw[vs->nvraw].drop = drop; vs->vraw[vs->nvraw++].m = m; }
     pthread_mutex_unlock(&g_vrmu);
     return m;
+}
+// (gr_vk.c DM_GR_LAYERED: asked before a draw goes into a layered pass, so a shader whose variant cannot be made ends that pass instead of drawing on layer 0)
+int nr_vs_layer_ok(struct nr_shader *vs) {
+    if (!vs || !N.out_layer) return 0;
+    if (!vs->lay_ok) { size_t n = 0; uint32_t *d = vs->vcode ? spv_layer_out(vs->vcode, vs->vnw, NR_LAYER_SPEC, &n) : NULL; uint32_t *g = d && vs->glcode ? spv_layer_out(vs->glcode, vs->glnw, NR_LAYER_SPEC, &n) : NULL;
+        vs->lay_ok = d && (!vs->glcode || g) ? 1 : -1; free(d); free(g); }
+    return vs->lay_ok > 0;
 }
 static VkPipeline pso_make(const nr_pkey *k) {
     { static int lk = -1; if (lk < 0) lk = getenv("DM_NR_LOGPSO") != NULL;   // (diagnosis: each new pipeline's key, to compare the game renderer's with the native renderer's)
@@ -561,6 +741,7 @@ static VkPipeline pso_make(const nr_pkey *k) {
                              VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK, VK_DYNAMIC_STATE_STENCIL_REFERENCE };
     VkPipelineDynamicStateCreateInfo dy = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 7, .pDynamicStates = dyn };
     VkPipelineShaderStageCreateInfo st[5]; uint32_t nst = 0; uint64_t written = vs->out_mask;
+    uint32_t lval = k->pad_[1] ? (uint32_t)k->pad_[1] - 1 : 0; VkSpecializationMapEntry lme = { NR_LAYER_SPEC, 0, 4 }; VkSpecializationInfo lsi = { 1, &lme, 4, &lval };   // (DM_GR_LAYERED)
     for (int i = 2; i <= 4; i++) if (pr->sh[i]) written = pr->sh[i]->out_mask;   // (the last stage before the fragment one)
     if (k->tfcap == 2) {   // a capture as points (nr_tfp.c): the point variant, and the fragment shader copying its outputs into the targets
         VkShaderModule f = nr_tfp_frag(k->pad_[0]); if (!vs->ptsmod || !f) return VK_NULL_HANDLE;
@@ -575,8 +756,12 @@ static VkPipeline pso_make(const nr_pkey *k) {
         if ((i == 2 && !N.geom) || ((i == 3 || i == 4) && !N.tess)) { NRED_ONCE(44, "a program with a geometry / tessellation stage this device lacks: not drawn"); return VK_NULL_HANDLE; }
         VkShaderModule m = i == 1 ? frag_module(s, written, k->cfmt) : s->mod;
         if (i == 0 && glv) m = s->glmod;   // (GL depth on a GPU without clip control: the vertex stage's variant)
-        if (i == 0 && (raw_u | raw_s)) { VkShaderModule rm = vraw_module(s, glv, raw_u, raw_s); if (rm) m = rm; }   // (its integer-read variant)
-        st[nst++] = (VkPipelineShaderStageCreateInfo){ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = s->vkstage, .module = m, .pName = "main" }; }
+        int lay = i == 0 && k->pad_[1] && !pr->sh[2] && !pr->sh[3] && !pr->sh[4];   // (DM_GR_LAYERED: the draw's layer from the specialization constant)
+        if (i == 0) { uint64_t vdrop = 0;   // (outputs the fragment stage never reads; a program with tessellation / geometry stages keeps them all)
+            if (vdrop_on() && pr->sh[1] && !k->discard && !pr->sh[2] && !pr->sh[3] && !pr->sh[4]) vdrop = s->out_mask & ~pr->sh[1]->in_mask;
+            if (raw_u | raw_s | vdrop | lay) { VkShaderModule rm = vraw_module(s, glv, raw_u, raw_s, vdrop, lay); if (rm) m = rm; else if (lay) return VK_NULL_HANDLE; } }   // (its integer-read / fewer-outputs / layer variant)
+        if (i == 0 && k->pad_[1] && !lay) { NRED_ONCE(219, "DM_GR_LAYERED: a layered draw with geometry / tessellation stages: not drawn"); return VK_NULL_HANDLE; }
+        st[nst++] = (VkPipelineShaderStageCreateInfo){ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = s->vkstage, .module = m, .pName = "main", .pSpecializationInfo = lay ? &lsi : NULL }; }
     VkPipelineTessellationStateCreateInfo ts = { .sType = VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO, .patchControlPoints = 3 };
     VkFormat dsf = (VkFormat)k->dfmt;
     VkPipelineRenderingCreateInfo ri = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, .colorAttachmentCount = ncb, .pColorAttachmentFormats = cf,
@@ -592,7 +777,9 @@ static VkPipeline pso_make(const nr_pkey *k) {
     if (r) { NLOG("[RED] pipeline (vertex %s, fragment %s) not made (%d)", vs->hex, pr->sh[1] ? pr->sh[1]->hex : "-", r); return VK_NULL_HANDLE; }
     return p;
 }
-typedef struct pent { nr_pkey k; VkPipeline p; int pending; struct pent *next; } pent;   // (pending: a worker is making it, async_push)
+typedef struct pent { nr_pkey k; VkPipeline p; int pending; struct pent *next; uint64_t last; } pent;   // (pending: a worker is making it, async_push; last: pso_lru.h's stamp, the cap)
+static uint64_t pso_now1(void);           // (the cap's clock: the present after now)
+static _Atomic uint32_t g_pso_evgen;      // (moves when the cap destroyed pipelines: every thread's last-pipeline memory is void)
 enum { PHASH = 8192 };
 static pent *g_ps[PHASH];
 _Static_assert(sizeof(nr_pkey) % 8 == 0, "nr_pkey is hashed 8 bytes at a time");
@@ -613,11 +800,16 @@ void nr_create_ns(uint64_t *lib, uint64_t *pso) { if (lib) *lib = 0; if (pso) *p
 void nr_pso_stats(uint64_t *made, uint64_t *ns);   // (gr_exec.c: how much of a long submission was new pipelines)
 void nr_pso_stats(uint64_t *made, uint64_t *ns) { *made = __atomic_load_n(&g_pso_made, __ATOMIC_RELAXED); *ns = __atomic_load_n(&g_pso_ns, __ATOMIC_RELAXED); }
 static VkPipeline nr_pso_find(const nr_pkey *k);
-static __thread nr_pkey t_lastk; static __thread VkPipeline t_lastp; static __thread int t_last_ok;   // (the last pipeline this thread got: most draws repeat the state before them)
+static __thread nr_pkey t_lastk; static __thread VkPipeline t_lastp; static __thread int t_last_ok; static __thread uint32_t t_last_gen;   // (the last pipeline this thread got: most draws repeat the state before them)
+// draws left out on a drawing thread for want of a pipeline (still being made): the stores-left-out learning (nr_exec.c st_warm) holds while they happen
+static uint64_t g_pso_absent;
+uint64_t nr_pso_absent(void) { return __atomic_load_n(&g_pso_absent, __ATOMIC_RELAXED); }
 VkPipeline nr_pso_get(const nr_pkey *k) {
-    if (t_last_ok && !memcmp(&t_lastk, k, sizeof *k)) return t_lastp;
+    uint32_t gen = atomic_load_explicit(&g_pso_evgen, memory_order_acquire);
+    if (t_last_ok && t_last_gen == gen && !memcmp(&t_lastk, k, sizeof *k)) return t_lastp;
     VkPipeline r = nr_pso_find(k);
-    if (r) { t_lastk = *k; t_lastp = r; t_last_ok = 1; }   // (a pipeline still being made is not remembered: asked again next time)
+    if (!r && !t_prewarm) __atomic_add_fetch(&g_pso_absent, 1, __ATOMIC_RELAXED);
+    if (r) { t_lastk = *k; t_lastp = r; t_last_ok = 1; t_last_gen = gen; }   // (a pipeline still being made is not remembered: asked again next time)
     return r;
 }
 // ---------- The pipeline list and the pre-build (nr_pipelines.bin beside the pipeline cache; DM_NR_PLIST=<path>, "0": off) ----------
@@ -667,6 +859,7 @@ static void *prewarm_main(void *a) {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, (id_t)gettid(), 10);   // (below the game's and the render thread's)
 #endif
+    DM_CPU_ROLE(DM_ROLE_BG, 0);
     static uint64_t t0; static size_t next; static unsigned made, live; if (!t0) __atomic_store_n(&t0, pso_clock(), __ATOMIC_RELAXED);
     for (;;) { size_t i = __atomic_fetch_add(&next, 1, __ATOMIC_RELAXED); if (i >= g_npl) break;   // (the list shared by the pre-build threads)
         plist_rec r = g_pl[i]; nr_shader *sh[6] = {0}; int ok = 1;
@@ -742,6 +935,7 @@ static void *async_main(void *a) {
 #ifdef __ANDROID__
     setpriority(PRIO_PROCESS, (id_t)gettid(), 10);
 #endif
+    DM_CPU_ROLE(DM_ROLE_ASSIST, 1);
     for (;;) {
         pthread_mutex_lock(&g_aq_mu); while (g_aq_head == g_aq_tail) pthread_cond_wait(&g_aq_cv, &g_aq_mu);
         nr_pkey k = g_aq[g_aq_head % AQN]; g_aq_head++; pthread_mutex_unlock(&g_aq_mu);
@@ -771,16 +965,17 @@ static void async_report(void) {
 static void pso_publish(uint32_t h, const nr_pkey *k, VkPipeline p) {
     pthread_mutex_lock(&g_shmu);
     for (pent *e = g_ps[h]; e; e = e->next) if (!memcmp(&e->k, k, sizeof *k)) {
-        if (__atomic_load_n(&e->pending, __ATOMIC_ACQUIRE)) { __atomic_store_n(&e->p, p, __ATOMIC_RELEASE); __atomic_store_n(&e->pending, 0, __ATOMIC_RELEASE); }
+        if (__atomic_load_n(&e->pending, __ATOMIC_ACQUIRE)) { __atomic_store_n(&e->p, p, __ATOMIC_RELEASE); __atomic_store_n(&e->pending, 0, __ATOMIC_RELEASE); e->last = pso_now1(); }
         else if (p) nrv.vkDestroyPipeline(N.dev, p, NULL);   // (made meanwhile on another route: that one)
         pthread_mutex_unlock(&g_shmu); return; }
-    pent *e = calloc(1, sizeof *e); e->k = *k; e->p = p; e->next = g_ps[h]; g_ps[h] = e; g_npso++;
+    pent *e = calloc(1, sizeof *e); e->k = *k; e->p = p; e->last = pso_now1(); e->next = g_ps[h]; g_ps[h] = e; g_npso++;   // (a pipeline counts as used when it is built: pso_lru.h)
     pthread_mutex_unlock(&g_shmu);
 }
 static VkPipeline nr_pso_find(const nr_pkey *k) {
     uint32_t h = key_hash(k) % PHASH;
     pthread_mutex_lock(&g_shmu);
     for (pent *e = g_ps[h]; e; e = e->next) if (!memcmp(&e->k, k, sizeof *k)) {
+        e->last = pso_now1();   // (the cap: its last use)
         int pend = __atomic_load_n(&e->pending, __ATOMIC_ACQUIRE); VkPipeline p = __atomic_load_n(&e->p, __ATOMIC_ACQUIRE); pthread_mutex_unlock(&g_shmu);
         if (pend && !t_prewarm) { __atomic_add_fetch(&g_async_skipped, 1, __ATOMIC_RELAXED); async_report(); }
         return pend ? VK_NULL_HANDLE : p; }
@@ -797,10 +992,61 @@ static VkPipeline nr_pso_find(const nr_pkey *k) {
     pthread_mutex_lock(&g_shmu);
     for (pent *o = g_ps[h]; o; o = o->next) if (!memcmp(&o->k, k, sizeof *k)) {   // (made meanwhile by the other thread: that one)
         pthread_mutex_unlock(&g_shmu); if (p) nrv.vkDestroyPipeline(N.dev, p, NULL); free(e); return o->p; }
-    e->next = g_ps[h]; g_ps[h] = e; g_npso++; pthread_mutex_unlock(&g_shmu);
+    e->last = pso_now1(); e->next = g_ps[h]; g_ps[h] = e; g_npso++; pthread_mutex_unlock(&g_shmu);
     pso_count(t0);
     if (p) { pcache_note_new(); plist_add(k); }
     return p;
+}
+// ---------- The pipeline cap (vk_quirks.h Q_PIPE_KEEP: 800 on Mali and Xclipse, or a phone under 9 GB; DM_VK_PIPE_KEEP=<n>, 0 never), as the older engine (nvn_vk.c
+//   pso_evict, pso_lru.h): each pipeline holds driver memory and a GPU mapping (5500 were 2.3 GB of malloc and 61k mappings when a Mali-G720 closed after ~30 minutes
+//   in another Android port of a Switch game; the Mali players' apps held 1.7-2.6 GB against 1 GB on an Adreno). Every 300 presents, over the cap, the pipelines
+//   unused for 900 presents go, least recently used first, at most half the cap a check (DM_VK_PIPE_EVICT_STEP) and down to 90 % of it; a pipeline counts as used
+//   when it is built (the pre-build's are as recent as the game's start: DM_VK_PIPE_LRU=0 the old rule). Destroyed 8 presents later (the GPU is done with every
+//   frame that may have used it; drawing threads' last-pipeline memory is voided at once, g_pso_evgen); one needed again is built again (the driver's pipeline
+//   cache makes that quick), in the background where pipelines are. The game renderer's kept secondaries (DM_GR_CACHE=1) are dropped then: they may hold one.
+//   DM_NR_PIPE_LRU_TEST=1 (PC tests): a check at every present, a pipeline unused since the last present may go
+uint64_t nr_present_count(void);
+static int g_pso_lru_test = -1;
+static uint64_t pso_now1(void) { return nr_present_count() + 1; }
+#include "pso_lru.h"
+static int pso_cap(void) {
+    static int cap = -2; if (cap > -2) return cap;
+    const char *e = getenv("DM_VK_PIPE_KEEP");
+    cap = nr_qnote(Q_PIPE_KEEP, e ? atoi(e) : nr_q(Q_PIPE_KEEP), e != NULL);   // (the phone's memory: nr_quirk.c's description reads /proc/meminfo)
+    if (cap > 0) NLOG("pipelines kept: at most %d (the least recently used ones destroyed when unused for 30 s)", cap); else cap = 0;
+    return cap;
+}
+typedef struct { VkPipeline p; uint64_t at; } pso_dead;
+static pso_dead *g_pdead; static int g_npdead, g_cpdead; static uint64_t g_pso_evicted;
+void gr_pipes_gone(void) __attribute__((weak));   // (gr_exec.c: its kept secondaries go at the next submission)
+void nr_pso_evict(void) {   // nr_exec.c nr_exec_frame_end, at each present
+    if (!N.dev) return;
+    uint64_t now = nr_present_count();
+    { int k = 0; for (int i = 0; i < g_npdead; i++) { if (now - g_pdead[i].at < 8) g_pdead[k++] = g_pdead[i]; else nrv.vkDestroyPipeline(N.dev, g_pdead[i].p, NULL); } g_npdead = k; }
+    if (g_pso_lru_test < 0) { const char *e = getenv("DM_NR_PIPE_LRU_TEST"); g_pso_lru_test = e && atoi(e) > 0; }
+    if (!g_pso_lru_test && now % 300) return;
+    int cap = pso_cap(); if (!cap) return;
+    static int step = -2; if (step == -2) { const char *e = getenv("DM_VK_PIPE_EVICT_STEP"), *l = getenv("DM_VK_PIPE_LRU"); int lru = !(l && !strcmp(l, "0"));
+        step = !lru ? 0 : e && *e ? atoi(e) : pso_lru_step_default(cap); if (step < 0) step = 0;
+        NLOG("pipelines over the cap: %s; at most %d destroyed per check", step ? "the least recently used first (DM_VK_PIPE_LRU, DM_VK_PIPE_EVICT_STEP)" : "all destroyed at once (DM_VK_PIPE_LRU=0)", step); }
+    pthread_mutex_lock(&g_shmu);
+    uint32_t live = 0; for (int h = 0; h < PHASH; h++) for (pent *e = g_ps[h]; e; e = e->next) live += !e->pending && e->p;
+    if (live <= (uint32_t)cap) { pthread_mutex_unlock(&g_shmu); return; }
+    pso_lru_ent *L = malloc(live * sizeof *L); pent **P = malloc(live * sizeof *P); uint32_t n = 0;
+    if (!L || !P) { free(L); free(P); pthread_mutex_unlock(&g_shmu); return; }
+    for (int h = 0; h < PHASH; h++) for (pent *e = g_ps[h]; e; e = e->next) if (!e->pending && e->p && n < live) { L[n] = (pso_lru_ent){ e->last, n }; P[n++] = e; }
+    // (DM_NR_PIPE_LRU_TEST: no pipeline counts as recent, so even the frame's own may go: the next frame builds them again, which a golden check compares)
+    uint32_t drop = pso_lru_pick(L, n, pso_now1() + (g_pso_lru_test ? PSO_LRU_RECENT + 1 : 0), cap, step);
+    for (uint32_t i = 0; i < drop; i++) { pent *e = P[L[i].id]; e->pending = 2; }   // (marked: unlinked below)
+    uint32_t gone = 0;
+    for (int h = 0; h < PHASH; h++) { pent **pp = &g_ps[h]; while (*pp) { pent *e = *pp; if (e->pending == 2) { *pp = e->next;
+        if (g_npdead == g_cpdead) { g_cpdead = g_cpdead ? 2 * g_cpdead : 256; g_pdead = realloc(g_pdead, g_cpdead * sizeof *g_pdead); }
+        g_pdead[g_npdead++] = (pso_dead){ e->p, now }; free(e); g_npso--; gone++; } else pp = &e->next; } }
+    if (gone) atomic_fetch_add_explicit(&g_pso_evgen, 1, memory_order_release);
+    pthread_mutex_unlock(&g_shmu);
+    free(L); free(P);
+    if (gone) { g_pso_evicted += gone; if (gr_pipes_gone) gr_pipes_gone();
+        NLOG("pipelines kept: %u of %u left (%u destroyed, %llu so far)", live - gone, live, gone, (unsigned long long)g_pso_evicted); }
 }
 VkPipeline nr_cpso_get(nr_prog *pr) {
     if (pr->cpipe || !pr->sh[5]) return pr->cpipe;
@@ -811,6 +1057,39 @@ VkPipeline nr_cpso_get(nr_prog *pr) {
     if (nrv.vkCreateComputePipelines(N.dev, g_pcache, 1, &ci, NULL, &pr->cpipe)) { NLOG("[RED] compute pipeline %s not made", pr->sh[5]->hex); pr->cpipe = VK_NULL_HANDLE; }
     pso_count(t0);
     return pr->cpipe;
+}
+// ---------- Captures as compute (nr_tfc.c): the capture variant of a program's vertex shader as a compute shader reading the vertex streams in f (spv_tf_compute), made
+// once per program layout and fetch list (a capture's formats rarely change: Arceus's field recording has one); a failure is remembered too, and that capture goes
+// the vertex route. Synchronous, as the vertex route's capture pipelines are (a capture left out would leave its buffers stale for the draws that read them) ----------
+typedef struct tfc_ent { nr_shader *vs; VkPipelineLayout pl; nr_tfc_fetch f; VkShaderModule m; VkPipeline p; struct tfc_ent *next; } tfc_ent;
+static tfc_ent *g_tfc[256]; static pthread_mutex_t g_tfc_mu = PTHREAD_MUTEX_INITIALIZER;
+VkPipeline nr_tfc_pso(nr_prog *pr, const nr_tfc_fetch *f) {
+    nr_shader *vs = pr ? pr->sh[0] : NULL; if (!vs || !vs->vcode || !(pr->pcst & VK_SHADER_STAGE_COMPUTE_BIT)) return VK_NULL_HANDLE;
+    uint64_t h = 1469598103934665603ull ^ (uint64_t)(uintptr_t)vs ^ (uint64_t)(uintptr_t)pr->pl * 31; const uint8_t *fb = (const uint8_t *)f;
+    for (size_t i = 0; i < sizeof *f; i++) { h ^= fb[i]; h *= 1099511628211ull; }
+    h ^= h >> 29; tfc_ent **head = &g_tfc[h & 255];
+    pthread_mutex_lock(&g_tfc_mu);
+    for (tfc_ent *e = *head; e; e = e->next) if (e->vs == vs && e->pl == pr->pl && !memcmp(&e->f, f, sizeof *f)) { pthread_mutex_unlock(&g_tfc_mu); return e->p; }
+    tfc_ent *e = calloc(1, sizeof *e); if (!e) { pthread_mutex_unlock(&g_tfc_mu); return VK_NULL_HANDLE; }
+    e->vs = vs; e->pl = pr->pl; e->f = *f;
+    size_t tw = 0, cw = 0; uint32_t *tc = spv_tf_variant(vs->vcode, vs->vnw, (const int (*)[2])vs->tf, NR_TF_BIND, &tw), *cc = tc ? spv_tf_compute(tc, tw, f->vf, f->nvf, NR_TF_BIND, NR_TFC_VB, NR_TFC_LOCAL, &cw) : NULL;
+    { const char *d = getenv("DM_NR_TFC_DUMP");   // (diagnosis: the variants as files, <dir>/<shader>.tf.spv and .tfc.spv, for spirv-val / spirv-dis)
+      if (d && *d) { char p[1100]; FILE *fo; snprintf(p, sizeof p, "%s/%s.tf.spv", d, vs->hex); if (tc && (fo = fopen(p, "wb"))) { fwrite(tc, 4, tw, fo); fclose(fo); }
+                     snprintf(p, sizeof p, "%s/%s.tfc.spv", d, vs->hex); if (cc && (fo = fopen(p, "wb"))) { fwrite(cc, 4, cw, fo); fclose(fo); } } }
+    if (cc) { VkShaderModuleCreateInfo mi = { .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, .codeSize = cw * 4, .pCode = cc };
+        if (!nrv.vkCreateShaderModule(N.dev, &mi, NULL, &e->m)) {
+            VkComputePipelineCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, .layout = pr->pl,
+                .stage = { .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = e->m, .pName = "main" } };
+            pthread_once(&g_pc_once, pcache_open);
+            uint64_t t0 = pso_clock();
+            if (nrv.vkCreateComputePipelines(N.dev, g_pcache, 1, &ci, NULL, &e->p)) e->p = VK_NULL_HANDLE;
+            pso_count(t0); } }
+    free(tc); free(cc);
+    if (e->p) NLOG("transform feedback: vertex %s's capture as compute made (%d inputs, %d streams)", vs->hex, f->nvf, f->nslot);
+    else NLOG("[RED] transform feedback: vertex %s's capture as compute %s: the vertex route for it", vs->hex, !tc ? "has no capture variant" : !cc ? "could not be made from it (a format or built-in it does not know)" : "was refused by the driver");
+    e->next = *head; *head = e;
+    pthread_mutex_unlock(&g_tfc_mu);
+    return e->p;
 }
 // a capture's program: its vertex shader alone (the capture runs only that stage; the fragment shader the game left bound made one capture many pipeline keys)
 nr_prog *nr_prog_of_vs(nr_shader *vs) { nr_shader *sh[6] = { vs, NULL, NULL, NULL, NULL, NULL }; return vs ? prog_for(sh) : NULL; }

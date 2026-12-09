@@ -10,7 +10,8 @@
 #include "nvn_mtl.h"
 #include "nvn_pace.h"
 #include "nvn_work.h"   // a frame's work for the hint and the guard (perf-1124 G2')
-static __thread uint64_t t_sync_ns, t_acq_ns;   // this thread's sync waits and acquire sleeps, never reset (nvn_work_own: taken out of the presenting thread's frame)
+static _Atomic uint64_t t_sync_ns, t_acq_ns;   // the game's sync waits and acquire sleeps on any thread, never reset (nvn_work_own: taken out of the presenting thread's frame).
+//   Per process, not per thread (12-08): Sword / Shield acquire on one thread and present on another, so a per-thread count left the acquire sleep in the frame's work (~26 ms)
 #include "nvn_fstep.h"
 #include "../../host/front.h"
 #include "nvn_dirty.h"
@@ -35,6 +36,7 @@ static __thread uint64_t t_sync_ns, t_acq_ns;   // this thread's sync waits and 
 #include <stdatomic.h>
 #include <mach-o/getsect.h>
 #include <mach-o/ldsyms.h>
+
 #include "nvn_impl.h"
 #include "nvn_obj.h"
 #include "golden_rec.h"
@@ -59,9 +61,11 @@ static _Atomic uint64_t g_cum_sub_cyc, g_cum_sub_sys_ns, g_cum_sub_wall_ns;
 static int frame_rec(void);
 static _Atomic uint64_t g_nvn_ns;   // Host time spent in submit / present this frame (replay encoding + present), used by the timing instrumentation
 
+// (hle_nvn.c lines 302-303 before the split)
 void rq_drain(void);   // the replay thread, below: wait until what is queued has been replayed
 #include "nvn_rq.h"   // Faster rendering's queue (DM_NVN_ASYNC), with the registrations it carries in order
 
+// (hle_nvn.c lines 692-697 before the split)
 // Fence = "all commands previously submitted to the queue have completed": record the fence value of the most recent submit
 void sync_fence_now(sync_t *s);
 NVN(nvnQueueFenceSync, void, NVNqueue *q, NVNsync *s, NVNsyncCondition c, int f) { (void)q; (void)c; (void)f; sync_fence_now((sync_t *)s); }
@@ -69,6 +73,7 @@ NVN(nvnQueueFenceSync, void, NVNqueue *q, NVNsync *s, NVNsyncCondition c, int f)
 // A GPU-side wait on a sync: the host has a single Metal queue that executes submissions in order, so commands before the fence are always done first and nothing needs waiting. A sync not fenced yet (fenced later by another thread) is not waited for here; logged once
 NVN(nvnQueueWaitSync, NVNboolean, NVNqueue *q, const NVNsync *s) { (void)q; static int once; if (!((const sync_t *)s)->fenced && !once++) LOG("[nvn] QueueWaitSync: the sync object has no fence yet, the host does not wait"); return 1; }
 
+// (hle_nvn.c lines 701-747 before the split)
 _Atomic uint64_t g_wait_sync_ns, g_wait_sync_n;   // DM_VK_PROF: the game thread's time in sync waits (GPU not done yet)
 static _Atomic uint64_t g_st_sync_ns;   // the same, never reset (the long-frame log's per-frame differences)
 static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout);
@@ -117,8 +122,10 @@ static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout) {
     return mtl_wait(o->fence, timeout) ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED;
 }
 
+// (hle_nvn.c lines 787-787 before the split)
 NVN(nvnQueueFinish, void, NVNqueue *q) { NVN_WHERE(); (void)q; rq_drain(); mtl_finish(); }
 
+// (hle_nvn.c lines 1220-1336 before the split)
 // ---------- Lifecycle: dm_gfx_suspend (called before iOS goes to the background; equivalent to Switch suspend) ----------
 // on=1: subsequent submits / presents block until on=0; before returning, wait for in-progress submit / present calls to exit and for all in-flight GPU work to complete (iOS requires no GPU work in the background).
 static pthread_mutex_t g_susp_mu = PTHREAD_MUTEX_INITIALIZER;
@@ -238,6 +245,7 @@ static void sub_run(NVNqueue *q, int n, const NVNcommandHandle *h) {
     gfx_leave();
 }
 
+// (hle_nvn.c lines 1383-2104 before the split)
 // ---------- Window / present ----------
 #define WB(b) ((win_builder_t *)(b))
 NVN(nvnWindowBuilderSetDefaults, void, NVNwindowBuilder *b) { NVNdevice *dev = WB(b)->dev; memset(b, 0, sizeof(win_builder_t)); WB(b)->dev = dev; WB(b)->interval = 1; }
@@ -250,7 +258,7 @@ NVN(nvnWindowBuilderSetTextures, void, NVNwindowBuilder *b, int n, NVNtexture *c
 NVN(nvnWindowBuilderSetPresentInterval, void, NVNwindowBuilder *b, int v) { WB(b)->interval = v; }
 NVN(nvnWindowInitialize, NVNboolean, NVNwindow *w, const NVNwindowBuilder *b) {
     const win_builder_t *s = (const win_builder_t *)b; win_t *o = (win_t *)w;
-    memset(o, 0, sizeof *o); o->magic = MAGIC('W', 'I', 'N', 'D'); o->native = s->native; o->ntex = s->ntex; o->interval = s->interval; o->nactive = s->nactive;
+    memset(o, 0, sizeof *o); o->magic = MAGIC('W', 'I', 'N', 'D'); o->native = s->native; o->ntex = s->ntex; o->interval = s->interval;
     memcpy(o->tex, s->tex, sizeof o->tex);
     for (int i = 0; i < o->ntex; i++) if (o->tex[i]) mtl_xv_window_tex(CTX(o->tex[i])->serial);
     LOG("[nvn] WindowInitialize swap chain %d textures, interval %d, first %dx%d format %#x", o->ntex, o->interval,
@@ -595,7 +603,9 @@ __attribute__((weak)) int dm_fps_live;   // loader.c: the live target, 30 or 60 
 static int vstep_on(void) { return &dm_step_hz && dm_step_hz > 0 && &dm_step_word && dm_step_word && !dm_detclock_enabled(); }
 static int live_fps(void) { return &dm_fps_live ? __atomic_load_n(&dm_fps_live, __ATOMIC_RELAXED) : 0; }
 // the hold in use (report_interval): at 60 Hz slots only, where a slot is the Switch's own vsync and the hold is the interval the game would set itself
-static int reported_hold(void) { return vstep_on() && dm_step_hz == 60 ? atomic_load(&g_fs_k) : 0; }
+static int reported_hold(void) { return !vstep_on() ? 0 : dm_step_hz == 60 ? atomic_load(&g_fs_k) : dm_step_hz == 120 ? (atomic_load(&g_fs_k) + 1) / 2 : 0; }   // (120 Hz slots: in 60 Hz vsyncs)
+// Sword / Shield's frame-rate cap in 120 Hz slots (android_main.c, DM_FPS_SLOTS=120): DM_FPS_CAP=40 holds 40 / 30 (3 / 4 slots), else 60 / 40 / 30 (2 / 3 / 4)
+static int fps_cap40(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_FPS_CAP"); v = e && atoi(e) == 40; } return v; }
 // Scarlet / Violet up to 60 (loader.c paldea_fps_patch, dm_dynfps): presentation paced in whole vsyncs of 60 Hz, and the game's step the time each frame took (dm_dyn_step)
 __attribute__((weak)) void dm_lua_step_tick(int k);
 __attribute__((weak)) int dm_dynfps; __attribute__((weak)) uint8_t *dm_dyn_step;   // graphics unit tests have no loader
@@ -619,6 +629,10 @@ static void present_cfg(const win_t *o) {
 static int present_itv(const win_t *o) { int c = fps_step_cap(), k = atomic_load(&g_fs_k); if (!c && (vstep_on() || dyn_on())) return k ? k : 1; return c ? (k && fstep_on() ? k : 60 / c) : g_display_mode ? 1 : o->interval > 0 ? o->interval : 1; }   // vsyncs per frame that presentation follows
 static uint64_t present_period(const win_t *o) {
     present_cfg(o);
+    // the slot rate set after the first present (Sword / Shield's 120 Hz slots: the fps patch lands after the title's first frames): the tick follows it, else a hold of
+    //   3 / 4 slots was paced as 3 / 4 sixtieths (12-09 S25+: 40 / 30 shown as 20 / 15). DM_PRESENT_HZ still wins
+    { static int fixed = -1; if (fixed < 0) fixed = getenv("DM_PRESENT_HZ") != NULL;
+      if (!fixed && vstep_on() && dm_step_hz > 0 && g_hz != dm_step_hz) { LOG("[nvn] present tick %d -> %d Hz (the frame step's slots)", g_hz, dm_step_hz); g_hz = dm_step_hz; } }
     int was = atomic_load(&g_game_itv), want = o->interval > 0 ? o->interval : 1;
     if (want != was) {
         atomic_store(&g_game_itv, want);
@@ -669,7 +683,7 @@ static void fstep_tick(const win_t *o) {
 static nvn_fstep g_vs;   // present thread only
 _Atomic int dm_fps_dyn;   // frame rate Dynamic: the game step follows the hold (android_main.c sets it at start and when the menu changes the frame rate)
 static void vstep_tick(const win_t *o) {
-    static uint64_t prev, held[FSTEP_MAX + 1]; static int nlog;
+    static uint64_t prev, held[FSTEP_SLOTS_MAX + 1]; static int nlog;
     const double v = 1e9 / dm_step_hz;
     uint64_t st = g_fs_start ? g_fs_start : now_ns(), pw = g_fs_wait; g_fs_start = g_fs_wait = 0;
     double shown = prev ? (st - prev) / v : 0, gpu = 0; prev = st;
@@ -681,7 +695,10 @@ static void vstep_tick(const win_t *o) {
     { extern _Atomic uint64_t g_nvn_game_work_ns; double w = atomic_load(&g_nvn_game_work_ns) / v; if (w > 0 && w < cpu) cpu = w; }
     double cost = cpu > gpu ? cpu : gpu;
     // at most 2 slots: 30 fps is the floor, 60 when frames fit (a 3-slot hold, 20 fps, swung the picture between 20 and 60). The live target 30 holds every frame 2
-    int k0 = g_vs.k, n = nvn_fstep_next(&g_vs, shown, cost, live_fps() == 30 ? 2 : 1, 2, 0);
+    // 120 Hz slots (Sword / Shield on a 120 Hz screen, 12-09: at most 40 fps by default, 60 for the phones that hold it): 2 / 3 / 4 slots = 60 / 40 / 30, each shown
+    //   evenly on the 120 Hz display; the step follows the hold (Dynamic), so the world keeps its real speed at each
+    int s120 = dm_step_hz == 120, kmin = s120 ? (live_fps() == 30 ? 4 : fps_cap40() ? 3 : 2) : live_fps() == 30 ? 2 : 1, kmax = s120 ? 4 : 2;
+    int k0 = g_vs.k, n = nvn_fstep_next(&g_vs, shown, cost, kmin, kmax, 0);
     // The game's step: the 60 FPS mod's (Fl4sh's pchtxt for Sword / Shield 1.3.2, loader.c fps_patch), and nothing else: the interval-2 entry of the game's
     //   frame-time table holds one constant step, 1 / fps (16.67 ms; 33.33 ms while the live rate is 30), written when it changes; the rest of the table stays
     //   the game's own. The world and its animations move by the same step every frame (a step that followed real time, v0.73, moved them by 1-2-3 slots:
@@ -690,15 +707,16 @@ static void vstep_tick(const win_t *o) {
     // Frame rate Dynamic (dm_fps_dyn): the step follows the hold, 1 slot at 60, 2 at 30, so the world moves at its real speed whichever the phone holds (a constant
     //   1 / 60 at a 2-slot hold walked the player at half speed, S25+ 2026-11-20). The hold changes only after 3 late frames or a 30-frame trial, never frame by frame,
     //   so the step does not swing between frames (the pose swing of the real-time step, #190)
-    int mult = live_fps() == 30 && dm_step_hz == 60 ? 2 : atomic_load(&dm_fps_dyn) && dm_step_hz == 60 && g_vs.k >= 1 && g_vs.k <= 2 ? g_vs.k : 1;
+    int mult = s120 ? (live_fps() == 30 ? 4 : atomic_load(&dm_fps_dyn) && g_vs.k >= 2 && g_vs.k <= 4 ? g_vs.k : 2)
+                    : live_fps() == 30 && dm_step_hz == 60 ? 2 : atomic_load(&dm_fps_dyn) && dm_step_hz == 60 && g_vs.k >= 1 && g_vs.k <= 2 ? g_vs.k : 1;
     uint32_t ns = (uint32_t)((1000000000ull * (uint64_t)mult + (uint64_t)dm_step_hz - 1) / (uint64_t)dm_step_hz);
     { static uint32_t last; if (ns != last) { dm_guest_write_prepare(dm_step_word, 4); __atomic_store_n((uint32_t *)dm_step_word, ns, __ATOMIC_RELAXED); last = ns;
           LOG("[nvn] game step: %.2f ms a frame%s", ns / 1e6, atomic_load(&dm_fps_dyn) ? " (Dynamic: the step follows the hold)" : ", as the 60 FPS mod"); } }
     atomic_store(&g_fs_k, g_vs.k); held[g_vs.k]++;
     if (k0 && g_vs.k != k0 && nlog < 40) LOG("[nvn] frame step: hold %d → %d slots of %.2f ms at present %llu (cost %.2f slots, GPU %.2f)%s", k0, g_vs.k, v / 1e6,
                                              (unsigned long long)o->presents, cost, gpu, ++nlog == 40 ? "; further changes not logged" : "");
-    if (o->presents % 1800 == 0) { LOG("[nvn] frame step: held 1 / 2 / 3 slots %llu / %llu / %llu frames, %llu late", (unsigned long long)held[1], (unsigned long long)held[2],
-                                       (unsigned long long)held[3], (unsigned long long)g_vs.late); memset(held, 0, sizeof held); }
+    if (o->presents % 1800 == 0) { LOG("[nvn] frame step: held 1 / 2 / 3 / 4 slots of %.2f ms %llu / %llu / %llu / %llu frames, %llu late", v / 1e6, (unsigned long long)held[1], (unsigned long long)held[2],
+                                       (unsigned long long)held[3], (unsigned long long)held[4], (unsigned long long)g_vs.late); memset(held, 0, sizeof held); }
 }
 // Scarlet / Violet at up to 60: the same controller as vstep_tick: 2 vsyncs (30 fps) while frames do not fit in one, 1 (60 fps) after a run that fits, never 3.
 //   Frames steady at 30 rather than swinging between 24 and 50 as each one finished. The game's next step is the hold it is shown for (paldea_fps.h): 16.67 ms at 1,
@@ -962,6 +980,7 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     prev_out = now_ns();
 }
 
+
 // Object serials (textures, samplers, pools; the backend's caches key on them): one count for both renderers
 uint64_t nvn_new_serial(void) { static _Atomic uint64_t n; return ++n; }
 
@@ -971,3 +990,6 @@ NVN_FRAME(nvnWindowInitialize); NVN_FRAME(nvnWindowGetPresentInterval); NVN_FRAM
 NVN_FRAME(nvnWindowAcquireTexture); NVN_FRAME(nvnQueueAcquireTexture); NVN_FRAME(nvnQueuePresentTexture);
 NVN_FRAME(nvnQueueWaitSync); NVN_FRAME(nvnWindowSetCrop); NVN_FRAME(nvnWindowBuilderSetDefaults); NVN_FRAME(nvnWindowBuilderSetDevice);
 NVN_FRAME(nvnWindowBuilderSetNativeWindow); NVN_FRAME(nvnWindowBuilderSetTextures); NVN_FRAME(nvnWindowBuilderSetPresentInterval);
+// The GPU timestamp clock: 614.4 MHz with DM_GPU_TS=614, else the Switch's 19.2 MHz (hle_nvn.c nvnDeviceGetTimestampInNanoseconds, nr_core.c): here so the native renderer
+//   takes it from the frame driver, not from the NVN layer
+int dm_gpu_ts614(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_GPU_TS"); v = e && !strcmp(e, "614"); } return v; }

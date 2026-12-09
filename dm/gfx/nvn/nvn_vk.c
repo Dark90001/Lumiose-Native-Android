@@ -10,6 +10,7 @@
 //  - shaders are the translator's SPIR-V (<key>.spv) with the build's reflection (<key>.vkr, dm/android/tools/vk_meta.py); each stage's bindings move to their own range of one
 //    push-descriptor set; dynamic rendering, dynamic state for everything the extended dynamic state covers.
 #include <zlib.h>
+#include "../../host/cpu_roles.h"   // (thread roles by the phone's cores)
 #ifdef __ANDROID__
 #include <malloc.h>
 #endif
@@ -75,23 +76,7 @@ static uint64_t mono_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 //   The S25+ showed its first frame 10 s after the process started with 1.6 s of it in the pipeline wait, and nothing said where the other 8 s went. Marks from
 //   android_main.c (the host thread) and host/main.c (modules mapped, nnMain) come here too. The process start is field 22 of /proc/self/stat (clock ticks since boot,
 //   CLOCK_BOOTTIME), as host/main.c's proc_start_mono_ns: CLOCK_MONOTONIC stops in deep sleep, so the age is taken on the boot clock
-static uint64_t boot_t0_ns(void) {
-    static _Atomic uint64_t t0; uint64_t v = atomic_load(&t0); if (v) return v;
-    uint64_t mono = mono_ns(); v = mono;
-#ifdef __linux__
-    FILE *f = fopen("/proc/self/stat", "r"); char b[1024]; size_t n = f ? fread(b, 1, sizeof b - 1, f) : 0; if (f) fclose(f); b[n] = 0;
-    char *p = strrchr(b, ')'); unsigned long long st = 0;
-    if (p && sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %*u %*u %*d %*d %*d %*d %*d %*d %llu", &st) == 1) {
-        struct timespec bt; clock_gettime(CLOCK_BOOTTIME, &bt); long tck = sysconf(_SC_CLK_TCK);
-        int64_t age = (int64_t)bt.tv_sec * 1000000000ll + bt.tv_nsec - (int64_t)(st * (1000000000ull / (uint64_t)(tck > 0 ? tck : 100)));
-        if (age > 0 && (uint64_t)age < mono) v = mono - (uint64_t)age;
-    }
-#endif
-    uint64_t z = 0; if (!atomic_compare_exchange_strong(&t0, &z, v)) v = z;
-    return v;
-}
-static double boot_ms(void) { return (mono_ns() - boot_t0_ns()) / 1e6; }
-void dm_boot_mark(const char *what) { VLOG("[start] %s: %.0f ms since the process started", what, boot_ms()); }
+void dm_boot_mark(const char *what);   // (gfx_state.c: the "[start]" lines with the milliseconds since the process started)
 
 // ================= Device =================
 static VkInstance g_inst; static VkPhysicalDevice g_pd; static VkDevice g_dev; static VkQueue g_q; static uint32_t g_qf;
@@ -1789,7 +1774,7 @@ static VkResult vk_wait(const VkSemaphoreWaitInfo *wi, VkFence f, uint64_t timeo
         left = timeout == UINT64_MAX ? UINT64_MAX : timeout - el;
     }
 }
-static void *completion_main(void *unused) { DM_THREAD_NAME("dm-complete");
+static void *completion_main(void *unused) { DM_THREAD_NAME("dm-complete"); DM_CPU_ROLE(DM_ROLE_WORKER, 0);
     (void)unused;
     for (;;) {
         pthread_mutex_lock(&g_cmu);
@@ -1899,7 +1884,7 @@ static uint64_t g_frame_no;
 uint64_t g_tfchk_at, g_tfchk_frame; uint32_t g_tfchk_n;   // the transform feedback check (draw_, the first capture on Arm's driver)
 static uint64_t g_dsc_gen = 1;   // descriptor pools reset (desc_flush's reuse: a set from an older generation is gone)
 static uint64_t g_wait_ring_ns;   // DM_VK_PROF: waits for a free submission slot (the GPU 6 submissions behind)
-_Atomic uint64_t g_st_slot_ns, g_st_submit_ns;   // the same, and the queue submissions, never reset (hle_nvn.c's long-frame log takes per-frame differences)
+extern _Atomic uint64_t g_st_slot_ns, g_st_submit_ns;   // (gfx_state.c) the same, and the queue submissions, never reset (hle_nvn.c's long-frame log takes per-frame differences)
 static int hold_dec(void); static void seg_gap_begin(sub_t *s);   // (the held frame's pieces: below)
 static int g_nlc; static void lc_out_all(void);   // (lazy clears, perf-1124 GPU fix B: kept depth clears, written out by mtl_sub_commit; above pass_begin)
 // What draw_ last sent into the command buffer it records into (pipeline, dynamic state, vertex / index buffers, pushed descriptors: its state shadow, below) is
@@ -3261,7 +3246,7 @@ static void pre_batch_end(upb_t *b) {
 }
 static int pre_batch_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_VK_PRE_BATCH"); v = e && atoi(e) == 1 ? 0 : 1; } return v; }   // (DM_VK_PRE_BATCH=1: one at a time, as before)
 static _Atomic uint64_t g_pre_batches;
-static void *pre_main(void *unused) { DM_THREAD_NAME("dm-texupload"); t_pre_worker = 1;
+static void *pre_main(void *unused) { DM_THREAD_NAME("dm-texupload"); DM_CPU_ROLE(DM_ROLE_ASSIST, 1); t_pre_worker = 1;
     (void)unused; setpriority(PRIO_PROCESS, (id_t)gettid(), 4);   // (below the game's threads: it only saves them work)
     static upb_t b; static tex_t cs[UPB_MAX]; static vtex *xs[UPB_MAX];
     for (;;) {
@@ -5095,7 +5080,7 @@ static pthread_cond_t g_apso_dcv = PTHREAD_COND_INITIALIZER; static _Atomic int6
 static struct { vprog *pr; pkey k; sst s; uint8_t has_s; } g_apso[APSO_N]; static int g_apso_h, g_apso_n; static pthread_mutex_t g_apso_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_apso_cv = PTHREAD_COND_INITIALIZER; static nvn_hmap g_pso_pend = {.klen = sizeof(pkey)}, g_pso_pend_s = {.klen = sizeof(pkey_s)}; static _Atomic uint64_t g_apso_done, g_apso_skipped;
 static VkPipeline pso_lookup(vprog *pr, const pkey *k, int record);
-static void *apso_main(void *a) { DM_THREAD_NAME("dm-pipelines");
+static void *apso_main(void *a) { DM_THREAD_NAME("dm-pipelines"); DM_CPU_ROLE(DM_ROLE_ASSIST, 1);
     (void)a;
     for (;;) {
         pthread_mutex_lock(&g_apso_mu); while (!g_apso_n) pthread_cond_wait(&g_apso_cv, &g_apso_mu);
@@ -5636,6 +5621,7 @@ static void *prewarm_run(void) {
 static atomic_int g_pw_ended;   // the prewarm thread has returned (simdev t_vkdev's start-up timing)
 static void *prewarm_main(void *arg) {
     DM_THREAD_NAME("dm-prewarm"); (void)arg;
+    DM_CPU_ROLE(prewarm_all() ? DM_ROLE_ANY : DM_ROLE_BG, 0);   // (all before playing: every core, the player waits on it; in the background: off the frame's cores)
     prewarm_run();
     prewarm_finished();   // the game goes on first (perf-1124 S1), then the lists and the cache are written, if anything changed
     pw_compact_lists();
@@ -8010,7 +7996,7 @@ static pthread_mutex_t g_wmu = PTHREAD_MUTEX_INITIALIZER;
 #include "overlay/sgsr_spv.h"   // Snapdragon Game Super Resolution 1 (Qualcomm, BSD-3-Clause: dm/third_party/sgsr)
 static struct { VkFormat fmt[2]; VkPipeline pipe[2]; VkPipelineLayout pl; VkDescriptorSetLayout dsl; VkSampler samp; int failed, bad[2]; } SC;   // [0] sharp, [1] SGSR
 typedef struct { float p0[4], p1[4], box[4], rot[4]; } scale_pc;   // sharp: crop uv, (1/w, 1/h, sharpness); SGSR: ViewportInfo (1/w, 1/h, w, h), crop uv
-__attribute__((weak)) volatile int dm_scaler_mode = -1;   // 0 sharp, 1 SGSR, 2 smooth (the plain stretch), 3 FSR 1; -1: not read yet (DM_SCALER); the in-game menu sets it
+extern volatile int dm_scaler_mode;   // (gfx_state.c)   // 0 sharp, 1 SGSR, 2 smooth (the plain stretch), 3 FSR 1; -1: not read yet (DM_SCALER); the in-game menu sets it
 static int scaler_mode(void) {
     int m = dm_scaler_mode; if (m >= 0) return m;
     const char *e = getenv("DM_SCALER"); m = e && !strcmp(e, "sgsr") ? 1 : e && !strcmp(e, "fsr") ? 3 : e && (!strcmp(e, "smooth") || !strcmp(e, "off")) ? 2 : 0;
@@ -8018,9 +8004,9 @@ static int scaler_mode(void) {
 }
 // The picture's colour (DM_COLOR: "vibrant" 1 / "cinematic" 2, else the game's 0; ☰ -> Colour, set live by android_main.c): graded in the upscaler's last shader
 //   (scale.frag, fsr_rcas.frag: grade), so with a colour chosen that shader runs even when the picture is not scaled up. SGSR and the plain stretch keep the game's colour
-__attribute__((weak)) volatile int dm_color_mode = -1;
+extern volatile int dm_color_mode;   // (gfx_state.c)
 static int color_mode(void) { int m = dm_color_mode; if (m >= 0) return m; const char *e = getenv("DM_COLOR"); m = e && !strcmp(e, "vibrant") ? 1 : e && !strcmp(e, "cinematic") ? 2 : 0; dm_color_mode = m; return m; }
-__attribute__((weak)) volatile float dm_scaler_sharpness = -2;   // (an aligned float load / store is single-copy atomic on arm64)   // -2: not read yet; -1: off (smooth); the in-game menu sets it (android_main.c)
+extern volatile float dm_scaler_sharpness;   // (gfx_state.c)   // (an aligned float load / store is single-copy atomic on arm64)   // -2: not read yet; -1: off (smooth); the in-game menu sets it (android_main.c)
 static float scale_sharpness(void) {
     float s = dm_scaler_sharpness;
     if (s > -2) return s;
@@ -8324,7 +8310,7 @@ static void fg_flush_one_locked(void) {   // the oldest waiting picture
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) { FGE.pending = 0; swap_destroy(); }
 }
 static void fg_flush_locked(void) { while (FGE.pending) fg_flush_one_locked(); }
-static void *fg_thread(void *a) { DM_THREAD_NAME("dm-framegen");
+static void *fg_thread(void *a) { DM_THREAD_NAME("dm-framegen"); DM_CPU_ROLE(DM_ROLE_WORKER, 0);
     (void)a;
     for (;;) {
         sem_wait(&FGE.wake);
@@ -8942,9 +8928,9 @@ static void mem_report(void) {
 // The front end's frame report (Android: performance hints, android_main.c): the frame's work against the frame's period (perf-1124 G2': the game thread's own
 //   work or the replay thread's, whichever is longer, hle_nvn.c / nvn_work.h; DM_HINT_WORK=wall: the presenting thread's time since its last present, as before)
 __attribute__((weak)) void front_frame_work(uint64_t busy_ns, uint64_t target_ns) { (void)busy_ns; (void)target_ns; }   // (no front end report: nothing)
-_Atomic uint64_t g_nvn_game_work_ns;   // hle_nvn.c: the frame's work (nvn_work.h: the game thread's own, without its acquire sleep and sync waits, or the replay thread's)
-_Atomic uint64_t g_nvn_game_work_avg_ns;   // its average over about 16 frames (android_main.c: the fps guard tells a CPU-bound slowdown from a GPU-bound one)
-_Atomic uint64_t g_nvn_replay_work_ns;   // hle_nvn.c rq_run: the replay thread's work for its last frame (DM_NVN_ASYNC; 0 without it)
+extern _Atomic uint64_t g_nvn_game_work_ns;   // (gfx_state.c) hle_nvn.c: the frame's work (nvn_work.h: the game thread's own, without its acquire sleep and sync waits, or the replay thread's)
+extern _Atomic uint64_t g_nvn_game_work_avg_ns;   // (gfx_state.c) its average over about 16 frames (android_main.c: the fps guard tells a CPU-bound slowdown from a GPU-bound one)
+extern _Atomic uint64_t g_nvn_replay_work_ns;   // (gfx_state.c) hle_nvn.c rq_run: the replay thread's work for its last frame (DM_NVN_ASYNC; 0 without it)
 // ---- the held frame's stores (DM_VK_FRAME_HOLD=2) ----
 static int hold_dec(void) {
     static int v = -1; if (v >= 0) return v;

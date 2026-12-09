@@ -45,9 +45,11 @@ int main(void) {
     CHECK(has(QT_GALAR, QT_MID, "DM_SHADOWS", "low") && has(QT_GALAR, QT_MID, "DM_DRAW_DIST", "85"), "Sword / Shield mid: shadows low, draw 85 %");
     CHECK(has(QT_GALAR, QT_LOW, "DM_SHADOWS", "lowest") && has(QT_GALAR, QT_LOW, "DM_DRAW_DIST", "75"), "Sword / Shield low: shadows lowest, draw 75 %");
     { struct qt_set e[8]; int nt = qt_engine_settings(QT_TOP, e), nl = qt_engine_settings(QT_LOW, e);
-      CHECK(nt == 6 && nl == 5 && !strcmp(e[0].env, "DM_GR_LOADSKIP") && !strcmp(e[4].env, "DM_AUDIO_BATCH"), "engine work-savers on every tier, lighter shadow filters added on top"); }
+      CHECK(nt == 6 && nl == 6 && !strcmp(e[0].env, "DM_GR_LOADSKIP") && !strcmp(e[4].env, "DM_AUDIO_BATCH") && !strcmp(e[5].env, "DM_NR_FS_RELAXED") && !strcmp(e[5].val, "2"),
+            "engine work-savers on every tier, lighter shadow filters added on top, 16-bit fragment maths on mid / low"); }
     CHECK(has(QT_GALAR, QT_MID, "DM_SPAWN_DIST", "85") && has(QT_GALAR, QT_LOW, "DM_SPAWN_DIST", "70") && !has(QT_GALAR, QT_TOP, "DM_SPAWN_DIST", "85") && !has(QT_ARCEUS, QT_LOW, "DM_SPAWN_DIST", "70"), "Sword / Shield spawn distance: mid 85 %, low 70 %, not top, not the other games");
-    CHECK(qt_settings(QT_ARCEUS, QT_MID, 1, s) == 5 && has(QT_ARCEUS, QT_MID, "DM_ARC_SSR", "0") && !has(QT_ARCEUS, QT_MID, "DM_ARC_CASCADES", "1"), "Arceus mid: SSR off (and the textures, lighter shaders)");
+    CHECK(qt_settings(QT_ARCEUS, QT_MID, 1, s) == 6 && has(QT_ARCEUS, QT_MID, "DM_ARC_SSR", "0") && !has(QT_ARCEUS, QT_MID, "DM_ARC_CASCADES", "1"), "Arceus mid: SSR off (and the textures, lighter shaders, half-size shadow mask)");
+    CHECK(has(QT_ARCEUS, QT_MID, "DM_GR_HALF", "1") && has(QT_ARCEUS, QT_LOW, "DM_GR_HALF", "1") && !has(QT_ARCEUS, QT_TOP, "DM_GR_HALF", "1") && !has(QT_GALAR, QT_LOW, "DM_GR_HALF", "1") && !has(QT_PALDEA, QT_LOW, "DM_GR_HALF", "1"), "Arceus's half-size shadow mask: mid / low only");
     CHECK(has(QT_ARCEUS, QT_LOW, "DM_ARC_SSR", "0") && has(QT_ARCEUS, QT_LOW, "DM_ARC_CASCADES", "1") && has(QT_ARCEUS, QT_LOW, "DM_ARC_SHADOW", "512"), "Arceus low: SSR off, 1 cascade, 512");
     CHECK(qt_settings(QT_PALDEA, QT_MID, 1, s) == 5 && has(QT_PALDEA, QT_MID, "DM_PAL_CASCADES", "1"), "Scarlet / Violet mid: one cascade (and the textures, lighter shaders)");
     for (int g = QT_GALAR; g <= QT_PALDEA; g++) {

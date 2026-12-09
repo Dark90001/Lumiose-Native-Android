@@ -14,6 +14,7 @@
 #include <android_native_app_glue.h>
 #include <pthread.h>
 #include <sched.h>
+#include "../../../host/cpu_roles.h"   // (thread roles by the phone's cores: pin_update)
 #include <errno.h>
 #include <jni.h>
 #include <sys/resource.h>
@@ -670,7 +671,7 @@ static void mem_tier(void) {
     // the native renderer's texture budget (nr_tex.c DM_NR_TEX_BUDGET, MB of texture images; over it, new textures load from their second level): 4 GB phones 384,
     //   6 GB phones 768, more: none. It only acts once a phone is over it (a 4 GB phone was closed by Android in play, #422). The player's or env.txt's value wins
     { const char *b = getenv("DM_NR_TEX_BUDGET"); const char *v = tot < 4500000 ? "384" : tot < 6500000 ? "768" : NULL;
-      if (!b && v) { setenv("DM_NR_TEX_BUDGET", v, 1); fprintf(stderr, "boot: memory tier: %.1f GB in all: texture budget %s MB (DM_NR_TEX_BUDGET)\n", tot / 1048576.0, v); } }
+      if (!b && v) { setenv("DM_NR_TEX_BUDGET", v, 1); setenv("DM_NR_TEX_BUDGET_AUTO", "1", 1); fprintf(stderr, "boot: memory tier: %.1f GB in all: texture budget %s MB (DM_NR_TEX_BUDGET)\n", tot / 1048576.0, v); } }
     int half = mem_tier_half(av, tot);
     if (e && !atoi(e)) { if (half) fprintf(stderr, "boot: memory tier: %.1f GB available of %.1f GB, half textures would be the default; DM_MEM_TIER=0: left to the profile\n", av / 1048576.0, tot / 1048576.0); return; }
     if (!half) { fprintf(stderr, "boot: memory tier: %.1f GB available of %.1f GB at start: textures left to the profile\n", av / 1048576.0, tot / 1048576.0); return; }
@@ -740,7 +741,8 @@ static void quality_tier(void) {
     if (!res_own && !DM_PORT_ARCEUS) n += qt_res_settings(tier, q + n);
     for (int i = 0; i < n; i++) {
         const char *cur = getenv(q[i].env); int lt = lite && (!strcmp(q[i].env, "DM_SHADOWS") || !strcmp(q[i].env, "DM_DRAW_DIST"));
-        if (qt_may_set(cur, lt, tier)) { setenv(q[i].env, q[i].val, 1); if (a < sizeof set) a += (size_t)snprintf(set + a, sizeof set - a, " %s=%s", q[i].env, q[i].val); }
+        if (qt_may_set(cur, lt, tier)) { setenv(q[i].env, q[i].val, 1); if (!strcmp(q[i].env, "DM_NR_TEX_LOD")) setenv("DM_NR_TEX_LOD_AUTO", "1", 1);   // (the tier's, not the player's: nr_tex.c Q_TEX_HALF_UNSAFE)
+            if (a < sizeof set) a += (size_t)snprintf(set + a, sizeof set - a, " %s=%s", q[i].env, q[i].val); }
         else if (b < sizeof kept) b += (size_t)snprintf(kept + b, sizeof kept - b, " %s=%s", q[i].env, cur);
     }
     fprintf(stderr, "boot: quality tier %s%s (chip profile %s, %.1f GB, graphics %s):%s%s\n", qt_names[tier], f >= 0 ? " (DM_QUALITY_TIER)" : "", p ? p->name : "none", gb,
@@ -1111,6 +1113,12 @@ static int g_heat_st = -1; static float g_heat_hr = -1.0f;   // the last check's
 static int heat_now(int saver, float cs, int *calm) {
     static heat_trig h; static int was; static uint64_t said;
     int sus = heat_sustain(), st = g_th_st(g_th_mgr); float hr = th_headroom(sus ? 0 : 10);
+    // Under the native renderer a GPU clock limit of 25 % or more is not heat by itself (12-08): the S25+ holds 44 % on a cool phone at 30 fps (the power policy,
+    //   thermal status 0), and the 720p step it took cut Shield to 65 % in the middle of a load and never came back (calm wants 90 %). The native renderer's
+    //   automatic resolution already steps down when the GPU's time is over its budget; the status, the headroom and a limit under 25 % still count.
+    //   DM_HEAT_CAP_NATIVE=1: the limit counts as before
+    { static int keep = -1; if (keep < 0) { const char *e = getenv("DM_HEAT_CAP_NATIVE"); const char *r = getenv("DM_RENDERER"); keep = (e && !strcmp(e, "1")) || !(r && !strcmp(r, "native")); }
+      if (!keep && cs >= 0.25f) cs = 1.0f; }
     int why = heat_check(&h, st, hr, cs, saver, sus, calm);
     g_heat_st = st; g_heat_hr = hr == hr ? hr : -1.0f;
     // the automatic resolution's budget (nr_tex.c nr_res_heat): full under 0.7 of the headroom, down to 70 % at 0.95; no headroom here: 85 % from status light.
@@ -1699,6 +1707,13 @@ static void host_start(void) {
     { pthread_t lt; if (!pthread_create(&lt, NULL, log_mirror, NULL)) pthread_detach(lt); }
     { pthread_t it; if (!pthread_create(&it, NULL, inspector_main, NULL)) pthread_detach(it); }   // the memory inspector (scan.req / peek.req)
     snprintf(p, sizeof p, "%s/env.txt", g_files); mali_env_migrate(p); env_file(p, "env", NULL, 0);
+    // The native renderer is the default (the owner's call, 2026-12-08): the game renderer (dm/gfx/gr, the game's own drawing functions recorded as Vulkan, no NVN)
+    //   on the native renderer's device (dm/gfx/native). After env.txt, so a player's DM_RENDERER=old (or any value but native) keeps the NVN->Vulkan engine
+    //   and DM_GR=0 keeps the native renderer without the game renderer
+    { const char *rr = getenv("DM_RENDERER"); if (!rr || !*rr) setenv("DM_RENDERER", "native", 1);
+      rr = getenv("DM_RENDERER"); if (!strcmp(rr, "native")) { const char *g = getenv("DM_GR"); if (!g || !*g) setenv("DM_GR", "2", 1); }
+      fprintf(stderr, "boot: renderer %s%s (DM_RENDERER=%s DM_GR=%s)\n", !strcmp(rr, "native") ? "native" : "NVN->Vulkan (older engine)",
+              !strcmp(rr, "native") && getenv("DM_GR") && atoi(getenv("DM_GR")) == 2 ? ", the game renderer drawing" : "", rr, getenv("DM_GR") ? getenv("DM_GR") : "unset"); }
     // the Mali white-screen check's state (nvn_vk.c mali_white_vk.inc), one file per phone: in the app's files folder itself, which Sword and Shield share
     //   (MaliLadder.java reads it there for the PanVK offer); env.txt may name another
     { const char *root = g_app->activity->externalDataPath; snprintf(q, sizeof q, "%s/mali_ladder.txt", root ? root : g_files); setenv("DM_MALI_LADDER_FILE", q, 0); }
@@ -1765,8 +1780,8 @@ static void host_start(void) {
     //   Faster rendering is unlocked again (2026-11-13): with the Adreno render passes (#205) and the title screen at the game's own 30 (#159) it held a solid 30 with no
     //   flicker on a Galaxy S25+, title screen and field. Its default (Auto) is the quirk table's Q_NVN_ASYNC (vk_quirks.h: Adreno, Arm's own driver, PowerVR and
     //   Xclipse since perf-1124 fix 3): hle_nvn.c rq_on
-#if !DM_PORT_ARCEUS   // (Legends: Arceus keeps frame generation: its releases offer it, at the game's own rate)
-    { const char *u = getenv("DM_UNLOCK_EXPERIMENTS"); if (!(u && !strcmp(u, "1"))) {
+#if 1   // 12-09 (the owner): frame generation dropped in every game, Legends: Arceus too: on the S25+ its pictures froze or doubled the screen (40-shot bursts, vc176)
+    { const char *u = getenv("DM_FRAMEGEN_DEV"); if (!(u && !strcmp(u, "1"))) {   // (development only: DM_UNLOCK_EXPERIMENTS no longer lifts it, players had it set)
         const char *fg = getenv("DM_FRAMEGEN");
         if (fg && *fg && strcmp(fg, "0") && strcmp(fg, "off"))
             fprintf(stderr, "boot: frame generation is locked off for now (env.txt had DM_FRAMEGEN=%s)\n", fg);
@@ -1874,6 +1889,10 @@ static int eco_want(void) {
 }
 static void pin_update(void) {
     const char *e = getenv("DM_CPU_PIN"); if ((e && !strcmp(e, "off")) || !g_pin_n) return;
+    { extern int thr_frame_tids(int *out, int max) __attribute__((weak)); static int done[8], nd;   // (each new one once: the load boost may move it for a load, and gives it back)
+      int w[8], k = thr_frame_tids ? thr_frame_tids(w, 8) : 0;
+      for (int i = 0; i < k; i++) { int seen = 0; for (int j = 0; j < nd; j++) seen |= done[j] == w[i];
+          if (!seen && nd < 8) { done[nd++] = w[i]; DM_CPU_ROLE_TID(w[i], DM_ROLE_WORKER, 0); } } }
     long top = 0, low = 0, f[32]; cpu_set_t set; CPU_ZERO(&set); int n = 0;
     for (int c = 0; c < 32; c++) { char p[96]; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", c); FILE *fp = fopen(p, "r"); f[c] = 0;
         if (fp) { if (fscanf(fp, "%ld", &f[c]) != 1) f[c] = 0; fclose(fp); } if (f[c] > top) top = f[c]; if (f[c] && (!low || f[c] < low)) low = f[c]; }
@@ -1896,6 +1915,10 @@ static void pin_update(void) {
     if (top == g_pin_top && !(top == low)) { static cpu_set_t last; if (CPU_EQUAL(&last, &set)) return; last = set; }
     g_pin_top = top;
     for (int i = 0; i < g_pin_n; i++) sched_setaffinity(g_pin_tid[i], sizeof set, &set);
+    // the other threads by role (host/cpu_roles.c): pipeline builds, uploads and background work off the cores just chosen; the game's job threads (named Job*
+    //   after they started, so not always placed by hle_thread.c thread_main) on the worker cores, once each
+    { uint32_t m = 0; for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &set)) m |= 1u << c;
+      if (dm_cpu_roles_frame) dm_cpu_roles_frame(m); }
     if (floor_ < top) fprintf(stderr, "[cpu] main threads on %d cores limited to %.2f-%.2f GHz (the fastest alone was fewer cores than threads)\n", n, floor_ / 1e6, top / 1e6);
     else fprintf(stderr, "[cpu] main threads on %d core%s limited to %.2f GHz\n", n, n == 1 ? "" : "s", top / 1e6);
 }

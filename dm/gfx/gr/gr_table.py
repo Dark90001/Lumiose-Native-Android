@@ -664,6 +664,7 @@ PAL = [
     ('palj_stream_cache', 0xb76ba4),
     ('palj_program_delete', 0xea2ee8),
     ('palj_pool_allocator_create', 0x1587e24),
+    ('palj_pool_allocator_dtor', 0x264c888),   # (its storage's only free: a host copy so DM_NR_POOL_OWN's blocks go back to the native renderer)
     ('palj_device_resources', 0x1584fe4),
     ('paleg_cb_nodes_free',            0x2652b60),
     ('pale_draw',                  0xb51ef8),   # (Game Freak's engine renderer, the descendant of Legends: Arceus's: its draw executor)

@@ -1213,7 +1213,6 @@ __attribute__((constructor)) static void nvn_nops_register(void) {
         NVN_NFUNC, g_nsem + nnop, g_nsem, nnop, nbig, NVN_NFUNC - g_nsem - nnop);
 }
 
-
 // ---------- State-only interfaces used by newer-SDK games (SMBW): buffer objects, pool / sampler / texture queries, views, color state, device and window ----------
 // They only read and write the object itself and record no commands. Where the host has no matching capability (texture channel swizzle, depth / stencil sampling mode, sampler reduction, virtual mapping) the first occurrence logs one line and the call returns normally.
 #define ONCE_LOG(...) do { static int once_; if (!once_++) LOG("[nvn] " __VA_ARGS__); } while (0)
@@ -1522,7 +1521,7 @@ NVN(nvnDeviceGetTexelFetchHandle, NVNtextureHandle, const NVNdevice *d, int tex)
 // DM_GPU_TS=614 (a test switch for the stadium-crowd flicker at 60; off by default): counter timestamps in the Switch GPU's own 614.4 MHz ticks (ns x 384 / 625), as
 //   the hardware writes them. Sword / Shield read the two timestamps of a frame straight from memory and convert them as 614.4 MHz ticks, so on the 19.2 MHz clock
 //   the GPU time they measure is 32 times too small (their step index, main+0x5df360). This conversion follows the same switch
-int dm_gpu_ts614(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_GPU_TS"); v = e && !strcmp(e, "614"); } return v; }
+int dm_gpu_ts614(void);   // (nvn_frame.c: shared with the native renderer)
 NVN(nvnDeviceGetTimestampInNanoseconds, uint64_t, const NVNdevice *d, const NVNcounterData *c) { (void)d; return dm_gpu_ts614() ? c->timestamp * 625 / 384 : c->timestamp * 625 / 12; }
 // Current GPU time (ns): the same clock as the counter timestamps -- the guest clock (guest_ns, nvn_mtl.m gpu_ticks)
 NVN(nvnDeviceGetCurrentTimestampInNanoseconds, uint64_t, const NVNdevice *d) { (void)d; return guest_ns(); }

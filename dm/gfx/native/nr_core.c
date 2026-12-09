@@ -3,6 +3,8 @@
 #include "nr.h"
 #include <stdatomic.h>
 #include "game_profile.h"   // (DM_GAME_RENDER_COND)
+#include "vk_quirks.h"     // (Q_GPU_TIME_OFF: gputime_mode)
+#include <pthread.h>
 #ifdef DM_GAME_RENDER_COND
 #define NR_RENDER_COND DM_GAME_RENDER_COND
 #else
@@ -20,6 +22,7 @@ static void bc_layer_setup(void);
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>   // (getpagesize: the own pools' blocks)
 #ifdef __ANDROID__
 #include <android/log.h>
 #else
@@ -126,6 +129,7 @@ static void init_once(void) {
         nrv.vkGetPhysicalDeviceFormatProperties2 = (PFN_vkGetPhysicalDeviceFormatProperties2)nrv.vkGetInstanceProcAddr(N.inst, "vkGetPhysicalDeviceFormatProperties2KHR");
         NLOG("a Vulkan 1.0 GPU: %s", nrv.vkGetPhysicalDeviceFeatures2 ? "the 1.1 queries from VK_KHR_get_physical_device_properties2" : "no VK_KHR_get_physical_device_properties2: core features only");
     }
+    nr_quirk_init(); nr_quirk_g615();   // (the older engine's driver rules for this GPU, nr_quirk.c: before the device and the format table)
     uint32_t nq = 0; nrv.vkGetPhysicalDeviceQueueFamilyProperties(N.pd, &nq, NULL);
     VkQueueFamilyProperties qp[16]; if (nq > 16) nq = 16; nrv.vkGetPhysicalDeviceQueueFamilyProperties(N.pd, &nq, qp);
     for (uint32_t i = 0; i < nq; i++) if ((qp[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) { N.qf = i; break; }
@@ -145,10 +149,18 @@ static void init_once(void) {
     if ((N.clip_control = has_ext(ep, ne, "VK_EXT_depth_clip_control"))) dext[nde++] = "VK_EXT_depth_clip_control";
     if ((N.u8_index = has_ext(ep, ne, "VK_EXT_index_type_uint8"))) dext[nde++] = "VK_EXT_index_type_uint8";
     if ((N.custom_border = has_ext(ep, ne, "VK_EXT_custom_border_color"))) dext[nde++] = "VK_EXT_custom_border_color";
+    // store op NONE (gr_vk.c: an attachment a pass writes nothing into is not written back): core in Vulkan 1.3, else one of its extensions; Qualcomm's own covers render passes only
+    if (N.props.apiVersion >= VK_API_VERSION_1_3) N.store_none = 1;
+    else if (has_ext(ep, ne, "VK_KHR_load_store_op_none")) { N.store_none = 1; dext[nde++] = "VK_KHR_load_store_op_none"; }
+    else if (has_ext(ep, ne, "VK_EXT_load_store_op_none")) { N.store_none = 1; dext[nde++] = "VK_EXT_load_store_op_none"; }
+    else if (has_ext(ep, ne, "VK_QCOM_render_pass_store_ops")) { N.store_none = 2; dext[nde++] = "VK_QCOM_render_pass_store_ops"; }
     if ((N.divisor = has_ext(ep, ne, "VK_EXT_vertex_attribute_divisor"))) dext[nde++] = "VK_EXT_vertex_attribute_divisor";
     { const char *e = getenv("DM_NR_PUSH"); if ((N.maxpush = has_ext(ep, ne, "VK_KHR_push_descriptor") && !(e && !strcmp(e, "0")))) dext[nde++] = "VK_KHR_push_descriptor"; }
     // vertex binding sizes (nr_vb_sizes_on): vkCmdBindVertexBuffers2 is core in 1.3; below it only from VK_EXT_extended_dynamic_state, asked for only when the sizes are on
     int eds_ext = !dynr13 && nr_vb_sizes_on() && has_ext(ep, ne, "VK_EXT_extended_dynamic_state"); if (eds_ext) dext[nde++] = "VK_EXT_extended_dynamic_state";
+    // Float controls (the Switch's float rules kept by the driver, nr_shader.c spv_norm): core in 1.2, an extension on 1.1 (Mali-G52 / G72 / G76 phones list it there)
+    int fctl_ext = N.props.apiVersion >= VK_API_VERSION_1_1 && N.props.apiVersion < VK_API_VERSION_1_2 && has_ext(ep, ne, "VK_KHR_shader_float_controls");
+    if (fctl_ext) dext[nde++] = "VK_KHR_shader_float_controls";
     free(ep);
     if (!N.host_import) nr_pool_fd_dev_exts(dext, &nde);   // (phones: GPU memory mapped over the pools, nr_pool_fd.c)
     // features: everything the device has, as queried (the game was made for a GPU that has it all)
@@ -189,6 +201,7 @@ static void init_once(void) {
     { int dp = N.props.apiVersion >= VK_API_VERSION_1_2 ? f11.shaderDrawParameters : N.props.apiVersion >= VK_API_VERSION_1_1 ? fdp.shaderDrawParameters : drawp_ext;
       if (!dp) NLOG("[RED] no shader draw parameters on this GPU (VK_KHR_shader_draw_parameters / shaderDrawParameters): the shaders that read the base vertex or instance are not valid here"); }
     N.mdic = N.props.apiVersion >= VK_API_VERSION_1_2 && f12.drawIndirectCount;
+    N.out_layer = N.props.apiVersion >= VK_API_VERSION_1_2 && f12.shaderOutputLayer && f12.shaderOutputViewportIndex;
     N.imageless = N.props.apiVersion >= VK_API_VERSION_1_2 && f12.imagelessFramebuffer;   // (nr_rp.c: render passes only with it)
     // robustBufferAccess stays as queried: reads past a bound range give 0 or stay in it instead of running off (the games read past their bound sizes)
     if (getenv("DM_VK_NO_BC") && atoi(getenv("DM_VK_NO_BC"))) f2.features.textureCompressionBC = VK_FALSE;   // (a test: the path of GPUs without BC on any GPU, as the older engine's switch)
@@ -198,6 +211,10 @@ static void init_once(void) {
     N.geom = f2.features.geometryShader; N.tess = f2.features.tessellationShader; N.vstores = f2.features.vertexPipelineStoresAndAtomics;
     N.oq_precise = f2.features.occlusionQueryPrecise != 0;   // (enabled with the rest: f2 passes every feature as queried)
     N.u8_index = N.u8_index && f8.indexTypeUint8; N.clip_control = N.clip_control && fdc.depthClipControl; N.custom_border = N.custom_border && fcb.customBorderColorWithoutFormat;
+    if ((N.props.apiVersion >= VK_API_VERSION_1_2 || fctl_ext) && nrv.vkGetPhysicalDeviceProperties2) {   // (a property, not a feature: nothing to ask at device creation)
+        VkPhysicalDeviceFloatControlsProperties fc = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FLOAT_CONTROLS_PROPERTIES };
+        VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &fc }; nrv.vkGetPhysicalDeviceProperties2(N.pd, &p2);
+        N.fctl = fc.shaderSignedZeroInfNanPreserveFloat32; }
     // Two queues of the family where it has them: presents go on the second (nr_queue_present), so vkQueuePresentKHR blocking in the window system (Android's
     //   queueBuffer with the FIFO full, a vsync or more) no longer holds the lock every vkQueueSubmit takes: in Scarlet the game then waited 47 ms a frame on fences
     //   for work its GPU did in 18-20 (12-02, phone). DM_NR_PRESENT_QUEUE=0: one queue as before
@@ -221,6 +238,7 @@ static void init_once(void) {
         VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pp }; nrv.vkGetPhysicalDeviceProperties2(N.pd, &p2);
         nrv.vkCmdPushDescriptorSetKHR = (PFN_vkCmdPushDescriptorSetKHR)nrv.vkGetDeviceProcAddr(N.dev, "vkCmdPushDescriptorSetKHR"); N.maxpush = nrv.vkCmdPushDescriptorSetKHR ? pp.maxPushDescriptors : 0; NLOG("push descriptors: programs with up to %u descriptors", N.maxpush); }
     nr_mt_install();   // (DM_NR_MT: the submission's commands recorded on worker threads, nr_mt.c; after every vkCmd* is loaded, before anything records)
+    { void nr_mm_install(void); nr_mm_install(); }   // (DM_NR_MM=<folder>, a PC test: the frame written out for the Mali cost model, nr_mm.c)
     if (N.host_import && !nrv.vkGetPhysicalDeviceProperties2) N.host_import = 0;
     if (!dynr13) nrv.vkCmdBindVertexBuffers2 = eds_ext && feds.extendedDynamicState ? (PFN_vkCmdBindVertexBuffers2)nrv.vkGetDeviceProcAddr(N.dev, "vkCmdBindVertexBuffers2EXT") : NULL;
     N.vb_sizes = nr_vb_sizes_on() && nrv.vkCmdBindVertexBuffers2 != NULL;
@@ -244,6 +262,7 @@ static void init_once(void) {
     for (int i = 0; i < 73; i++) *(float *)((uint8_t *)m + 192 + 16 * i) = 1.0f;   // render scale 1.0 (float4 [73] from byte 192, .x read)
     nr_tex_setup();
     bc_layer_setup();
+    nr_quirk_report();
 }
 // ---------- The BC layer (gfx/tex/bc_gpu.c) on GPUs without BC (Mali, Xclipse, PowerVR), as the older engine has it (nvn_vk.c g_bcgpu): BC textures decoded or
 // transcoded by a compute shader instead of on the CPU at upload (nr_tex.c img_upload). Set up here, before the queue is shared (one checking submission: each kind
@@ -267,7 +286,8 @@ static void bc_layer_setup(void) {
 }
 
 // ---------- Game memory pools ----------
-typedef struct { const uint8_t *base; uint64_t size; VkBuffer buf; VkDeviceMemory mem; VkDeviceSize shift; int fd; } pool_ent;   // fd: backed by nr_pool_fd.c   // shift: base - the imported range's start
+enum { PK_IMPORT, PK_FD, PK_OWN };   // pool_ent.fd: imported host memory (the entry owns buffer + memory), nr_pool_fd.c's mapping, our own memory (g_own owns them)
+typedef struct { const uint8_t *base; uint64_t size; VkBuffer buf; VkDeviceMemory mem; VkDeviceSize shift; int fd; } pool_ent;   // fd: PK_*   // shift: base - the imported range's start
 static pool_ent *g_pools; static int g_npools, g_cpools;
 static pthread_mutex_t g_pmu = PTHREAD_MUTEX_INITIALIZER;
 // Each thread keeps the pool its last lookup hit: draws mostly read the same pool again, and then no lock or search is needed. g_pgen moves on every add or
@@ -282,11 +302,145 @@ static void pool_put(const void *mem, uint64_t size, VkBuffer b, VkDeviceMemory 
     __atomic_add_fetch(&g_pgen, 1, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_pmu);
 }
+// Which route backed the pools of each kind: one line per (kind, route) at its 1st, 2nd, 4th, 8th ... pool, so a phone log says where the game's memory went
+// without a line per pool. Kind: what made the pool's storage ("other" for storage the game allocated itself: only the routes below can back those)
+static void pool_tally(const char *kind, const char *route, uint64_t size) {
+    static struct { const char *kind, *route; uint64_t n, bytes; } t[32]; static int nt; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&mu);
+    int i = 0; while (i < nt && (strcmp(t[i].kind, kind) || strcmp(t[i].route, route))) i++;
+    if (i == nt && nt < 32) { t[nt].kind = kind; t[nt].route = route; nt++; }
+    if (i < nt) { t[i].n++; t[i].bytes += size;
+        if (!(t[i].n & (t[i].n - 1))) NLOG("pools: %s: %llu backed by %s (%.1f MB in all)", kind, (unsigned long long)t[i].n, route, t[i].bytes / 1048576.0); }
+    pthread_mutex_unlock(&mu);
+}
+static const char *pool_route_name(void) {
+    return N.host_import ? "host import (VK_EXT_external_memory_host)" : nr_pool_fd_route() == 1 ? "the driver's memory exported and mapped over the pool"
+         : nr_pool_fd_route() == 2 ? "a dma-buf heap mapped over the pool" : "[RED] nothing (not drawn)";
+}
+// DM_NR_POOL_FD_CHECK / DM_NR_POOL_CHECK: the GPU reads what the CPU wrote through the pool's pointer (the first and last 16 bytes, copied out by the GPU), once per pool
+static void pool_gpu_check(VkBuffer bf, VkDeviceSize off, uint8_t *cpu, size_t n, const char *what) {
+    if ((!getenv("DM_NR_POOL_FD_CHECK") && !getenv("DM_NR_POOL_CHECK")) || n < 32) return;
+    void *rm; VkDeviceMemory rmem = VK_NULL_HANDLE; VkBuffer rb = nr_buf_make(32, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &rm, &rmem);
+    if (!rb) return;
+    uint8_t keep0 = cpu[0], keep1 = cpu[n - 1]; ((volatile uint8_t *)cpu)[0] = 0xa5; ((volatile uint8_t *)cpu)[n - 1] = 0x5a;   // (put back below)
+    uint8_t want[32]; memcpy(want, cpu, 16); memcpy(want + 16, cpu + n - 16, 16);
+    VkCommandBuffer cb = nr_once_begin();
+    VkBufferCopy cp[2] = { { off, 0, 16 }, { off + n - 16, 16, 16 } }; nrv.vkCmdCopyBuffer(cb, bf, rb, 2, cp);
+    nr_once_end(cb);
+    { static int nsame; int bad = memcmp(want, rm, 32) != 0; if (bad || nsame++ < 8) NLOG("memory pool %p+%#zx (%s): GPU check %s", (void *)cpu, n, what, bad ? "[RED] DIFFERS" : "same"); }   // (the first 8 that agree, every one that differs)
+    cpu[0] = keep0; cpu[n - 1] = keep1;
+    nrv.vkDestroyBuffer(N.dev, rb, NULL); nrv.vkFreeMemory(N.dev, rmem, NULL);   // (freeing mapped memory unmaps it)
+}
+
+// ---------- Pools whose storage is ours (DM_NR_POOL_OWN=1) ----------
+// Why: every other route makes the GPU see memory the GAME allocated, and on phones that needs a trick with the driver's memory (nr_pool_fd.c: export an fd and mmap
+// it over the game's pages, or import a dma-buf from /dev/dma_heap), each of which some stock driver refuses or mishandles. Here the storage is plain Vulkan memory
+// (host-visible + coherent, cached where the driver has it), mapped once with vkMapMemory, and THAT pointer is the storage the game gets: gr's copies of the game
+// functions that allocate a pool's storage ask here first (dm/gfx/gr gr_pool_own_alloc; Galar's SiGfx memory heap, Arceus's and Paldea's Game Freak pool objects),
+// and their frees give it back here. The game's raw pointer, nvnMemoryPoolMap and the GPU then all address the same bytes, whichever one the game writes through,
+// without any page tricks. Pools whose storage the game allocates in its own code (nn::gfx MemoryPool::Initialize with the game's memory) stay on the routes
+// above: the game keeps and writes through its own pointer there (it never calls Map at most sites), so their memory cannot be swapped after the fact.
+// Freeing: the game frees a pool's storage after finalizing the pool (nr_pool_del waited for the GPU), but its own allocators defer frees while a scope is open
+// (Arceus main+0x2acc824, Paldea main+0xb48fe8): CPU users inside that scope may still read the block. So a freed block is kept OWN_GRACE_NS, then unmapped.
+typedef struct { uint8_t *ptr, *alias; uint64_t size; VkBuffer buf; VkDeviceMemory mem; VkDeviceSize shift; const char *kind; uint64_t dead_ns; int dead; } own_ent;
+static own_ent *g_own; static int g_nown, g_cown; static pthread_mutex_t g_omu = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t g_own_live;   // bytes
+#define OWN_GRACE_NS 300000000ull
+static uint64_t own_now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec; }
+int nr_pool_own_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NR_POOL_OWN"); v = e && atoi(e) == 1; if (v) NLOG("memory pools: DM_NR_POOL_OWN=1: storage we allocate is our own Vulkan memory"); } return v; }
+// (g_omu held) the freed blocks whose grace is over go: unmapped, buffer and memory freed (the GPU waited for first)
+static void own_reap(void) {
+    uint64_t now = own_now(); int fin = 0;
+    PFN_vkUnmapMemory um = (PFN_vkUnmapMemory)nrv.vkGetDeviceProcAddr(N.dev, "vkUnmapMemory");
+    for (int i = 0; i < g_nown; ) { own_ent *e = &g_own[i];
+        if (!e->dead || now - e->dead_ns < OWN_GRACE_NS) { i++; continue; }
+        if (!fin++) nr_finish();
+        nrv.vkDestroyBuffer(N.dev, e->buf, NULL); if (um) um(N.dev, e->mem); nrv.vkFreeMemory(N.dev, e->mem, NULL);
+        g_own[i] = g_own[--g_nown]; }
+}
+void *nr_pool_own_alloc(uint64_t size, const char *kind) {
+    if (!nr_pool_own_on() || !size) return NULL;
+    nr_init(); if (!N.dev) return NULL;
+    // the block on a page (the game asks 4 KB; a 16 KB-page kernel's write tracking protects whole pages, which must hold nothing else)
+    uint64_t pg = (uint64_t)getpagesize() > 0x1000 ? (uint64_t)getpagesize() : 0x1000, n = (size + pg - 1) & ~(pg - 1);
+    uint64_t slack = N.props.limits.minMemoryMapAlignment >= pg ? 0 : pg;   // (a mapping only minMemoryMapAlignment-aligned: room to move to the page)
+    VkBufferCreateInfo bi = { .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n + slack, .usage = BUF_ALL };
+    VkBuffer b = VK_NULL_HANDLE; VkDeviceMemory m = VK_NULL_HANDLE; void *map = NULL; const char *why = NULL; VkResult r = VK_SUCCESS;
+    if ((r = nrv.vkCreateBuffer(N.dev, &bi, NULL, &b))) { b = VK_NULL_HANDLE; why = "no buffer"; goto fail; }
+    VkMemoryRequirements rq; nrv.vkGetBufferMemoryRequirements(N.dev, b, &rq);
+    const VkMemoryPropertyFlags hc = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    uint32_t t = nr_mem_type(rq.memoryTypeBits, hc | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);   // (cached: the game reads its pools back on the CPU too)
+    if ((N.memp.memoryTypes[t].propertyFlags & hc) != hc) t = nr_mem_type(rq.memoryTypeBits, hc);
+    if ((N.memp.memoryTypes[t].propertyFlags & hc) != hc) { why = "no host-visible coherent memory type for a buffer"; goto fail; }   // (non-coherent would need flushes the game never asks for)
+    VkMemoryDedicatedAllocateInfo ded = { .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, .buffer = b };   // (its own mapping: never part of a bigger block)
+    VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = N.props.apiVersion >= VK_API_VERSION_1_1 ? &ded : NULL, .allocationSize = rq.size, .memoryTypeIndex = t };
+    if ((r = nrv.vkAllocateMemory(N.dev, &ai, NULL, &m))) { m = VK_NULL_HANDLE; why = "memory not allocated"; goto fail; }
+    if ((r = nrv.vkBindBufferMemory(N.dev, b, m, 0))) { why = "buffer not bound"; goto fail; }
+    if ((r = nrv.vkMapMemory(N.dev, m, 0, VK_WHOLE_SIZE, 0, &map)) || !map) { why = "memory not mapped"; goto fail; }
+    uint8_t *p = (uint8_t *)(((uintptr_t)map + pg - 1) & ~(uintptr_t)(pg - 1));
+    if ((uint64_t)(p - (uint8_t *)map) + n > rq.size) { why = "the mapping is not page aligned and has no room to be"; goto fail; }
+    memset(p, 0, n);   // (the game's allocators hand out fresh, zeroed pages; a driver's memory need not be)
+    pthread_mutex_lock(&g_omu);
+    own_reap();
+    if (g_nown == g_cown) { g_cown = g_cown ? 2 * g_cown : 32; g_own = realloc(g_own, g_cown * sizeof *g_own); }
+    g_own[g_nown++] = (own_ent){ p, p, n, b, m, (VkDeviceSize)(p - (uint8_t *)map), kind ? kind : "?", 0, 0 };
+    g_own_live += n; uint64_t live = g_own_live;
+    pthread_mutex_unlock(&g_omu);
+    { static int said; if (!said++) NLOG("memory pools: own memory works (first block %p, %llu KB, memory type %u flags %#x; %s)", (void *)p, (unsigned long long)(n >> 10), t,
+                                     (unsigned)N.memp.memoryTypes[t].propertyFlags, kind ? kind : "?"); }
+    if (getenv("DM_NR_POOL_OWN_LOG")) NLOG("memory pools: own block %p+%#llx for %s (%.1f MB live)", (void *)p, (unsigned long long)n, kind ? kind : "?", live / 1048576.0);
+    return p;
+fail:
+    NRED_ONCE(ownfail, "memory pools: own memory for %s (%llu bytes) failed (%s, VkResult %d): the game's allocator gives that storage (later failures not logged)", kind ? kind : "?", (unsigned long long)size, why, r);
+    if (map) { PFN_vkUnmapMemory um = (PFN_vkUnmapMemory)nrv.vkGetDeviceProcAddr(N.dev, "vkUnmapMemory"); if (um) um(N.dev, m); }
+    if (b) nrv.vkDestroyBuffer(N.dev, b, NULL);
+    if (m) nrv.vkFreeMemory(N.dev, m, NULL);
+    return NULL;
+}
+void nr_pool_own_alias(void *own, const void *at) {
+    pthread_mutex_lock(&g_omu);
+    for (int i = 0; i < g_nown; i++) if (g_own[i].ptr == own && !g_own[i].dead) { g_own[i].alias = (uint8_t *)at; break; }
+    pthread_mutex_unlock(&g_omu);
+}
+// (in nr_pool_add) the own block holding [mem, mem+size): its buffer, the offset of mem in it, and mem in our mapping (mem itself in the game; the golden player's aliases differ)
+static int own_find(const void *mem, uint64_t size, VkBuffer *b, VkDeviceMemory *m, VkDeviceSize *sh, const char **kind, uint8_t **cpu) {
+    int ok = 0; const uint8_t *a = (const uint8_t *)mem;
+    pthread_mutex_lock(&g_omu);
+    for (int i = 0; i < g_nown && !ok; i++) { const own_ent *e = &g_own[i];
+        if (!e->dead && a >= e->alias && a + size <= e->alias + e->size) { *b = e->buf; *m = e->mem; *sh = e->shift + (VkDeviceSize)(a - e->alias); *kind = e->kind; *cpu = e->ptr + (a - e->alias); ok = 1; } }
+    pthread_mutex_unlock(&g_omu);
+    return ok;
+}
+int nr_pool_own_free(void *p) {
+    if (!p || !g_nown) return 0;
+    pthread_mutex_lock(&g_omu);
+    own_ent *e = NULL; for (int i = 0; i < g_nown; i++) if (g_own[i].ptr == p && !g_own[i].dead) { e = &g_own[i]; break; }
+    if (!e) { pthread_mutex_unlock(&g_omu); return 0; }
+    e->dead = 1; e->dead_ns = own_now(); g_own_live -= e->size;
+    const uint8_t *lo = e->alias, *hi = e->alias + e->size; VkBuffer eb = e->buf;
+    pthread_mutex_unlock(&g_omu);
+    // a pool still registered on it (the game frees storage after finalizing the pool; a pool left over would have the GPU read freed memory): dropped now
+    for (;;) { const void *left = NULL;
+        pthread_mutex_lock(&g_pmu);
+        for (int i = 0; i < g_npools; i++) if (g_pools[i].fd == PK_OWN && g_pools[i].buf == eb && g_pools[i].base >= lo && g_pools[i].base < hi) { left = g_pools[i].base; break; }
+        pthread_mutex_unlock(&g_pmu);
+        if (!left) break;
+        NRED_ONCE(ownleft, "memory pool %p: its storage freed while the pool is still registered: dropped first", left);
+        nr_pool_del(left); }
+    pthread_mutex_lock(&g_omu); own_reap(); pthread_mutex_unlock(&g_omu);
+    return 1;
+}
+
 void nr_pool_add(const void *mem, uint64_t size) {
     nr_init();
     if (!N.dev || !mem || !size) return;
+    if (g_nown) { VkBuffer b; VkDeviceMemory dm; VkDeviceSize sh; const char *kind; uint8_t *cpu;   // (storage we allocated: no import, no mapping over the pages)
+        if (own_find(mem, size, &b, &dm, &sh, &kind, &cpu)) { pool_put(mem, size, b, dm, sh, PK_OWN); pool_tally(kind, "own memory", size);
+            pool_gpu_check(b, sh, cpu, (size_t)size, kind); return; }
+        pthread_mutex_lock(&g_omu); own_reap(); pthread_mutex_unlock(&g_omu); }
+    pool_tally("other", pool_route_name(), size);
     if (!N.host_import) { VkBuffer b; VkDeviceMemory dm; VkDeviceSize sh;
-        if (nr_pool_fd_add(mem, size, &b, &dm, &sh)) pool_put(mem, size, b, dm, sh, 1); else NLOG("[RED] pool %p (%llu bytes): not backed: the GPU cannot read it", mem, (unsigned long long)size);
+        if (nr_pool_fd_add(mem, size, &b, &dm, &sh)) pool_put(mem, size, b, dm, sh, PK_FD); else NLOG("[RED] pool %p (%llu bytes): not backed: the GPU cannot read it", mem, (unsigned long long)size);
         return; }
     uintptr_t a = (uintptr_t)mem, al = N.import_align ? N.import_align : 4096, lo = a & ~(al - 1), hi = (a + size + al - 1) & ~(al - 1);
     VkMemoryHostPointerPropertiesEXT hp = { .sType = VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT };
@@ -301,7 +455,7 @@ void nr_pool_add(const void *mem, uint64_t size) {
     VkDeviceMemory dm; VkResult r = nrv.vkAllocateMemory(N.dev, &ai, NULL, &dm);
     if (r) { NLOG("[RED] pool %p (%llu bytes): import failed (%d)", mem, (unsigned long long)size, r); nrv.vkDestroyBuffer(N.dev, b, NULL); return; }
     nrv.vkBindBufferMemory(N.dev, b, dm, 0);
-    pool_put(mem, size, b, dm, a - lo, 0);
+    pool_put(mem, size, b, dm, a - lo, PK_IMPORT);
 }
 void nr_pool_del(const void *mem) {
     const void *gone = NULL; uint64_t gsize = 0;
@@ -309,7 +463,8 @@ void nr_pool_del(const void *mem) {
     for (int i = 0; i < g_npools; i++) if (g_pools[i].base == mem) { gone = g_pools[i].base; gsize = g_pools[i].size;
         __atomic_add_fetch(&g_pgen, 1, __ATOMIC_RELEASE);
         nr_finish();   // (the GPU may still read it)
-        if (g_pools[i].fd) nr_pool_fd_del(g_pools[i].base, g_pools[i].size, g_pools[i].buf, g_pools[i].mem);   // (the game's pages back first)
+        if (g_pools[i].fd == PK_FD) nr_pool_fd_del(g_pools[i].base, g_pools[i].size, g_pools[i].buf, g_pools[i].mem);   // (the game's pages back first)
+        else if (g_pools[i].fd == PK_OWN) {}   // (the storage's own block keeps buffer and memory: nr_pool_own_free gives them back)
         else { nrv.vkDestroyBuffer(N.dev, g_pools[i].buf, NULL); nrv.vkFreeMemory(N.dev, g_pools[i].mem, NULL); }
         memmove(g_pools + i, g_pools + i + 1, (g_npools - i - 1) * sizeof *g_pools); g_npools--; break; }
     pthread_mutex_unlock(&g_pmu);
@@ -343,6 +498,19 @@ void nr_queue_idle_all(void) {
     pthread_mutex_lock(&g_nr_qmu); nrv.vkQueueWaitIdle(N.q); pthread_mutex_unlock(&g_nr_qmu);
     if (N.qpres && N.qpres != N.q) { pthread_mutex_lock(&g_nr_pqmu); nrv.vkQueueWaitIdle(N.qpres); pthread_mutex_unlock(&g_nr_pqmu); }
 }
+// The GPU's time per submission: timestamps around it (1), on by default, as auto resolution (nr_res_frame) and the game layer's pacing (mtl_gpu_ms) steer by it;
+//   on Mali and PowerVR the older engine took no timestamps (vk_quirks.h Q_GPU_TIME_OFF: least trustworthy around a tiler's work; DM_VK_GPU_TIME=0 / 1 decides, as
+//   there): those measure it from fences instead (2: fence_time below). DM_NR_GPUTIME=0: neither (0)
+static int gputime_mode(void) {
+    static int m = -1; if (m >= 0) return m;
+    const char *e = getenv("DM_NR_GPUTIME"), *gt = getenv("DM_VK_GPU_TIME");
+    if (e && !strcmp(e, "0")) return m = 0;
+    int off = nr_qnote(Q_GPU_TIME_OFF, gt && *gt ? atoi(gt) == 0 : nr_q(Q_GPU_TIME_OFF), gt && *gt ? nr_q_envsrc("DM_VK_GPU_TIME") : 0);
+    m = !off && N.props.limits.timestampPeriod > 0 ? 1 : 2;
+    if (m == 2) NLOG("gpu time from fences, not timestamps (%s): each submission's end seen by a thread of its own", off ? (gt && *gt ? "DM_VK_GPU_TIME=0" : "Q_GPU_TIME_OFF: this driver's timestamps are not trusted") : "no timestamps on this device");
+    return m;
+}
+static void fence_time_push(uint64_t frame);
 static void sub_make(nr_sub *s) {
     VkCommandPoolCreateInfo pi = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = N.qf };
     nrv.vkCreateCommandPool(N.dev, &pi, NULL, &s->pool);
@@ -352,7 +520,7 @@ static void sub_make(nr_sub *s) {
     if (rts_on()) { VkQueryPoolCreateInfo ri = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = RQ_PER }; if (nrv.vkCreateQueryPool(N.dev, &ri, NULL, &s->rq)) s->rq = VK_NULL_HANDLE; }
     if (nr_occ_on()) { VkQueryPoolCreateInfo oi = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_OCCLUSION, .queryCount = OQ_PER };   // (Occlusion queries)
         if (nrv.vkCreateQueryPool(N.dev, &oi, NULL, &s->oq)) { s->oq = VK_NULL_HANDLE; NRED_ONCE(167, "occlusion queries: no query pool, every report reads visible"); } }
-    { const char *e = getenv("DM_NR_GPUTIME"); if (!(e && !strcmp(e, "0")) && N.props.limits.timestampPeriod > 0) {
+    { if (gputime_mode() == 1) {
         VkQueryPoolCreateInfo qi = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = 128 }; nrv.vkCreateQueryPool(N.dev, &qi, NULL, &s->qp); } }
 }
 static float g_gpu_ms[300]; static int g_gpu_n; static double g_gpu_last = -1;
@@ -386,6 +554,40 @@ static void gpu_time(nr_sub *s) {   // the submission's GPU time, every 300 a li
     if (g_gpu_n == 300) { float c[300]; memcpy(c, g_gpu_ms, sizeof c); qsort(c, 300, sizeof *c, fcmp); NLOG("gpu time per submission: p50 %.2f / p95 %.2f / max %.2f ms (300)", c[150], c[285], c[299]); g_gpu_n = 0; nr_mt_stats(); }
 }
 double nr_gpu_last_ms(void) { return g_gpu_last; }
+// ---------- GPU time from fences (gputime_mode 2: Q_GPU_TIME_OFF, Mali / PowerVR): after each submission an empty one with a fence of its own, which a thread waits for;
+//   the time from the later of its submission and the previous one's end to its end is the GPU's time for it (the GPU busy throughout when work is queued; a little
+//   more than the work itself when the queue ran dry, as the submission's own wait is counted). The same nr_frame_gpu_add / g_gpu_last the timestamps feed ----------
+enum { FT_N = 16 };
+static struct { pthread_mutex_t mu; pthread_cond_t cv; VkFence f[FT_N]; uint64_t frame[FT_N], sub_ns[FT_N]; int head, tail, n, on; } FT = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER };
+static uint64_t ft_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
+static void *ft_main(void *arg) {
+    (void)arg; uint64_t prev = 0;
+    for (;;) {
+        pthread_mutex_lock(&FT.mu); while (!FT.n) pthread_cond_wait(&FT.cv, &FT.mu);
+        int k = FT.tail; VkFence f = FT.f[k]; uint64_t fr = FT.frame[k], sub = FT.sub_ns[k]; pthread_mutex_unlock(&FT.mu);
+        VkResult r = nrv.vkWaitForFences(N.dev, 1, &f, VK_TRUE, 5000000000ull); uint64_t done = ft_now();
+        if (r == VK_SUCCESS) { uint64_t from = prev > sub ? prev : sub; double ms = done > from ? (done - from) / 1e6 : 0; prev = done;
+            if (ms > 0 && ms < 10000) { nr_frame_gpu_add(fr, ms); g_gpu_last = ms; } }
+        else prev = done;
+        nr_frame_gpu_pending(fr, -1);
+        pthread_mutex_lock(&FT.mu); FT.tail = (FT.tail + 1) % FT_N; FT.n--; pthread_cond_broadcast(&FT.cv); pthread_mutex_unlock(&FT.mu); }
+    return NULL;
+}
+static void fence_time_push(uint64_t frame) {
+    pthread_mutex_lock(&FT.mu);
+    if (!FT.on) { FT.on = -1; VkFenceCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; int ok = 1;
+        for (int i = 0; i < FT_N && ok; i++) ok = !nrv.vkCreateFence(N.dev, &fi, NULL, &FT.f[i]);
+        pthread_t t; if (ok && !pthread_create(&t, NULL, ft_main, NULL)) { pthread_detach(t); FT.on = 1; } else NLOG("[RED] gpu time from fences: not started"); }
+    if (FT.on < 0 || FT.n == FT_N) { pthread_mutex_unlock(&FT.mu); return; }   // (the thread behind: this one not measured)
+    int k = FT.head; VkFence f = FT.f[k];
+    nrv.vkResetFences(N.dev, 1, &f);
+    nr_frame_gpu_pending(frame, 1);
+    uint64_t t = ft_now();
+    pthread_mutex_lock(&g_nr_qmu); VkResult r = nrv.vkQueueSubmit(N.q, 0, NULL, f); pthread_mutex_unlock(&g_nr_qmu);
+    if (r) { nr_frame_gpu_pending(frame, -1); pthread_mutex_unlock(&FT.mu); return; }
+    FT.frame[k] = frame; FT.sub_ns[k] = t; FT.head = (k + 1) % FT_N; FT.n++; pthread_cond_signal(&FT.cv);
+    pthread_mutex_unlock(&FT.mu);
+}
 // ---------- DM_NR_PASSGPU=1: each pass's GPU time, summed by its place in the submission; every 300 submissions the costliest passes ----------
 static int passgpu_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NR_PASSGPU"); v = e && strcmp(e, "0") && N.props.limits.timestampPeriod > 0; } return v; }
 static struct { double sum; uint32_t n, w, h, cf, df, draws; } g_pt[256]; static int g_pt_subs;
@@ -693,6 +895,7 @@ uint64_t nr_sub_commit(void) {
     VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = n, .pCommandBuffers = cbs };
     pthread_mutex_lock(&g_nr_qmu); VkResult r = nrv.vkQueueSubmit(N.q, 1, &si, s->fence); pthread_mutex_unlock(&g_nr_qmu);
     if (r) NLOG("[RED] vkQueueSubmit failed (%d)%s", r, r == VK_ERROR_DEVICE_LOST ? ": the device is lost" : "");
+    else if (gputime_mode() == 2) fence_time_push(s->frame);
     s->value = g_fence_next++; s->busy = 1; g_nr_sub = NULL;
     if (!r && areset_on()) reset_queue(s);   // (a failed submit never signals its fence: reset at the next use instead)
     pthread_mutex_unlock(&g_smu);
@@ -727,4 +930,23 @@ void nr_once_end(VkCommandBuffer cb) {
     VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb };
     pthread_mutex_lock(&g_nr_qmu); nrv.vkQueueSubmit(N.q, 1, &si, g_once_fence); pthread_mutex_unlock(&g_nr_qmu);
     nrv.vkWaitForFences(N.dev, 1, &g_once_fence, VK_TRUE, UINT64_MAX);
+}
+// Without the CPU's wait (resolution scale changes, nr_tex.c res_apply: S25+ Scarlet 12-08, 28.7 ms of the render thread waiting out the frame before and the
+//   blits = an uneven frame at every step). The barrier at its end orders it before every later submission on this queue; what it replaced goes to the grave
+//   (8 frames). Its command buffer is freed when its fence has signalled; with every slot busy, the oldest is waited for. DM_NR_RES_NOWAIT=0: waited for, as before
+#define ONCE_NW 8
+static struct { VkCommandBuffer cb; VkFence f; } g_onw[ONCE_NW];
+void nr_once_end_nowait(VkCommandBuffer cb) {
+    static int on = -1; if (on < 0) { const char *e = getenv("DM_NR_RES_NOWAIT"); on = !(e && !strcmp(e, "0")); }
+    if (!on) { nr_once_end(cb); return; }
+    int slot = -1;
+    for (int i = 0; i < ONCE_NW; i++) if (g_onw[i].cb && nrv.vkGetFenceStatus(N.dev, g_onw[i].f) == VK_SUCCESS) { nrv.vkFreeCommandBuffers(N.dev, g_once_pool, 1, &g_onw[i].cb); g_onw[i].cb = VK_NULL_HANDLE; }
+    for (int i = 0; i < ONCE_NW && slot < 0; i++) if (!g_onw[i].cb) slot = i;
+    if (slot < 0) { slot = 0; nrv.vkWaitForFences(N.dev, 1, &g_onw[0].f, VK_TRUE, UINT64_MAX); nrv.vkFreeCommandBuffers(N.dev, g_once_pool, 1, &g_onw[0].cb); g_onw[0].cb = VK_NULL_HANDLE; }
+    if (!g_onw[slot].f) { VkFenceCreateInfo fi = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO }; if (nrv.vkCreateFence(N.dev, &fi, NULL, &g_onw[slot].f)) { g_onw[slot].f = VK_NULL_HANDLE; nr_once_end(cb); return; } }
+    nr_barrier_all(cb); nrv.vkEndCommandBuffer(cb);
+    nrv.vkResetFences(N.dev, 1, &g_onw[slot].f);
+    VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb };
+    pthread_mutex_lock(&g_nr_qmu); nrv.vkQueueSubmit(N.q, 1, &si, g_onw[slot].f); pthread_mutex_unlock(&g_nr_qmu);
+    g_onw[slot].cb = cb;
 }
