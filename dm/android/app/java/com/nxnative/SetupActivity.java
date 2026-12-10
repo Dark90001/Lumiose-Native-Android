@@ -48,11 +48,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 public final class SetupActivity extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_DLC = 2, PICK_DRIVER = 3, PICK_SAVE_EXPORT = 4, PICK_SAVE_IMPORT = 5;
+    private static final int PICK_FOLDER = 1, PICK_DLC = 2, PICK_DRIVER = 3, PICK_SAVE_EXPORT = 4, PICK_SAVE_IMPORT = 5, PICK_HIRES = 6;
     private TextView driverText;
     // the folders chosen (real paths, read in place): the ExeFS, the RomFS, and each DLC's RomFS (setup_game.py --exefs / --romfs / --dlc-dir)
     private String exefsDir, romfsDir; private final List<String> dlcDirs = new ArrayList<>();
     private TextView status, gameText; private ProgressBar bar; private Button setup, play, shortcut, saveExport, saveImport; private ImageView logo;
+    private LinearLayout hiresBox; private Button hiresBtn;
     private TextView playerText; private Button switchBtn, addBtn, renameBtn, deleteBtn, startOverBtn, restoreBtn;
     // static: the setup runs in its own thread and outlives this screen; a new screen (Android may still make one, despite configChanges in the manifest, which keeps it
     // across rotation: #42) must not start a second setup next to it
@@ -258,6 +259,10 @@ public final class SetupActivity extends Activity {
         restoreBtn = pill(r6, T.t(this, "Restore the previous save"), 0xFF2A2E37, 0xFFF2F3F5, v -> restoreSave());
         shortcut = pill(saveBox, T.t(this, "Add %s to the home screen", gameName()), 0xFF2A2E37, 0xFFF2F3F5, v -> pinShortcut());
         ((LinearLayout.LayoutParams) shortcut.getLayoutParams()).topMargin = px(8);
+        // Legends: Z-A: the Switch 2 Edition's sharper textures, from the player's own dump of it (setup_game.py --hires-only / --hires-undo, dm/tools/za_hires.py)
+        hiresBox = card(more, null, T.t(this, "Switch 2 Edition textures"), acc);
+        text(hiresBox, T.t(this, "Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its RomFS folder. They need about 0.9 GB more storage."), 14, 0xFFC4C9D2, false);
+        hiresBtn = pill(hiresBox, "", 0xFF2A2E37, 0xFFF2F3F5, v -> hiresClick());
         // the Vulkan driver: the phone's own, or an Adreno driver package (a zip with meta.json and the library, e.g. Mesa Turnip) opened through libadrenotools;
         // most players never need it, so it stays folded away unless a driver package is in use
         LinearLayout cd = card(more, null, T.t(this, "Graphics driver"), acc);
@@ -485,6 +490,21 @@ public final class SetupActivity extends Activity {
         if (!running && setUp() && !chainCurrent() && !shadersOnly() && status.getText().length() == 0)
             status.setText(T.t(this, "This app version translates the game's shaders differently: choose your files and press Set up the game again (the save data is kept)."));
         shortcut.setVisibility(setUp() ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (hiresBox != null) { hiresBox.setVisibility(GameSettings.lumiose(this) && setUp() ? android.view.View.VISIBLE : android.view.View.GONE);
+            hiresBtn.setText(hiresOn() ? T.t(this, "Remove the Switch 2 Edition textures") : T.t(this, "Choose the Switch 2 Edition's RomFS")); on(hiresBtn, !running); }
+    }
+    private boolean hiresOn() { return new File(gameDir(), "RomFS/arc/.hires_s2_undo").isDirectory(); }
+    private void hiresClick() {
+        if (running) { status.setText(T.t(this, "Please wait for the current setup or file copy to finish.")); return; }
+        if (!hiresOn()) { pick(PICK_HIRES); return; }
+        bar.setMax(100); bar.setProgress(0); status.setText(T.t(this, "Removing the Switch 2 Edition textures..."));
+        runSetup(new ArrayList<>(Arrays.asList("--hires-undo")), err -> status.setText(err == null ? T.t(this, "The Switch 2 Edition textures are removed.")
+            : T.t(this, "Could not remove the Switch 2 Edition textures (%s).", err)));
+    }
+    private void startHires(String romfs) {
+        bar.setMax(100); bar.setProgress(0); status.setText(T.t(this, "Adding the Switch 2 Edition textures (a few minutes)..."));
+        runSetup(new ArrayList<>(Arrays.asList("--hires-only", "--hires-romfs", romfs)), err -> status.setText(err == null ? T.t(this, "The Switch 2 Edition textures are in. They show from the next start.")
+            : T.t(this, "Could not add the Switch 2 Edition textures (%s); the game plays as before.", err)));
     }
     // all-files access, asked for once a screen: back from Android's settings the picker opens by itself. The folders are read where they are (setup_game.py copies
     //   them), so without it they cannot be used: a folder picked then says so, and the next pick asks again
@@ -496,7 +516,7 @@ public final class SetupActivity extends Activity {
     private void pick(int what) { pick(what, false); }
     private void pick(int what, boolean multi) {
         if (running) { status.setText(T.t(this, "Please wait for the current setup or file copy to finish.")); return; }
-        boolean folder = what == PICK_FOLDER || what == PICK_DLC;
+        boolean folder = what == PICK_FOLDER || what == PICK_DLC || what == PICK_HIRES;
         if (folder && !Environment.isExternalStorageManager() && !askedAccess) {   // read the folders in place: all-files access
             askedAccess = true; pickAfterAccess = what;
             status.setText(T.t(this, "Allow access to all files so the app can read your game folders where they are."));
@@ -518,6 +538,7 @@ public final class SetupActivity extends Activity {
         File f = new File(p);
         if (!f.isDirectory() || !f.canRead() || f.list() == null) { askedAccess = false;
             status.setText(T.t(this, "The app can't read %s. Allow it access to all files in Android's settings, then choose the folder again.", f.getName())); return; }
+        if (req == PICK_HIRES) { startHires(p); return; }
         String msg;
         if (req == PICK_DLC) { if (!dlcDirs.contains(p)) dlcDirs.add(p); msg = ""; }
         else msg = chooseFolder(f);
