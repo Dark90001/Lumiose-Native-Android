@@ -3,6 +3,8 @@
 //   frame step, fps lock and resolution ticks, the timing rows and summaries, and the loading-screen detector. Moved out of hle_nvn.c whole (no second
 //   copy of the pacing): the NVN layer registers these as before (the swnvn section, nvn_impl.h NVN), and the game renderer (dm/gfx/gr, DM_GR=2) finds
 //   the ones it calls in its own table (the grnvn section, NVN_FRAME below), so it reaches no hle_nvn.c function
+#include <dlfcn.h>
+#include <strings.h>
 #include "../../host/hle.h"
 #include "nvn_protos.h"
 #include "nvn_count.h"
@@ -76,14 +78,25 @@ NVN(nvnQueueWaitSync, NVNboolean, NVNqueue *q, const NVNsync *s) { (void)q; stat
 // (hle_nvn.c lines 701-747 before the split)
 _Atomic uint64_t g_wait_sync_ns, g_wait_sync_n;   // DM_VK_PROF: the game thread's time in sync waits (GPU not done yet)
 static _Atomic uint64_t g_st_sync_ns;   // the same, never reset (the long-frame log's per-frame differences)
+// Legends: Z-A 2.0.2 by default (12-09, S25+): its frame end (main+0x1813990) waits, through main+0x17fb59c, on the sync its window texture acquire gave
+//   (+0xe8), 36 ms a frame at the station: the game, the replay and the GPU took turns (25 fps, GPU clock low). One submission of lag on that call site
+//   (main+0x1814738) only: 30 fps, picture right; on every wait (12-09 earlier) the scene went dark. DM_NVN_SYNC_LAG=0 turns it off
+static int za_lag_default(void) { static int v = -1; if (v < 0) v = !strncasecmp(dm_main_build(), "b1f12fd919eae86ab8a978317677e64b", 32); return v; }
 static __thread int g_lag_here = 1;   // (nvnSyncWait: this caller may take DM_NVN_SYNC_LAG)
 // The game's call site of a sync wait, as an offset in main: the first return address in main up the frame chain (the wait often comes through the
-//   game renderer's host take-overs of nn::gfx, so the direct return address is the host's). Up to 8 frames, each frame above the last and within 1 MB of it; ~0 when none is found
+//   game renderer's host take-overs of nn::gfx, so the direct return address is the host's). Up to 12 frames, each above the last and within 1 MB of it, but for the big-stack switch; ~0 when none is found
 static uint64_t sync_caller_main(void) {
     const char *b = NULL; uint64_t sz = 0; for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) { b = (const char *)g_mod[i].base; sz = g_mod[i].size; break; }
     void **fp = (void **)__builtin_frame_address(0);
-    for (int k = 0; b && fp && k < 8; k++) { const char *ra = (const char *)fp[1]; if (ra >= b && ra < b + sz) return (uint64_t)(ra - b);
-        void **up = (void **)fp[0]; if (!up || up <= fp || (char *)up - (char *)fp > (1 << 20) || ((uintptr_t)up & 7)) break; fp = up; }
+    for (int k = 0; b && fp && k < 12; k++) { const char *ra = (const char *)fp[1]; if (ra >= b && ra < b + sz) return (uint64_t)(ra - b);
+        void **up = (void **)fp[0]; if (!up || ((uintptr_t)up & 7)) break;
+        int sw = ra >= dm_bigstack_enter && ra < dm_bigstack_enter + 0x100;   // (a take-over on the big host stack: the frame it left is on the game's stack, as HLE_CALLER)
+        if (!sw && (up <= fp || (char *)up - (char *)fp > (1 << 20))) break; fp = up; }
+    static _Atomic int told; if (getenv("DM_VK_PROF") && !atomic_exchange(&told, 1)) {   // (once: where the chain went instead, by symbol)
+        void **f = (void **)__builtin_frame_address(0);
+        for (int k = 0; f && k < 12; k++) { Dl_info di; const void *ra = f[1]; const char *nm = dladdr(ra, &di) && di.dli_sname ? di.dli_sname : "?";
+            LOG("[prof] sync wait caller chain %d: %p %s%s", k, ra, nm, b && (const char *)ra >= b && (const char *)ra < b + sz ? " (main)" : "");
+            void **up = (void **)f[0]; if (!up || ((uintptr_t)up & 7)) break; f = up; } }
     return ~0ull;
 }
 static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout);
@@ -91,7 +104,7 @@ NVN(nvnSyncWait, NVNsyncWaitResult, const NVNsync *s, uint64_t timeout) {
     NVN_WHERE();
     const sync_t *o = (const sync_t *)s; uint64_t last = mtl_last_fence(), behind = o->fenced && o->fence <= last ? last - o->fence : 99;
     { static int nat = -1; static uint64_t at[8];   // DM_NVN_SYNC_LAG_AT=<main offsets, hex, comma-separated>: the lag below only for these callers (Z-A 12-09: lag on every wait darkened the scene)
-      if (nat < 0) { nat = 0; const char *e = getenv("DM_NVN_SYNC_LAG_AT"); while (e && *e && nat < 8) { char *x; uint64_t v = strtoull(e, &x, 16); if (x == e) break; at[nat++] = v; e = *x == ',' ? x + 1 : x; } }
+      if (nat < 0) { nat = 0; const char *e = getenv("DM_NVN_SYNC_LAG_AT"); if (!e && !getenv("DM_NVN_SYNC_LAG") && za_lag_default()) e = "1814738"; while (e && *e && nat < 8) { char *x; uint64_t v = strtoull(e, &x, 16); if (x == e) break; at[nat++] = v; e = *x == ',' ? x + 1 : x; } }
       g_lag_here = 1;
       if (nat) { uint64_t ra = sync_caller_main();
           g_lag_here = 0; for (int i = 0; i < nat; i++) if (at[i] == ra) g_lag_here = 1; } }
@@ -129,7 +142,7 @@ static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout) {
     //   game builds its next frame while the GPU still draws this one. Scarlet's field on the S25+ (12-06) waits on the fence of the frame it just submitted, 33 ms
     //   a frame: game, replay and GPU take turns, the GPU idles ~11 ms a frame at 75 % busy and its clock stays at 222 MHz of 832. Unsafe where the game rewrites
     //   memory the GPU still reads or reads back what the GPU wrote: a test switch only
-    { static int64_t lag = -1; if (lag < 0) { const char *e = getenv("DM_NVN_SYNC_LAG"); lag = e ? atoll(e) : 0; if (lag < 0 || lag > 2) lag = 0; if (lag) LOG("[nvn] DM_NVN_SYNC_LAG=%lld: the game's fence waits end %lld submission(s) early (an experiment)", (long long)lag, (long long)lag); }
+    { static int64_t lag = -1; if (lag < 0) { const char *e = getenv("DM_NVN_SYNC_LAG"); lag = e ? atoll(e) : za_lag_default(); if (lag < 0 || lag > 2) lag = 0; if (lag) LOG("[nvn] DM_NVN_SYNC_LAG=%lld: the game's fence waits end %lld submission(s) early (an experiment)", (long long)lag, (long long)lag); }
       if (lag && g_lag_here && timeout && o->fence != UINT64_MAX && o->fence > (uint64_t)lag) { uint64_t f = o->fence - (uint64_t)lag;
           if (mtl_wait(f, 0)) return NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED;
           return mtl_wait(f, timeout) ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED; } }
