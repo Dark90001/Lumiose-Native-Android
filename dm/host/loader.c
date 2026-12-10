@@ -688,22 +688,27 @@ static int pal_quality(module_t *m, int64_t p0, int64_t p1) {
 //   at +0x1b2ff54..: field 9 the shadow maps' size, default 2048; field 10 the cascade count, default 4) are copied for the shadow system by two LDRs at
 //   +0xa8aa98 (count) / +0xa8aaa0 (size), before the call that publishes them as AvailableShadowCascades / ShadowResolution (+0xe69a00; the shadow system
 //   sizes its maps, size x size with a layer a cascade, from those at +0xf11df0). Each LDR becomes a MOV of the lighter value:
-//   DM_ZA_SHADOW=1024    shadow maps 1024 x 1024 instead of 2048 (a quarter of the texels a cascade): softer shadow edges
-//   DM_ZA_CASCADES=2     two cascades instead of four: shadows end nearer the camera
+//   DM_ZA_SHADOW=<n>     shadow maps n x n (a power of two, 256..4096): 1024 = softer edges; 2048 / 4096 = sharper, as the Switch 2 Edition's
+//                        ShadowResolutionMultiplier does (its quality record, S2 main +0x979478). trinity_config.trowc says shadowResolution 1024 /
+//                        maxShadowCascades 3, the reader's defaults are 2048 / 4: which one reaches +0xa8aaa0 is still to be logged on a phone
+//   DM_ZA_CASCADES=<n>   n cascades (1..4): fewer = shadows end nearer the camera
 //   The recompiled C has the same two sites (the lifter's quality.py ZA_SHADOW / ZA_CASCADES, rtshim.c rt_quality)
 static int za_quality(module_t *m, int64_t p0, int64_t p1) {
-    static const struct { const char *env, *want, *what; uint64_t off; uint32_t orig, rep; } Q[] = {
-        { "DM_ZA_SHADOW", "1024", "shadow maps 1024 instead of 2048", 0xa8aaa0, 0xb9403109u, 0x52808009u },
-        { "DM_ZA_CASCADES", "2", "two shadow cascades instead of four", 0xa8aa98, 0xb9403509u, 0x52800049u },
+    static const struct { const char *env, *what; uint64_t off; uint32_t orig; int lo, hi, pow2; } Q[] = {
+        { "DM_ZA_SHADOW", "shadow map size", 0xa8aaa0, 0xb9403109u, 256, 4096, 1 },
+        { "DM_ZA_CASCADES", "shadow cascades", 0xa8aa98, 0xb9403509u, 1, 4, 0 },
     };
     int n = 0;
     for (unsigned i = 0; i < sizeof Q / sizeof *Q; i++) {
-        const char *e = getenv(Q[i].env); if (!e || strcmp(e, Q[i].want)) continue;
+        const char *e = getenv(Q[i].env); if (!e || !*e) continue;
+        int v = atoi(e);
+        if (v < Q[i].lo || v > Q[i].hi || (Q[i].pow2 && (v & (v - 1)))) { LOG("[RED] %s: %s=%s out of range", m->name, Q[i].env, e); continue; }
         uint32_t w = 0; int ok = Q[i].off + 4 <= m->text_end;
         if (ok) { memcpy(&w, m->base + Q[i].off, 4); ok = w == Q[i].orig && !overlaps_rewrite(m, Q[i].off, 4, p0, p1); }
         if (!ok) { LOG("[RED] %s: %s not applied: +%#llx holds %08x, not %08x", m->name, Q[i].what, (unsigned long long)Q[i].off, w, Q[i].orig); continue; }
-        memcpy(m->base + Q[i].off, &Q[i].rep, 4); mod_page_note(m, Q[i].off, 4); n++;
-        LOG("%s: %s (+%#llx)", m->name, Q[i].what, (unsigned long long)Q[i].off);
+        uint32_t rep = 0x52800009u | ((uint32_t)v << 5);   // MOV W9, #v (the LDR's own register)
+        memcpy(m->base + Q[i].off, &rep, 4); mod_page_note(m, Q[i].off, 4); n++;
+        LOG("%s: %s %d (+%#llx)", m->name, Q[i].what, v, (unsigned long long)Q[i].off);
     }
     return n;
 }
