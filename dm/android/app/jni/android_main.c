@@ -2460,16 +2460,22 @@ static void swapin_start(void) { if (kb_of("/proc/self/status", "VmSwap:") < 32 
 __attribute__((weak)) void nvn_vk_cache_save(void);
 __attribute__((weak)) void nvn_vk_heap_alive(void);   // nvn_vk.c: the dma-buf heap route lived to the background, so its crash marker goes
 __attribute__((weak)) void nvn_vk_window_term(void);   // releases the swapchain while the window still exists (nvn_vk.c)   // the pipeline cache file (nvn_vk.c), written when the app goes to the background
+static _Atomic int g_call_paused;
+JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeCallPause(JNIEnv *env, jclass c, jboolean on) {   // GameActivity.java callPoll: a call pauses the game and its sound
+    (void)env; (void)c; if (!g_started || atomic_exchange(&g_call_paused, on ? 1 : 0) == (on ? 1 : 0)) return;
+    fprintf(stderr, "call: %s\n", on ? "the game paused" : "the game goes on");
+    if (on) { dm_focus_set(3); dm_audio_suspend(1); } else if (atomic_load(&g_window)) { dm_focus_set(1); dm_audio_suspend(0); }
+}
 static void on_cmd(struct android_app *app, int32_t cmd) {
     switch (cmd) {
         case APP_CMD_INIT_WINDOW: atomic_store(&g_window, app->window); immersive(); host_start(); window_rate(app->window); break;   // (after host_start: env.txt and the Auto settings decide the rate)
         case APP_CMD_TERM_WINDOW: atomic_store(&g_window, NULL); if (g_started && nvn_vk_window_term) nvn_vk_window_term(); break;
-        case APP_CMD_GAINED_FOCUS: immersive(); if (g_started) { dm_focus_set(1); dm_audio_suspend(0); } break;
+        case APP_CMD_GAINED_FOCUS: immersive(); if (g_started && !atomic_load(&g_call_paused)) { dm_focus_set(1); dm_audio_suspend(0); } break;
         // In the background (recents, home, another app) the game keeps running with its sound, as a Switch game does under the HOME menu with a suspend-free
         //   setting: it is not told it lost focus (it would pause itself), and frames are simply not shown while there is no window. DM_BACKGROUND=off pauses it as before
         case APP_CMD_LOST_FOCUS: touch_ui_release(); if (g_started && !bg_play()) { dm_focus_set(2); } break;
         case APP_CMD_PAUSE: touch_ui_release(); if (g_started && nvn_vk_heap_alive) nvn_vk_heap_alive(); if (g_started) { if (!bg_play()) { dm_focus_set(3); dm_audio_suspend(1); } if (nvn_vk_cache_save) nvn_vk_cache_save(); } break;
-        case APP_CMD_RESUME: if (g_started) { dm_focus_set(1); dm_audio_suspend(0); swapin_start(); } break;
+        case APP_CMD_RESUME: if (g_started) { if (!atomic_load(&g_call_paused)) { dm_focus_set(1); dm_audio_suspend(0); } swapin_start(); } break;
     }
 }
 void android_main(struct android_app *app) {

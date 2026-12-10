@@ -16,7 +16,8 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     private static native void nativeGyro(float yaw, float pitch);   // (android_main.c -> hle_hid.c dm_gyro_set: gyro aiming)
     private static native int nativeLoading();   // 1 while the game loads (android_main.c: a burst of its file reads)
     private static native long nativeFrames();   // frames the engine has presented (android_main.c), -1 before it draws
-    private static native void nativeTrimMemory(int level);   // (android_main.c -> nvn_vk.c nvn_vk_mem_pressure: the engine's caches given back)
+    private static native void nativeTrimMemory(int level);
+    private static native void nativeCallPause(boolean on);   // (android_main.c: the game paused, with its sound, while a call is on)   // (android_main.c -> nvn_vk.c nvn_vk_mem_pressure: the engine's caches given back)
     private InputManager im;
     static volatile boolean alive;   // the game runs in this process (SetupActivity: the app icon goes back to it rather than to the setup screen)
     static boolean viaSetup;   // this process started the game from the setup screen (SetupActivity.startGame)
@@ -27,6 +28,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         try { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
               if (wm != null) { android.net.wifi.WifiManager.MulticastLock ml = wm.createMulticastLock("local play"); ml.setReferenceCounted(false); ml.acquire(); } } catch (Exception e) { }
         super.onCreate(b);
+        callH.postDelayed(callPoll, 3000);
         // Android brings the task back after the process ended (recents, the launcher icon) straight into this activity, past the setup screen that translates the
         // shaders the game captured last time: hand over to it before there is a window (the engine starts with the window, android_main.c)
         //   (alive only after this: set before it, the setup screen took this finishing activity for a running game and sent the player back to it, round and round;
@@ -271,6 +273,14 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         if (pm == null || !pm.isPowerSaveMode()) return; osSaverSaid = true;
         android.widget.Toast.makeText(this, T.t(this, "The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed"), android.widget.Toast.LENGTH_LONG).show();
     }
+    // Calls (Keep playing in the background is the default, so a call did not pause the game): the audio mode, read every second without any permission; ringing,
+    //   in a call or a voice / video call in another app pause the game and its sound until it ends
+    private boolean callWas; private final android.os.Handler callH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable callPoll = new Runnable() { @Override public void run() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int m = am != null ? am.getMode() : 0;
+        boolean call = m == android.media.AudioManager.MODE_RINGTONE || m == android.media.AudioManager.MODE_IN_CALL || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
+        if (call != callWas) { callWas = call; try { nativeCallPause(call); } catch (UnsatisfiedLinkError e) { } }
+        callH.postDelayed(this, 1000); } };
     @Override protected void onPause() { gyroOff(); super.onPause(); }
     // Android short of memory, or the game off the screen: the engine gives back what it keeps only as a cache (nvn_vk.c mp_serve), so Android is less likely to end
     //   the game to get memory (4 / 6 GB phones). Since Android 14 only TRIM_MEMORY_UI_HIDDEN and _BACKGROUND reach an app; the engine also watches the phone's
