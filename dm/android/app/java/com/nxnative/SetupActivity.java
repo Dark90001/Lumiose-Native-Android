@@ -261,7 +261,7 @@ public final class SetupActivity extends Activity {
         ((LinearLayout.LayoutParams) shortcut.getLayoutParams()).topMargin = px(8);
         // Legends: Z-A: the Switch 2 Edition's sharper textures, from the player's own dump of it (setup_game.py --hires-only / --hires-undo, dm/tools/za_hires.py)
         hiresBox = card(more, null, T.t(this, "Switch 2 Edition textures"), acc);
-        text(hiresBox, T.t(this, "Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its RomFS folder. They need about 0.9 GB more storage."), 14, 0xFFC4C9D2, false);
+        text(hiresBox, T.t(this, "Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its RomFS folder. They need about 0.6 GB more storage, and 6 GB free while they are added."), 14, 0xFFC4C9D2, false);
         hiresBtn = pill(hiresBox, "", 0xFF2A2E37, 0xFFF2F3F5, v -> hiresClick());
         // the Vulkan driver: the phone's own, or an Adreno driver package (a zip with meta.json and the library, e.g. Mesa Turnip) opened through libadrenotools;
         // most players never need it, so it stays folded away unless a driver package is in use

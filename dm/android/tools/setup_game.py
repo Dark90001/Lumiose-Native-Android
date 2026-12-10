@@ -698,7 +698,7 @@ def main():
 
 def hires(a, undo=False, log=None):
     """The profile's higher-resolution textures (hires_s2.txt, dm/tools/za_hires.py) into <out>/RomFS from another edition's RomFS (--hires-romfs), or out again
-    (undo). The archive grows by the rebuilt packs (Z-A: 3,343 textures, 0.9 GB); nothing is decoded. A Trinity mod index (<out>/mods/.trinity_index) holds a copy
+    (undo). The archive is written again with the rebuilt packs in their places (Z-A: 3,343 textures, +0.6 GB; its size free once more while it runs); nothing is decoded. A Trinity mod index (<out>/mods/.trinity_index) holds a copy
     of data.trpfd: its pack sizes are brought up to date (the list of file hashes, with the mods' moved ones, is kept)"""
     own = log is None
     if own: log = open(os.path.join(a.work, 'setup.log'), 'a', buffering=1)
