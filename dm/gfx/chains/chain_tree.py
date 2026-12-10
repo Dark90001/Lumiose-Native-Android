@@ -29,6 +29,9 @@ GENS = {
                      '(indirect draws of GPU-culled objects: buildings, rocks, walls, trees); Paldea Native ships it from 1.01 on',
     'pre-fmz-drawp-sg': 'pre-fmz-drawp with one more change in Program.cs: QueryHostSubgroupSize answers 128, so 32-lane warp code (vote, ballot, shuffle, lane masks: '
                         'GPU culling) is emulated inside the subgroup instead of mapped onto it, right on 32-, 64- and 128-lane GPUs (Adreno); Lumiose Native, Paldea Native',
+    's2-ampere': 'the live tools with a Program.cs for Switch 2 (Ampere, arch sm86) programs: jobs may carry arch / nvn2_cs / stage_memory / stage_input_words, '
+                 'c1 size answered, the drawp and 128-lane subgroup answers of pre-fmz-drawp-sg, the softfloat64 retry falls back to DebugMode; '
+                 'not shipped yet, no profile uses it (Z-A Switch 2 work), so its files may still change',
 }
 
 
