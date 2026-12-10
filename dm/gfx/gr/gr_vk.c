@@ -572,7 +572,14 @@ static int pass_begin_(const p_set_rt *rt, const p_clear_color *clears, int ncle
     for (int k = 0, seen = 0; k < 9; k++) { nr_img *x = P.ax[k]; if (!x) continue;
         if (!seen) { P.scx = nr_img_sx(x); P.scy = nr_img_sy(x); P.scaled = x->scaled; seen = 1; }
         else if (x->scaled != P.scaled && !P.ax[0]->half) NRED_ONCE(214, "[gr] resolution scale: a pass draws into scaled and unscaled targets together (slot %d)", k); }
-    if (P.w == 0xffffffffu) { P.w = P.h = 1; NRED_ONCE(201, "DM_GR=2: a pass with no attachments: drawn 1x1"); }
+    // nothing attached: the size of the viewport (else the scissor) of the draw that begins the pass, as nr_exec.c and the older engine (nvn_vk.c, nvn_mtl.m bare_dims):
+    //   its draws still write buffers and images from the fragment shader. 1x1 ran one fragment of a full-screen pass: Z-A's train-to-platform cutscene drew black (12-10)
+    if (P.w == 0xffffffffu) { const gr_draw_state *S = NX.S; double x1 = 0, y1 = 0;
+        if (S && S->nvp > 0 && S->vp[0][2] > 0 && S->vp[0][3] > 0) { x1 = S->vp[0][0] + S->vp[0][2]; y1 = S->vp[0][1] + S->vp[0][3]; }
+        else if (S && S->nsc > 0 && S->sc[0][2] > 0 && S->sc[0][3] > 0) { x1 = (double)S->sc[0][0] + S->sc[0][2]; y1 = (double)S->sc[0][1] + S->sc[0][3]; }
+        P.w = (uint32_t)fmin(fmax(ceil(x1), 1), 16384); P.h = (uint32_t)fmin(fmax(ceil(y1), 1), 16384); P.layers = 1;
+        if (P.w == 1 && P.h == 1) NRED_ONCE(201, "DM_GR=2: a pass with no attachments and no viewport or scissor: drawn 1x1");
+        else { static int said; if (said++ < 4) NLOG("[gr] a pass with no attachments: drawn at its viewport's size, %ux%u", P.w, P.h); } }
     if (P.layers == 0xffffffffu || !P.layers) P.layers = 1;
     da = (VkRenderingAttachmentInfo){ .sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = dv, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE };
     sa = da;
