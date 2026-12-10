@@ -77,6 +77,15 @@ NVN(nvnQueueWaitSync, NVNboolean, NVNqueue *q, const NVNsync *s) { (void)q; stat
 _Atomic uint64_t g_wait_sync_ns, g_wait_sync_n;   // DM_VK_PROF: the game thread's time in sync waits (GPU not done yet)
 static _Atomic uint64_t g_st_sync_ns;   // the same, never reset (the long-frame log's per-frame differences)
 static __thread int g_lag_here = 1;   // (nvnSyncWait: this caller may take DM_NVN_SYNC_LAG)
+// The game's call site of a sync wait, as an offset in main: the first return address in main up the frame chain (the wait often comes through the
+//   game renderer's host take-overs of nn::gfx, so the direct return address is the host's). Up to 8 frames, each frame above the last and within 1 MB of it; ~0 when none is found
+static uint64_t sync_caller_main(void) {
+    const char *b = NULL; uint64_t sz = 0; for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main")) { b = (const char *)g_mod[i].base; sz = g_mod[i].size; break; }
+    void **fp = (void **)__builtin_frame_address(0);
+    for (int k = 0; b && fp && k < 8; k++) { const char *ra = (const char *)fp[1]; if (ra >= b && ra < b + sz) return (uint64_t)(ra - b);
+        void **up = (void **)fp[0]; if (!up || up <= fp || (char *)up - (char *)fp > (1 << 20) || ((uintptr_t)up & 7)) break; fp = up; }
+    return ~0ull;
+}
 static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout);
 NVN(nvnSyncWait, NVNsyncWaitResult, const NVNsync *s, uint64_t timeout) {
     NVN_WHERE();
@@ -84,7 +93,7 @@ NVN(nvnSyncWait, NVNsyncWaitResult, const NVNsync *s, uint64_t timeout) {
     { static int nat = -1; static uint64_t at[8];   // DM_NVN_SYNC_LAG_AT=<main offsets, hex, comma-separated>: the lag below only for these callers (Z-A 12-09: lag on every wait darkened the scene)
       if (nat < 0) { nat = 0; const char *e = getenv("DM_NVN_SYNC_LAG_AT"); while (e && *e && nat < 8) { char *x; uint64_t v = strtoull(e, &x, 16); if (x == e) break; at[nat++] = v; e = *x == ',' ? x + 1 : x; } }
       g_lag_here = 1;
-      if (nat) { uint64_t ra = (uint64_t)(uintptr_t)__builtin_return_address(0); for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main") && ra >= (uint64_t)(uintptr_t)g_mod[i].base) { ra -= (uint64_t)(uintptr_t)g_mod[i].base; break; }
+      if (nat) { uint64_t ra = sync_caller_main();
           g_lag_here = 0; for (int i = 0; i < nat; i++) if (at[i] == ra) g_lag_here = 1; } }
     uint64_t t0 = now_ns(); NVNsyncWaitResult r = sync_wait_(o, timeout); uint64_t d = now_ns() - t0; g_lag_here = 1;
     if (timeout) { atomic_fetch_add(&g_wait_sync_ns, d); atomic_fetch_add(&g_wait_sync_n, 1); atomic_fetch_add(&g_st_sync_ns, d); t_sync_ns += d;
@@ -92,7 +101,7 @@ NVN(nvnSyncWait, NVNsyncWaitResult, const NVNsync *s, uint64_t timeout) {
         static int prof = -1; if (prof < 0) prof = getenv("DM_VK_PROF") != NULL;
         if (prof) {   // (and by the sync's kind: 1 a plain fence, 2 inside a command list, 3 an acquired image's previous present, 4 a game fence at its queue place; by caller)
             static uint64_t kn[5], kns[5], wn; static struct { uint64_t at, ns, n; } cw[16]; int fk = o->fenced >= 0 && o->fenced <= 4 ? o->fenced : 0; kn[fk]++; kns[fk] += d;
-            uint64_t ra = (uint64_t)(uintptr_t)__builtin_return_address(0); for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main") && ra >= (uint64_t)(uintptr_t)g_mod[i].base) { ra -= (uint64_t)(uintptr_t)g_mod[i].base; break; }
+            uint64_t ra = sync_caller_main();
             { int j = 0; while (j < 16 && cw[j].n && cw[j].at != ra) j++; if (j < 16) { cw[j].at = ra; cw[j].ns += d; cw[j].n++; } }
             if (++wn % 600 == 0) { LOG("[prof] sync waits by kind (n, ms each): plain %llu %.1f, in a list %llu %.1f, image's present %llu %.1f, game fence at its place %llu %.1f",
                 (unsigned long long)kn[1], kn[1] ? kns[1] / 1e6 / kn[1] : 0, (unsigned long long)kn[2], kn[2] ? kns[2] / 1e6 / kn[2] : 0, (unsigned long long)kn[3], kn[3] ? kns[3] / 1e6 / kn[3] : 0, (unsigned long long)kn[4], kn[4] ? kns[4] / 1e6 / kn[4] : 0);
