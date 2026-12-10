@@ -76,11 +76,17 @@ NVN(nvnQueueWaitSync, NVNboolean, NVNqueue *q, const NVNsync *s) { (void)q; stat
 // (hle_nvn.c lines 701-747 before the split)
 _Atomic uint64_t g_wait_sync_ns, g_wait_sync_n;   // DM_VK_PROF: the game thread's time in sync waits (GPU not done yet)
 static _Atomic uint64_t g_st_sync_ns;   // the same, never reset (the long-frame log's per-frame differences)
+static __thread int g_lag_here = 1;   // (nvnSyncWait: this caller may take DM_NVN_SYNC_LAG)
 static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout);
 NVN(nvnSyncWait, NVNsyncWaitResult, const NVNsync *s, uint64_t timeout) {
     NVN_WHERE();
     const sync_t *o = (const sync_t *)s; uint64_t last = mtl_last_fence(), behind = o->fenced && o->fence <= last ? last - o->fence : 99;
-    uint64_t t0 = now_ns(); NVNsyncWaitResult r = sync_wait_(o, timeout); uint64_t d = now_ns() - t0;
+    { static int nat = -1; static uint64_t at[8];   // DM_NVN_SYNC_LAG_AT=<main offsets, hex, comma-separated>: the lag below only for these callers (Z-A 12-09: lag on every wait darkened the scene)
+      if (nat < 0) { nat = 0; const char *e = getenv("DM_NVN_SYNC_LAG_AT"); while (e && *e && nat < 8) { char *x; uint64_t v = strtoull(e, &x, 16); if (x == e) break; at[nat++] = v; e = *x == ',' ? x + 1 : x; } }
+      g_lag_here = 1;
+      if (nat) { uint64_t ra = (uint64_t)(uintptr_t)__builtin_return_address(0); for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main") && ra >= (uint64_t)(uintptr_t)g_mod[i].base) { ra -= (uint64_t)(uintptr_t)g_mod[i].base; break; }
+          g_lag_here = 0; for (int i = 0; i < nat; i++) if (at[i] == ra) g_lag_here = 1; } }
+    uint64_t t0 = now_ns(); NVNsyncWaitResult r = sync_wait_(o, timeout); uint64_t d = now_ns() - t0; g_lag_here = 1;
     if (timeout) { atomic_fetch_add(&g_wait_sync_ns, d); atomic_fetch_add(&g_wait_sync_n, 1); atomic_fetch_add(&g_st_sync_ns, d); t_sync_ns += d;
         // DM_VK_PROF: which submission the game waits for, counted back from the newest (0: the one it just submitted), and how long that took
         static int prof = -1; if (prof < 0) prof = getenv("DM_VK_PROF") != NULL;
@@ -115,7 +121,7 @@ static NVNsyncWaitResult sync_wait_(const sync_t *o, uint64_t timeout) {
     //   a frame: game, replay and GPU take turns, the GPU idles ~11 ms a frame at 75 % busy and its clock stays at 222 MHz of 832. Unsafe where the game rewrites
     //   memory the GPU still reads or reads back what the GPU wrote: a test switch only
     { static int64_t lag = -1; if (lag < 0) { const char *e = getenv("DM_NVN_SYNC_LAG"); lag = e ? atoll(e) : 0; if (lag < 0 || lag > 2) lag = 0; if (lag) LOG("[nvn] DM_NVN_SYNC_LAG=%lld: the game's fence waits end %lld submission(s) early (an experiment)", (long long)lag, (long long)lag); }
-      if (lag && timeout && o->fence != UINT64_MAX && o->fence > (uint64_t)lag) { uint64_t f = o->fence - (uint64_t)lag;
+      if (lag && g_lag_here && timeout && o->fence != UINT64_MAX && o->fence > (uint64_t)lag) { uint64_t f = o->fence - (uint64_t)lag;
           if (mtl_wait(f, 0)) return NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED;
           return mtl_wait(f, timeout) ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED; } }
     if (mtl_wait(o->fence, 0)) return NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED;
