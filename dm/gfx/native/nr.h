@@ -140,7 +140,7 @@ typedef struct {
     nr_chunk *arena;
     VkDescriptorPool dp[64]; int ndp, dpi;
     VkCommandBuffer cb0, pre0, spare[64]; int nspare, spi;   // split submissions (nr_sub_split): the first pair, and further command buffers from the same pool
-    VkQueryPool pq; int npq, pq_open; struct { uint32_t w, h, cf, df, draws; } pl[256];   // DM_NR_PASSGPU: a timestamp pair around each pass, and what the pass was
+    VkQueryPool pq; int npq, pq_open; struct { uint32_t w, h, cf, df, draws; } pl[1024];   // DM_NR_PASSGPU: a timestamp pair around each pass, and what the pass was
     VkQueryPool rq; int nrq, rq_pend;   // counter reports' GPU timestamps (nr_report_counter): one per report, the last query ends the submission
     VkQueryPool oq; int noq, oq_w0; uint8_t oq_u;   // occlusion queries (nr_occ_*): used, the first since the last report or reset, some draws since then not counted
     VkQueryPool qp; int qon, nq; uint64_t frame;   // GPU time: a timestamp pair around each part of the submission (nr_sub_split), summed; the game's frame it belongs to   // GPU time: a timestamp at the start and the end of the submission (DM_NR_GPUTIME, on by default)
@@ -166,6 +166,7 @@ void nr_once_end_nowait(VkCommandBuffer cb);   // submitted, not waited for (sam
 void nr_sub_begin(void);
 void nr_sub_split(void);
 uint64_t nr_cur_frame(void); void nr_frame_gpu_pending(uint64_t f, int d);
+void nr_device_lost(const char *where, int r) __attribute__((noreturn));   // nr_core.c: a lost device ends the run (crumbs, crash note)
 void nr_pass_ts_begin(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t cf, uint32_t df);   // DM_NR_PASSGPU: around each pass (nr_exec.c)
 void nr_pass_ts_end(VkCommandBuffer cb, uint32_t draws);
 void nr_exec_frame_end(void);       // nr_present: the frame's passes are numbered from 0 again   // what is recorded so far goes to the GPU now (no fence): the GPU starts while the rest of the submission is translated

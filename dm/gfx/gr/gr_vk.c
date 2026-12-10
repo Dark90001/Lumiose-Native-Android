@@ -1291,8 +1291,10 @@ void gr_vk_dispatch(const gr_draw_state *S, const gr_bindings *B, const p_dispat
     if (g_ncb_) nr_barrier_all(cb);   // (the copies in before the dispatch reads them)
     gr_vk_secondary_free(tmp);   // (its scratch memory goes once this submission is done)
     wg_commit(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pr, set);
+    nr_pass_ts_begin(cb, d->ind ? 0 : (uint32_t)d->x, d->ind ? 0 : (uint32_t)d->y, 9999, (uint32_t)(((uintptr_t)cp >> 4) & 0xffff));   // (DM_NR_PASSGPU=1: a dispatch shows as colour 9999, depth = its program's tag)
     if (d->ind) { VkBuffer b; VkDeviceSize o; if (nr_pool_buf(d->ind, &b, &o, NULL)) nrv.vkCmdDispatchIndirect(cb, b, o); }
     else if (d->x > 0 && d->y > 0 && d->z > 0) nrv.vkCmdDispatch(cb, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z);
+    nr_pass_ts_end(cb, 0);
     nr_barrier_all(cb);
     for (int i = 0; i < g_ncb_; i++) if (g_cb_[i].back) { VkBufferCopy cp = { g_cb_[i].ao, g_cb_[i].po, g_cb_[i].n }; nrv.vkCmdCopyBuffer(cb, g_cb_[i].ab, g_cb_[i].pb, 1, &cp); }
     if (g_ncb_) { nr_barrier_all(cb); g_ncb_ = 0; }
