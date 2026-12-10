@@ -335,7 +335,12 @@ def main():
     ap.add_argument('--installed', help='the folder of an installed app\'s APKs that already hold this game (assets/game: RomFS and the rewritten code; the Legends: Arceus app built on a PC): set up from them instead of a dump')
     ap.add_argument('--flat-normals', action='store_true', help='only make the profile\'s flat normal maps (flat_normals: Legends: Arceus "No reflections") for the game set up in --out')
     ap.add_argument('--resume', action='store_true', help='go on from the shader translation when an earlier run of this setup got that far (resume.json in --work)')
+    ap.add_argument('--hires-romfs', help='the profile\'s higher-resolution textures (hires_s2.txt: Legends: Z-A, from the Switch 2 Edition): that edition\'s RomFS folder (or the '
+                    'folder holding romfs/, or its arc/data.trpfs), from the player\'s own dump; with --hires-only, onto the game already set up in --out')
+    ap.add_argument('--hires-only', action='store_true', help='only put the --hires-romfs textures into the game set up in --out')
+    ap.add_argument('--hires-undo', action='store_true', help='take the higher-resolution textures out of the game set up in --out')
     a = ap.parse_args()
+    if a.hires_only or a.hires_undo: return hires(a, undo=a.hires_undo)
     if a.mod_shaders is not None: return mod_shaders(a)
     if a.flat_normals: return flat_normals(a)
     if a.games and not a.root: ap.error('--games needs --root')
@@ -678,6 +683,9 @@ def main():
     # the new pack holds every capture there is, so the launcher's list of captures already added is stale: the next start checks them against the pack again
     try: os.remove(os.path.join(a.out, 'captures_done'))
     except FileNotFoundError: pass
+    if a.hires_romfs:   # (Legends: Z-A: the Switch 2 Edition's textures; a failure leaves the game as the Switch 1 RomFS has it)
+        try: hires(a, log=log)
+        except Exception as e: log.write(f'higher-resolution textures: {e}\n')
     if PROFILE.get('flat_normals', ''):   # (Legends: Arceus: No reflections, from the packs just set up; a failure leaves the game playable as the game draws it)
         try: flat_normals(a, log)
         except Exception as e: log.write(f'flat normals: {e}\n')
@@ -687,6 +695,38 @@ def main():
     try: os.remove(moved_mark(a.work))   # (the folders moved in are the game's now)
     except FileNotFoundError: pass
     print('DONE', flush=True)
+
+def hires(a, undo=False, log=None):
+    """The profile's higher-resolution textures (hires_s2.txt, dm/tools/za_hires.py) into <out>/RomFS from another edition's RomFS (--hires-romfs), or out again
+    (undo). The archive grows by the rebuilt packs (Z-A: 3,343 textures, 0.9 GB); nothing is decoded. A Trinity mod index (<out>/mods/.trinity_index) holds a copy
+    of data.trpfd: its pack sizes are brought up to date (the list of file hashes, with the mods' moved ones, is kept)"""
+    own = log is None
+    if own: log = open(os.path.join(a.work, 'setup.log'), 'a', buffering=1)
+    lst = PROFILE.table('hires_s2.txt')
+    if not undo and not lst.is_file(): raise RuntimeError(f'{NAME} has no higher-resolution textures to add')
+    rom = os.path.join(a.out, 'RomFS'); fdp = os.path.join(rom, 'arc', 'data.trpfd')
+    if not os.path.isfile(fdp): raise RuntimeError('the game is not set up yet (no RomFS/arc/data.trpfd)')
+    tool = os.path.join(DM, 'tools', 'za_hires.py')
+    if undo: cmd = [sys.executable, tool, 'undo', rom]
+    else:
+        src = a.hires_romfs
+        if src and not src.endswith('.trpfs'):
+            src = resolve_romfs(src)
+            if not os.path.isfile(os.path.join(src, 'arc', 'data.trpfs')): raise RuntimeError(f'{src} has no arc/data.trpfs: choose the Switch 2 Edition\'s RomFS folder')
+        if os.path.isdir(os.path.join(rom, 'arc', '.hires_s2_undo')): log.write('higher-resolution textures: already in\n'); return
+        cmd = [sys.executable, tool, 'apply', rom, src, str(lst)]
+    log.write('higher-resolution textures: ' + ' '.join(cmd[2:]) + '\n')
+    r = subprocess.run(cmd, stdout=log, stderr=log, env=dict(os.environ, DM_GAME=GAME))
+    if r.returncode: raise RuntimeError(f'za_hires.py failed ({r.returncode}); see {log.name}')
+    idx = os.path.join(a.out, 'mods', '.trinity_index', 'romfs', 'arc', 'data.trpfd')
+    if os.path.isfile(idx):
+        sys.path.insert(0, os.path.join(DM, 'gfx/tools')); import shader_split as ss
+        fd = bytearray(open(fdp, 'rb').read()); old = open(idx, 'rb').read()
+        st, n = ss.fb_vec(fd, ss.fb_root(fd), 0); st2, n2 = ss.fb_vec(old, ss.fb_root(old), 0)
+        if len(old) == len(fd) and st == st2 and n == n2:
+            fd[st:st + 8 * n] = old[st:st + 8 * n]; open(idx + '.new', 'wb').write(fd); os.replace(idx + '.new', idx); log.write('higher-resolution textures: mod index updated\n')
+        else: os.remove(idx); log.write('higher-resolution textures: the mod index did not match the game\'s; removed (made again when mods change)\n')
+    print('DONE', flush=True) if own else None
 
 def flat_normals(a, log=None):
     """The profile's flat normal maps (flat_normals: the RomFS folder of the packs, flat_normals_names: the textures) into <out>/flat_normals, from the game's own packs in
