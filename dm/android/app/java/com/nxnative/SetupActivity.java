@@ -51,7 +51,7 @@ public final class SetupActivity extends Activity {
     private static final int PICK_FOLDER = 1, PICK_DLC = 2, PICK_DRIVER = 3, PICK_SAVE_EXPORT = 4, PICK_SAVE_IMPORT = 5, PICK_HIRES = 6;
     private TextView driverText;
     // the folders chosen (real paths, read in place): the ExeFS, the RomFS, and each DLC's RomFS (setup_game.py --exefs / --romfs / --dlc-dir)
-    private String exefsDir, romfsDir; private final List<String> dlcDirs = new ArrayList<>();
+    private String exefsDir, romfsDir, hiresDir; private final List<String> dlcDirs = new ArrayList<>();
     private TextView status, gameText; private ProgressBar bar; private Button setup, play, shortcut, saveExport, saveImport; private ImageView logo;
     private LinearLayout hiresBox; private Button hiresBtn;
     private TextView playerText; private Button switchBtn, addBtn, renameBtn, deleteBtn, startOverBtn, restoreBtn;
@@ -470,10 +470,11 @@ public final class SetupActivity extends Activity {
     private void refresh() {
         if (driverText != null) { String d = envGet("DM_VK_DRIVER"); driverText.setText(d.isEmpty() ? T.t(this, "the phone's own Vulkan driver") : new File(d).getParentFile().getName() + " (" + new File(d).getName() + ")");
                                   if (maliBox != null) maliBox.setVisibility(MaliDriver.isPanvk(d) ? android.view.View.VISIBLE : android.view.View.GONE); }
-        boolean chosen = exefsDir != null || romfsDir != null || !dlcDirs.isEmpty();
+        boolean chosen = exefsDir != null || romfsDir != null || hiresDir != null || !dlcDirs.isEmpty();
         if (!running) { List<String> n = new ArrayList<>();
             if (exefsDir != null) n.add("✓ " + T.t(this, "ExeFS: %s", exefsDir));
             if (romfsDir != null) n.add("✓ " + T.t(this, "RomFS: %s", romfsDir));
+            if (hiresDir != null) n.add("✓ " + T.t(this, "Switch 2 Edition textures: %s", hiresDir));
             for (String d : dlcDirs) n.add("✓ " + T.t(this, "DLC: %s", d));
             gameText.setText(chosen ? String.join("\n", n) : T.t(this, "none chosen")); }
         on(setup, !running && exefsDir != null && romfsDir != null); on(play, !running && ready()); on(clear, !running && chosen);
@@ -549,7 +550,22 @@ public final class SetupActivity extends Activity {
     // A folder picked under Game files, by what it holds: an ExeFS (main in it), the folder holding exefs/ and romfs/ (nxdumptool, the emulators' "dump RomFS / ExeFS";
     //   a DLC/ or aoc/ folder beside them is added too), else a RomFS. setup_game.py checks them again (resolve_exefs / resolve_romfs) and says which game they are.
     //   → what to tell the player
+    // Legends: Z-A's Switch 2 Edition (program 0400F43008C44001): its RomFS (arc/data.trpfs of that edition's size) is not the game's RomFS but the source of its sharper
+    //   textures (setup_game.py --hires-romfs), its ExeFS (main.npdm naming that program) is not the game's code: picked with the rest, they go in with the setup
+    static final long ZA_S2_TRPFS = 5516236768L;   // (v393216; Switch 1 2.0.2's is 4753821072)
+    private boolean s2RomFS(File d) { File t = new File(new File(d, "arc"), "data.trpfs"); return GameSettings.lumiose(this) && t.isFile() && t.length() == ZA_S2_TRPFS; }
+    private static boolean s2ExeFS(File d) {
+        File n = new File(d, "main.npdm"); if (!n.isFile() || n.length() > (1 << 20)) return false;
+        try { byte[] b = java.nio.file.Files.readAllBytes(n.toPath()); byte[] id = { 0x01, 0x40, (byte) 0xC4, 0x08, 0x30, (byte) 0xF4, 0x00, 0x04 };   // 0x0400F43008C44001, little-endian
+            outer: for (int i = 0; i + 8 <= b.length; i++) { for (int j = 0; j < 8; j++) if (b[i + j] != id[j]) continue outer; return true; } } catch (IOException e) { }
+        return false;
+    }
     private String chooseFolder(File f) {
+        { File ro = childDir(f, "romfs"), ex = childDir(f, "exefs"); File r = ro != null ? ro : f;
+          if (s2RomFS(r) || (ex != null && s2ExeFS(ex)) || s2ExeFS(f)) {
+            if (!s2RomFS(r)) return T.t(this, "That is the Switch 2 Edition's ExeFS: choose your Switch 1 game's ExeFS. The Switch 2 Edition's RomFS adds its sharper textures.");
+            hiresDir = r.getPath();
+            return exefsDir == null || romfsDir == null ? T.t(this, "Switch 2 Edition chosen: its sharper textures go in with the setup. Now choose your Switch 1 game's ExeFS and RomFS.") : ""; } }
         if (new File(f, "main").isFile()) { exefsDir = f.getPath(); return romfsDir == null ? T.t(this, "ExeFS chosen. Now choose the RomFS folder.") : ""; }
         File ex = childDir(f, "exefs"), ro = childDir(f, "romfs");
         if (ex != null || ro != null) {
@@ -582,7 +598,7 @@ public final class SetupActivity extends Activity {
     // Clear: the folders chosen so far
     private void clearGames() {
         if (running) return;
-        exefsDir = romfsDir = null; dlcDirs.clear(); status.setText(""); refresh();
+        exefsDir = romfsDir = hiresDir = null; dlcDirs.clear(); status.setText(""); refresh();
     }
     private String nameOf(Uri u) { try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) { if (c != null && c.moveToFirst()) return c.getString(0); } catch (Exception e) { } return u.getLastPathSegment(); }
     private static void copy(InputStream in, OutputStream out) throws IOException { byte[] buf = new byte[1 << 16]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); }
@@ -743,6 +759,7 @@ public final class SetupActivity extends Activity {
         List<String> cmd = new ArrayList<>(Arrays.asList("--exefs", exefsDir, "--romfs", romfsDir));
         for (String d : dlcDirs) { cmd.add("--dlc-dir"); cmd.add(d); }
         if (move) cmd.add("--move");
+        if (hiresDir != null) { cmd.add("--hires-romfs"); cmd.add(hiresDir); }
         resumes = 0; workerCap = 0; runFullSetup(cmd);
     }
     // Android's memory killer can stop the whole setup on phones that guard memory closely (#51 / #52: "setup stopped (137)" during the shader translation): it is
@@ -758,7 +775,7 @@ public final class SetupActivity extends Activity {
             if (err != null && offerMove) moveBtn.setVisibility(android.view.View.VISIBLE);
             bar.setProgress(err == null ? 600 : bar.getProgress());
             status.setText(err == null ? T.t(this, "Ready: tap Play.") : T.t(this, "Setup failed: %s", err) + "\n" + T.t(this, "The setup log is in Android/data/%s/files/setup_work.", getPackageName()));
-            if (err == null) { exefsDir = romfsDir = null; dlcDirs.clear(); pinShortcut(); }
+            if (err == null) { exefsDir = romfsDir = hiresDir = null; dlcDirs.clear(); pinShortcut(); }
         });
     }
     private int workers() { return workerCap > 0 ? workerCap : setupWorkers(); }
