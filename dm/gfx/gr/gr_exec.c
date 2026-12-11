@@ -90,7 +90,9 @@ static int clear_whole(void) {   // the scissor covers the whole pass (a clear o
 static int pend_any(void) { return PD.cn || PD.dson; }
 static void pend_add(const p_clear_color *cc, const p_clear_ds *cds) {
     if (cc) { int j; for (j = 0; j < PD.cn && PD.c[j].index != cc->index; j++); PD.c[j] = *cc; if (j == PD.cn) PD.cn++; }
-    if (cds) { if (cds->depth_mask) { PD.ds.depth = cds->depth; PD.ds.depth_mask = 1; } if (cds->stencil_mask) { PD.ds.stencil = cds->stencil; PD.ds.stencil_mask = cds->stencil_mask; } PD.dson = 1; }
+    if (cds) { if (!PD.dson) memset(&PD.ds, 0, sizeof PD.ds);   // (a new waiting depth / stencil clear: the last one's masks gone. They stayed set, so a stencil-only clear also
+               //   cleared depth to the far plane: Z-A's lighting draw (depth NOT_EQUAL far) then lit nothing, the train platform black, 12-11)
+               if (cds->depth_mask) { PD.ds.depth = cds->depth; PD.ds.depth_mask = 1; } if (cds->stencil_mask) { PD.ds.stencil = cds->stencil; PD.ds.stencil_mask = cds->stencil_mask; } PD.dson = 1; }
 }
 static void carry_flush_(int line);
 #define carry_flush() carry_flush_(__LINE__)
