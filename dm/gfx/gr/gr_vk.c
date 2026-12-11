@@ -23,6 +23,10 @@
 #include <stdatomic.h>
 #include <signal.h>
 #include <time.h>
+// DM_LOGWIN=a-b: the per-draw / per-pass logs (DM_NR_LOGDRAW, DM_DYNLOG, DM_NR_LOGPASS) only for presented frames a..b (hle.c dm_guest_frame); unset: every frame, as before
+uint64_t dm_guest_frame(void) __attribute__((weak));
+static int logwin_on(void) { static long a = -2, b = -1; if (a == -2) { const char *e = getenv("DM_LOGWIN"); a = -1; if (e && *e) { a = atol(e); const char *d = strchr(e, '-'); b = d ? atol(d + 1) : a; } }
+    if (a < 0 || !dm_guest_frame) return 1; uint64_t f = dm_guest_frame(); return f >= (uint64_t)a && f <= (uint64_t)b; }
 
 static PFN_vkCmdExecuteCommands p_vkCmdExecuteCommands;
 static PFN_vkFreeDescriptorSets p_vkFreeDescriptorSets;
@@ -644,7 +648,7 @@ static int pass_begin_(const p_set_rt *rt, const p_clear_color *clears, int ncle
     if (P.rp && !nr_rp_begin_fb(PRI(), &ri, P.cfmt, P.dfmt, P.samples, P.ax, P.aw, P.ah, P.al, gr_vk_inline() ? VK_SUBPASS_CONTENTS_INLINE : VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS, P.w, P.h)) { NRED_ONCE(202, "DM_GR=2: a render pass could not begin: its draws left out"); nr_pass_ts_end(PRI(), 0); return 0; }
     if (!P.rp) nrv.vkCmdBeginRendering(PRI(), &ri);
     static int lp = -1; if (lp < 0) lp = getenv("DM_NR_LOGPASS") != NULL;   // (read once: getenv per pass and draw was 2.4 % of the CPU, S25+ profile)
-    if (lp) NLOG("pass %ux%u x%u: colour %u %u %u %u, depth %u; target0 %p; targets %p %p %p %p n %d; place %d%s, store NONE %#x, area %d,%d-%d,%d", P.w, P.h, P.layers, P.cfmt[0], P.cfmt[1], P.cfmt[2], P.cfmt[3], P.dfmt, rt && rt->n && rt->color[0] ? (const void *)rt->color[0]->mem : NULL, rt && rt->n > 0 && rt->color[0] ? (const void *)rt->color[0]->mem : NULL, rt && rt->n > 1 && rt->color[1] ? (const void *)rt->color[1]->mem : NULL, rt && rt->n > 2 && rt->color[2] ? (const void *)rt->color[2]->mem : NULL, rt && rt->n > 3 && rt->color[3] ? (const void *)rt->color[3]->mem : NULL, rt ? rt->n : -1,
+    if (lp && logwin_on()) NLOG("pass %ux%u x%u: colour %u %u %u %u, depth %u; target0 %p; targets %p %p %p %p n %d; place %d%s, store NONE %#x, area %d,%d-%d,%d", P.w, P.h, P.layers, P.cfmt[0], P.cfmt[1], P.cfmt[2], P.cfmt[3], P.dfmt, rt && rt->n && rt->color[0] ? (const void *)rt->color[0]->mem : NULL, rt && rt->n > 0 && rt->color[0] ? (const void *)rt->color[0]->mem : NULL, rt && rt->n > 1 && rt->color[1] ? (const void *)rt->color[1]->mem : NULL, rt && rt->n > 2 && rt->color[2] ? (const void *)rt->color[2]->mem : NULL, rt && rt->n > 3 && rt->color[3] ? (const void *)rt->color[3]->mem : NULL, rt ? rt->n : -1,
         P.pidx, P.again ? " (again)" : "", P.none_m, P.ar[0], P.ar[1], P.ar[2], P.ar[3]);
     P.open = 1; dc_forget();
     return 1;
@@ -897,7 +901,7 @@ static void stage_writes(gr_vk_cb *c, const gr_bindings *B, nr_shader *s, int st
                 (void)size;
             }
             if (r->kind == SPV_RES_UBO && n > N.props.limits.maxUniformBufferRange) n = N.props.limits.maxUniformBufferRange;
-            { static int dl = -1; if (dl < 0) dl = getenv("DM_DYNLOG") != NULL; if (dl) NLOG("   buf st %d b %u kind %d what %d zero %d o %llu n %llu", st, r->binding, r->kind, h->what, b == N.zero_buf, (unsigned long long)o, (unsigned long long)n); }
+            { static int dl = -1; if (dl < 0) dl = getenv("DM_DYNLOG") != NULL; if (dl && logwin_on()) NLOG("   buf st %d b %u kind %d what %d zero %d o %llu n %llu", st, r->binding, r->kind, h->what, b == N.zero_buf, (unsigned long long)o, (unsigned long long)n); }
             bi[nw] = (VkDescriptorBufferInfo){ b, o, n ? n : 16 }; w[nw].pBufferInfo = &bi[nw]; nw++; break;
         }
         case SPV_RES_TEX: case SPV_RES_SIMG: case SPV_RES_IMG: {
@@ -916,7 +920,7 @@ static void stage_writes(gr_vk_cb *c, const gr_bindings *B, nr_shader *s, int st
                      ok && hv && vv.set_format ? "(view format set)" : "", ok && hv ? vv.format : 0, r->dim, r->arrayed, r->depth, r->sclass); }
             if (!v) v = nr_dummy_view(r, storage);
             if (!storage && !smp) smp = nr_dummy_samp();
-            { static int dl = -1; if (dl < 0) dl = getenv("DM_DYNLOG") != NULL; if (dl) NLOG("   tex st %d b %u tid %d sid %d v %d s %d", st, r->binding, tid, sid, v != VK_NULL_HANDLE, smp != VK_NULL_HANDLE); }
+            { static int dl = -1; if (dl < 0) dl = getenv("DM_DYNLOG") != NULL; if (dl && logwin_on()) NLOG("   tex st %d b %u tid %d sid %d v %d s %d", st, r->binding, tid, sid, v != VK_NULL_HANDLE, smp != VK_NULL_HANDLE); }
             ii[nw] = (VkDescriptorImageInfo){ storage ? VK_NULL_HANDLE : smp, v, VK_IMAGE_LAYOUT_GENERAL }; w[nw].pImageInfo = &ii[nw]; nw++; break;
         }
         case SPV_RES_SAMP: ii[nw] = (VkDescriptorImageInfo){ nr_dummy_samp(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL }; w[nw].pImageInfo = &ii[nw]; nw++; break;
@@ -1206,7 +1210,7 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
         k.attr[loc].fmt = vs->in[i].sclass == 1 ? VK_FORMAT_R32G32B32A32_UINT : vs->in[i].sclass == 2 ? VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT; k.attr[loc].bind = 16; vbm |= 1u << 16;
     }
     VkPipeline pipe = nr_pso_get(&k); if (!pipe) GRET0;
-    { static int on = -1; if (on < 0) on = getenv("DM_NR_LOGDRAW") != NULL; g_logdraw = on; }
+    { static int on = -1; if (on < 0) on = getenv("DM_NR_LOGDRAW") != NULL; g_logdraw = on && logwin_on(); }
     if (g_logdraw) for (int l = 0; l < 32; l++) if (k.attr[l].used) NLOG("   attr %d: vk fmt %u bind %u off %u inst %u div %u stride %u", l, k.attr[l].fmt, k.attr[l].bind, k.attr[l].off, k.attr[l].inst, k.attr[l].div, k.attr[l].bind < 16 ? k.stride[k.attr[l].bind] : 0);
     if (g_logdraw) NLOG("draw %llu: vs %s fs %s prim %d count %d, blend %#x mask %#x, depth %d/%d/%d", (unsigned long long)g_ndraw, pr->sh[0]->hex, pr->sh[1] ? pr->sh[1]->hex : "-", prim,
         dw ? dw->count : di->count, k.blend_en, k.chmask & 0xfff, k.dt, k.dw, k.dcmp);
@@ -1244,7 +1248,7 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
             nrv.vkCmdSetStencilReference(cb, VK_STENCIL_FACE_FRONT_BIT, st[4]); nrv.vkCmdSetStencilReference(cb, VK_STENCIL_FACE_BACK_BIT, st[5]);
             memcpy(DC.st, st, sizeof st); DC.st_ok = 1; DC.sent += 6; } else DC.skipped += 6; }
     static int dl = -1; if (dl < 0) dl = getenv("DM_DYNLOG") != NULL;
-    if (dl) { NLOG("   dyn vp %g %g %g %g dr %g %g sc %d %d %u %u bias %d %g %g %g st %x/%x %x/%x %u/%u bc %g %g %g %g sop %u %u %u %u / %u %u %u %u dt %u dw %u dcmp %u st %u", v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth, sc.offset.x, sc.offset.y, sc.extent.width, sc.extent.height, bias_on, S->po.units, S->po.clamp, S->po.factor, S->st_vmask[0], S->st_vmask[1], S->st_wmask[0], S->st_wmask[1], S->st_ref[0], S->st_ref[1], S->blend_color[0], S->blend_color[1], S->blend_color[2], S->blend_color[3], k.sop[0][0], k.sop[0][1], k.sop[0][2], k.sop[0][3], k.sop[1][0], k.sop[1][1], k.sop[1][2], k.sop[1][3], k.dt, k.dw, k.dcmp, k.st);
+    if (dl && logwin_on()) { NLOG("   dyn vp %g %g %g %g dr %g %g sc %d %d %u %u bias %d %g %g %g st %x/%x %x/%x %u/%u bc %g %g %g %g sop %u %u %u %u / %u %u %u %u dt %u dw %u dcmp %u st %u", v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth, sc.offset.x, sc.offset.y, sc.extent.width, sc.extent.height, bias_on, S->po.units, S->po.clamp, S->po.factor, S->st_vmask[0], S->st_vmask[1], S->st_wmask[0], S->st_wmask[1], S->st_ref[0], S->st_ref[1], S->blend_color[0], S->blend_color[1], S->blend_color[2], S->blend_color[3], k.sop[0][0], k.sop[0][1], k.sop[0][2], k.sop[0][3], k.sop[1][0], k.sop[1][1], k.sop[1][2], k.sop[1][3], k.dt, k.dw, k.dcmp, k.st);
       for (int s2 = 0; s2 < 2; s2++) for (int q = 0; q < 16; q++) if (B->ubo[s2][q].addr) NLOG("   ubo %d %d %#llx %llu", s2, q, (unsigned long long)B->ubo[s2][q].addr, (unsigned long long)B->ubo[s2][q].size);
       for (int q = 0; q < 16; q++) if (B->vbuf[q]) NLOG("   vb %d %#llx", q, (unsigned long long)B->vbuf[q]); }
     re->stage = 2;
