@@ -102,11 +102,15 @@ static pthread_once_t g_init_once = PTHREAD_ONCE_INIT;
 static void init_once(void);
 static void init_dev(void);
 void nr_init(void) { pthread_once(&g_init_once, init_once); }
+int nr_dev_ready(void) { nr_init(); return N.dev != VK_NULL_HANDLE; }   // (gr_exec.c: nothing is recorded for a device that never came up)
 static void init_once(void) {
     { extern void dm_boot_mark(const char *what) __attribute__((weak)); if (dm_boot_mark) dm_boot_mark("graphics set-up begins (nr_init)"); }
     init_dev();
     // (android_main.c boot_state: a crash from here on counts as the driver's, as after the older engine's device; safe_start.h moves on from it)
     if (N.dev) { extern void dm_boot_device_up(void) __attribute__((weak)); if (dm_boot_device_up) dm_boot_device_up(); }
+    // no device (Vulkan not loaded, or the driver refused the device: Galar #456, Mali-G715 with a PanVK-era env.txt, six starts that crashed in nr_buf_make on
+    //   a null vkCreateBuffer as the game renderer went on submitting): the app switches this driver and version to the older engine and restarts once into it
+    else { extern void dm_nr_nodev_note(void) __attribute__((weak)); if (dm_nr_nodev_note) dm_nr_nodev_note(); }
 }
 // A driver package that finds no GPU here (Turnip, Adreno only, chosen on a Mali phone: #71) or makes no instance: this start goes on with the phone's own driver,
 //   as the older engine does (DM_VK_DRIVER unset for the rest of the run, so the quirk table and the crash markers see the stock driver)

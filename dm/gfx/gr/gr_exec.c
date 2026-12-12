@@ -741,6 +741,7 @@ void gr_pool_del_end(void) { pthread_mutex_unlock(&g_submit_mu); }
 static void submit_locked(const gr_list *l, const uint8_t *nvn);
 void gr_exec_submit(const gr_list *l) {
     if (!gr_vk_frame_begin || !gr_vk_draw) { static int once; if (!once++) LOG("[RED] DM_GR=2: no Vulkan side yet (gr_vk.c / nr_gr.h): the frame's list of %u commands, %u draws, is dropped", l->ncmd, l->ndraw); return; }
+    { extern int nr_dev_ready(void) __attribute__((weak)); if (nr_dev_ready && !nr_dev_ready()) { static int once; if (!once++) LOG("[RED] DM_GR=2: the native renderer has no device: the frame's lists are dropped (nr_core.c init_once)"); return; } }
     { static int nx = -1; if (nx < 0) nx = getenv("DM_GR_NOEXEC") != NULL; if (nx) return; }   // (diagnosis: recorded through gr, never run: does a problem come from the recording or the execution?)
     struct timespec t0, t1, t2; clock_gettime(CLOCK_MONOTONIC, &t0);
     pthread_mutex_lock(&g_submit_mu);
