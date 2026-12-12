@@ -239,7 +239,8 @@ public final class GameActivity extends NativeActivity implements InputManager.I
             android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(T.t(this, "Calibration done")).setMessage(m.toString());
             if (restart) b.setPositiveButton(T.t(this, "Restart now"), (d, w) -> GameMenu.restartNow(this)).setNegativeButton(T.t(this, "Later"), null);
             else b.setPositiveButton(T.t(this, "OK"), null);
-            b.show(); });
+            // it pops up mid-play: a touch on the controls outside it must not close it unread (S25+ 12-12: the stick swipes did)
+            b.setCancelable(false); b.show(); });
     }
     private void liveShaders() {
         File dir = GameSettings.dir(this), live = new File(dir, "live"), cap = new File(dir, "nvn_capture"); java.util.Set<String> tried = new java.util.HashSet<>();
