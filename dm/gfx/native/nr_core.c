@@ -159,6 +159,10 @@ static void init_dev(void) {
         NLOG("a Vulkan 1.0 GPU: %s", nrv.vkGetPhysicalDeviceFeatures2 ? "the 1.1 queries from VK_KHR_get_physical_device_properties2" : "no VK_KHR_get_physical_device_properties2: core features only");
     }
     nr_quirk_init(); nr_quirk_g615();   // (the older engine's driver rules for this GPU, nr_quirk.c: before the device and the format table)
+    // PowerVR: BC textures decoded to RGBA, not transcoded to ETC2 / ASTC (vk_quirks.h Q_BC_DECODE, the older engine's rule: nvn_vk.c). The native renderer never
+    //   applied it, so on PowerVR it encoded every BC texture on the CPU: Arceus #181, a Tensor G6 (C-Series), 42 textures in 4.1 s at their first draw, the picture
+    //   stopped for seconds while the sound went on; and transcoded BC is what drew Tensor G5 meshes flat lavender (#32). DM_VK_BC_TRANSCODE in env.txt decides
+    if (nr_q(Q_BC_DECODE)) { const char *tc = getenv("DM_VK_BC_TRANSCODE"); nr_qnote(Q_BC_DECODE, !(tc && strcmp(tc, "off")), tc != NULL); if (!tc) setenv("DM_VK_BC_TRANSCODE", "off", 0); }
     uint32_t nq = 0; nrv.vkGetPhysicalDeviceQueueFamilyProperties(N.pd, &nq, NULL);
     VkQueueFamilyProperties qp[16]; if (nq > 16) nq = 16; nrv.vkGetPhysicalDeviceQueueFamilyProperties(N.pd, &nq, qp);
     for (uint32_t i = 0; i < nq; i++) if ((qp[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) { N.qf = i; break; }
