@@ -43,8 +43,12 @@ int main(void) {
 
     nr_fallback_lost(D);
     CHECK(nr_fallback_lost(D) == 1 && !strcmp(get("nr_lost"), "2\nstock|214\n"), "the second lost start makes the switch (the player is told)");
-    env("214", NULL, NULL);
+    env("214", NULL, NULL); unsetenv("DM_VK_BASELINE");
     CHECK(nr_fallback(D) == 1 && is("DM_RENDERER", "old") && is("DM_NR_FALLBACK", "1"), "from then on: the older engine");
+    CHECK(is("DM_VK_BASELINE", "1"), "the older engine at its Vulkan 1.1 floor (Old-driver mode, #438)");
+    env("214", NULL, NULL); setenv("DM_VK_BASELINE", "0", 1);
+    CHECK(nr_fallback(D) == 1 && is("DM_VK_BASELINE", "0"), "a player's own Old-driver mode choice wins");
+    unsetenv("DM_VK_BASELINE");
     nr_fallback_good(D);
     CHECK(get("nr_lost") != NULL, "once switched, a good run does not switch back");
 

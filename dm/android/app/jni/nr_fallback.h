@@ -57,6 +57,9 @@ static int nr_fallback(const char *files) {
     const char *rr = getenv("DM_RENDERER");
     if (rr && *rr) { fprintf(stderr, "boot: the native renderer lost the GPU at %d starts, but env.txt sets DM_RENDERER=%s: kept\n", n, rr); return 0; }
     setenv("DM_RENDERER", "old", 1); setenv("DM_NR_FALLBACK", "1", 1);
+    // and the older engine's Vulkan 1.1 floor (nvn_vk.c DM_VK_BASELINE: render passes, draw state in each pipeline): Galar #438, a Mali-G615 MC6 on r44p1 moved
+    //   here by this fallback showed a black screen until the player turned on Old-driver mode, which drew it. The player's own choice in env.txt wins
+    { const char *bl = getenv("DM_VK_BASELINE"); if (!bl || !*bl) { setenv("DM_VK_BASELINE", "1", 1); fprintf(stderr, "boot: the older engine at its Vulkan 1.1 floor (DM_VK_BASELINE=1, Old-driver mode), as Mali needs it there (#438)\n"); } }
     fprintf(stderr, "boot: the native renderer lost the GPU at %d starts on this phone's own Mali driver: the older engine draws this version (DM_RENDERER=native in env.txt, a driver package or an update tries the native renderer again)\n", n);
     return 1;
 }
