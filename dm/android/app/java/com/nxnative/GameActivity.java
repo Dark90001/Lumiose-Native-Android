@@ -224,6 +224,8 @@ public final class GameActivity extends NativeActivity implements InputManager.I
                     Process p = SetupActivity.startTool(this, java.util.Arrays.asList("--captures", cap.getPath(), "--live", live.getPath()), GameSettings.memoryGb(this) < 7.5 ? 1 : 2); if (p == null) return;
                     try (java.io.InputStream in = p.getInputStream()) { byte[] b = new byte[4096]; while (in.read(b) >= 0) { } }
                     if (p.waitFor() == 0) try (java.io.FileWriter w = new java.io.FileWriter(new File(dir, "captures_done"), true)) { for (String n : todo) w.write(n + "\n"); }
+                    // (the native renderer loads shaders only at start, nr_shader.c nr_shader_seen: it says so in .native, and the player hears a restart brings them in)
+                    if (p.exitValue() == 0 && new File(cap, ".native").delete()) { int n = todo.size(); runOnUiThread(() -> android.widget.Toast.makeText(this, T.t(this, "Added %d shader(s) the game makes itself: restart the game to see everything", n), android.widget.Toast.LENGTH_LONG).show()); }
                 } catch (Exception e) { }
             }
         }, "live shaders");

@@ -433,7 +433,39 @@ static nr_shader *shader_get(const uint8_t key[8]) {
     pthread_mutex_unlock(&g_shload);
     return s;
 }
-void nr_shader_seen(const uint8_t key[8], const void *control, const void *code, uint32_t ncode) { (void)key; (void)control; (void)code; (void)ncode; }
+// Shaders the game builds in memory (the profile's /nvn_capture/ slots; Shield: 46) match no game file, so a setup cannot translate them from the dump. The first
+//   time the game hands one over that the pack lacks, its 0x880-byte control section and its code are saved in DM_NVN_CAPTURE, as the older engine does (nvn_vk.c
+//   mtl_shader_seen); the app translates them into the pack, in the background while the game runs (GameActivity liveShaders) or at the next start (SetupActivity
+//   startCaptures), and they draw from the next start on. Before, this was empty: a phone set up under the native renderer never got them (Galar #455 #456: the same
+//   34 pixel shaders missing at every start, a black screen). <dir>/.native tells the app the native renderer captured, so it says a restart brings them in
+static int pak_has(const uint8_t key[8]) {
+    pthread_once(&g_pak_once, pak_open); if (!g_pak) return -1;
+    size_t es = g_pak_ver >= 3 ? 44 : 32; uint32_t lo = 0, hi = g_pak_count;
+    while (lo < hi) { uint32_t m = (lo + hi) / 2; int c = memcmp(g_pak + 28 + es * (size_t)m, key, 8); if (!c) return 1; if (c < 0) lo = m + 1; else hi = m; }
+    return 0;
+}
+void nr_shader_seen(const uint8_t key[8], const void *control, const void *code, uint32_t ncode) {
+    static const char *dir; static int init, n; static uint8_t done[512][8]; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (!control || !code || !ncode || ncode >= (1u << 24)) return;
+    if (pak_has(key)) return;   // (in the pack, or no pack at all: a run from DM_SPV_DIR has nothing to add to)
+    pthread_mutex_lock(&mu);
+    if (!init) { dir = getenv("DM_NVN_CAPTURE"); if (dir && *dir) mkdir(dir, 0755); else dir = NULL; init = 1; }
+    int i = 0; while (i < n && memcmp(done[i], key, 8)) i++;
+    if (dir && i == n && n < 512) {   // 512 a run: a game that builds shaders without end does not fill the storage
+        memcpy(done[n++], key, 8);
+        char hex[17], p[1200], q[1200]; for (int k = 0; k < 8; k++) sprintf(hex + 2 * k, "%02x", key[k]);
+        struct stat st; snprintf(q, sizeof q, "%s/%s.code", dir, hex);
+        if (stat(q, &st)) {
+            FILE *f; snprintf(p, sizeof p, "%s/%s.ctl", dir, hex);
+            if ((f = fopen(p, "wb"))) { fwrite(control, 1, 0x880, f); fclose(f); }
+            snprintf(p, sizeof p, "%s/%s.code.tmp", dir, hex);
+            if ((f = fopen(p, "wb"))) { int ok = fwrite(code, 1, ncode, f) == ncode; ok &= !fclose(f); if (ok) rename(p, q); else unlink(p); }
+            snprintf(p, sizeof p, "%s/.native", dir); if ((f = fopen(p, "w"))) fclose(f);
+            NLOG("shader %s: not in the pack, saved for the app to translate (%s): it draws from the next start", hex, dir);
+        }
+    }
+    pthread_mutex_unlock(&mu);
+}
 
 // ---------- Programs ----------
 static uint32_t key_hash_p(nr_shader *const sh[6]) { uint64_t h = 1469598103934665603ull; for (int i = 0; i < 6; i++) { h ^= (uint64_t)(uintptr_t)sh[i]; h *= 1099511628211ull; h ^= h >> 29; } return (uint32_t)h; }
