@@ -758,6 +758,23 @@ static void device_profile(void) {
             *maker ? maker : "?", *model ? model : "unknown", force ? ", DM_PROFILE" : "", gb, g ? g : "default", an ? an : "default", tq ? tq : "full");
 }
 #include "quality_tier.h"   // the game-side quality settings by the phone's tier (tests/t_quality_tier.c)
+#include "calib.h"   // the performance calibration (menu: Calibrate performance; tests/t_calib.c)
+static int g_qt_tier = -1;   // the quality tier this run has (quality_tier below): what a calibration steps from
+static _Atomic int g_load_seen;   // a loading screen showed since the calibration's last window (nativeLoading)
+static void cal_key(char *k, size_t n) {   // what a calibration was measured on: the chip and the graphics driver (an update keeps it)
+    char model[PROP_VALUE_MAX] = ""; __system_property_get("ro.soc.model", model); const char *drv = getenv("DM_VK_DRIVER");
+    snprintf(k, n, "%s|%s", *model ? model : "?", drv && *drv ? drv : "stock");
+}
+// At start, before the chip's profile: a calibration for this chip and driver sets the quality tier, unless the player chose a Graphics level or a tier
+static void calib_apply(void) {
+    char p[1200], key[512]; snprintf(p, sizeof p, "%s/calibration.txt", g_files); cal_key(key, sizeof key);
+    int t = cal_load(p, key); if (t < 0) return;
+    const char *g = getenv("DM_GRAPHICS"), *q = getenv("DM_QUALITY_TIER");
+    if (q && *q) { fprintf(stderr, "boot: calibration says tier %s, but env.txt sets DM_QUALITY_TIER=%s: kept\n", qt_names[t], q); return; }
+    if (g && *g && strcmp(g, "auto")) { fprintf(stderr, "boot: calibration says tier %s, but the Graphics level is the player's (%s): kept\n", qt_names[t], g); return; }
+    setenv("DM_QUALITY_TIER", qt_names[t], 1);
+    fprintf(stderr, "boot: calibration: quality tier %s, as measured on this phone (calibration.txt)\n", qt_names[t]);
+}
 // After device_profile (DM_GRAPHICS is set by then): the chip's profile again (DM_PROFILE honoured), the memory and the Graphics level give the tier; its settings
 //   go in where the player left them unset (quality_tier.h). Read by the loader's start-up patches (loader.c galar_shadow_patch / galar_draw_patch, arc_quality,
 //   pal_quality)
@@ -770,6 +787,7 @@ static void quality_tier(void) {
     int f = qt_force(getenv("DM_QUALITY_TIER"));
     if (f == -1) { fprintf(stderr, "boot: quality tier off (DM_QUALITY_TIER=0): the game-side quality settings as chosen\n"); return; }
     int tier = f >= 0 ? f : qt_tier(p ? p->name : NULL, gb, getenv("DM_GRAPHICS"));
+    g_qt_tier = tier;
     int game = DM_PORT_ARCEUS ? QT_ARCEUS : DM_PORT_PALDEA ? QT_PALDEA : QT_GALAR;
     const char *la = getenv("DM_LITE_AUTO"); int lite = la && !strcmp(la, "1");
     struct qt_set q[24]; int n = qt_settings(game, tier, p && !strcmp(p->name, "sd8"), q); n += qt_engine_settings(tier, q + n); char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
@@ -1141,6 +1159,30 @@ static const char *thermal_text(char *buf, size_t n) {
     if (h10 == h10) snprintf(buf, n, "%s, headroom %.2f", v >= 0 && v <= 6 ? names[v] : "?", h10);
     else snprintf(buf, n, "%s, headroom now %.2f", v >= 0 && v <= 6 ? names[v] : "?", g_hr_v);
     return buf;
+}
+// The performance calibration's windows (nvn_frame.c tsummary, every 300 frames): calibrate.req (the menu) starts one; after calib.h's windows of play it writes
+//   calibration.txt (the next start's tier) and calibrate.done ("<tier before> <tier> <fps> <cpu> <gpu> <frame> <gpu known> <cpu bound>", GameActivity shows it)
+static struct calib g_cal; static int g_cal_on;
+void dm_calib_window(double cpu, double gpu, double frame) {
+    char req[1200]; snprintf(req, sizeof req, "%s/calibrate.req", g_files);
+    if (!g_cal_on) {
+        if (access(req, F_OK)) return;
+        unlink(req); memset(&g_cal, 0, sizeof g_cal); g_cal.warm = 1; g_cal_on = 1; atomic_store(&g_load_seen, 0);
+        fprintf(stderr, "[calib] started: about %d windows of play (300 frames each) from the next one, loads and heat left out\n", CAL_NEED); return; }
+    int loading = atomic_exchange(&g_load_seen, 0), th = -1;
+    { char tb[96]; if (!g_th_st) thermal_text(tb, sizeof tb); if (g_th_mgr && g_th_st) th = g_th_st(g_th_mgr); }
+    extern float nr_res_scale(void) __attribute__((weak)); double sc = nr_res_scale ? nr_res_scale() : 1;
+    int done = cal_add(&g_cal, cpu, gpu, frame, sc, loading, th);
+    fprintf(stderr, "[calib] window: CPU %.1f / GPU %.1f / frame %.1f ms (90th percentiles), scale %.2f%s%s: %d of %d\n", cpu, gpu, frame, sc,
+            loading ? ", a load: left out" : "", th >= 3 ? ", hot: left out" : "", g_cal.n, CAL_NEED);
+    if (!done) return;
+    int cur = g_qt_tier >= 0 ? g_qt_tier : QT_TOP; struct cal_res r = cal_decide(&g_cal, cur); g_cal_on = 0;
+    char p[1200], key[512]; snprintf(p, sizeof p, "%s/calibration.txt", g_files); cal_key(key, sizeof key);
+    int ok = cal_save(p, key, &r);
+    fprintf(stderr, "[calib] done: CPU %.1f / GPU %.1f%s / frame %.1f ms: tier %s -> %s, %d fps would hold%s (%s)\n", r.cpu, r.gpu, r.gpu_known ? "" : " (no GPU times)", r.frame,
+            qt_names[cur], qt_names[r.tier], r.fps, r.cpu_bound ? ", CPU-bound" : "", ok ? "saved" : "[RED] not saved");
+    snprintf(p, sizeof p, "%s/calibrate.done", g_files); FILE *f = fopen(p, "w");
+    if (f) { fprintf(f, "%d %d %d %.1f %.1f %.1f %d %d\n", cur, r.tier, r.fps, r.cpu, r.gpu, r.frame, r.gpu_known, r.cpu_bound); fclose(f); }
 }
 // When the phone counts as hot (heat_trig.h heat_check, one check every 5 s from graphics_auto / heat_guard): since 2026-11-24 three checks in a row of thermal
 //   status moderate or worse, or of the headroom now at 0.95 with the status raised, or of Adreno's GPU clock held under 60 %: one reading of the 10 s forecast
@@ -1812,6 +1854,7 @@ static void host_start(void) {
 #if !DM_PORT_ARCEUS   // (Sword / Shield's fps guard; Legends: Arceus has its own guard above and no such switches)
     lite_boot();   // (lighter shadows and draw distance, when the fps guard remembered this phone needs them)
 #endif
+    calib_apply();   // a calibration measured on this phone sets the tier (calib.h), unless the player chose one
     device_profile();   // the chip tier's defaults, under env.txt
     quality_tier();   // the game-side quality settings by that tier, under env.txt (quality_tier.h)
 #if DM_PORT_ARCEUS
@@ -2371,6 +2414,7 @@ JNIEXPORT jint JNICALL Java_com_nxnative_GameActivity_nativeLoading(JNIEnv *env,
             load_report(ls, nls, le, nle, e_t - l_t0, e_b - l_b0, e_r - l_r0); load_prof(0); wait_prof(0); quiet_since = 0; }
         load_boost(loading, t);
     }
+    if (loading) atomic_store(&g_load_seen, 1);   // (the calibration leaves out windows with a load)
     last_b = b; last_t = t; return loading;
 }
 // The host's front_run (main.c): the guest already runs on our big-stack host thread

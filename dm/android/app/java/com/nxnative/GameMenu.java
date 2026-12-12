@@ -798,6 +798,12 @@ public final class GameMenu {
             { "relaxed", t(a, "Fewer"), t(a, "Fewer: faster, the GPU stays busy; on Xclipse, Mali and PowerVR shadows may flicker") },
             { "full", t(a, "Every pass"), t(a, "Every pass: the safest picture, slower") } });
         // a frame capture for a bug report (nvn_vk.c, Frame capture): the engine reads capture.req (frames to wait, so the menu can be closed first) and writes the ZIP
+        // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
+        heading(a, t(a, "Calibration"));
+        action(a, t(a, "Calibrate performance"), t(a, "Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto."),
+               () -> { File d = GameSettings.dir(a); new File(d, "calibrate.done").delete();
+                       try (java.io.FileWriter w = new java.io.FileWriter(new File(d, "calibrate.req"))) { w.write("1"); } catch (IOException e) { }
+                       android.widget.Toast.makeText(a, t(a, "Calibrating: close the menu and play normally for about two minutes. The result shows when it's done."), android.widget.Toast.LENGTH_LONG).show(); });
         heading(a, t(a, "Bug reports"));
         action(a, t(a, "Capture a frame"), t(a, "Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue."),
                () -> { try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "capture.req"))) { w.write("90"); } catch (IOException e) { }

@@ -212,11 +212,41 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     // to set: the small cores only, the lowest priority, killed before the game when memory runs short (setup_game.py live_yield); one worker under 8 GB, two above;
     // none while the phone is hot, low on battery off the charger, or short of free memory (then the shader waits for the next start, as before)
     private volatile boolean liveOn = true;
+    // The performance calibration's result (android_main.c dm_calib_window writes calibrate.done: "<tier before> <tier> <fps> <cpu> <gpu> <frame> <gpu known> <cpu bound>",
+    //   tiers 0 high, 1 medium, 2 low): said in a dialog, with a restart when the quality changes (it is set at start)
+    private void calibrationDone(File dir) {
+        File f = new File(dir, "calibrate.done"); if (!f.exists()) return;
+        String l = null; try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) { l = r.readLine(); } catch (java.io.IOException e) { }
+        f.delete(); if (l == null) return;
+        String[] v = l.trim().split("\\s+"); if (v.length < 8) return;
+        int was, now, fps; double cpu, gpu; boolean gk, cb;
+        try { was = Integer.parseInt(v[0]); now = Integer.parseInt(v[1]); fps = Integer.parseInt(v[2]); cpu = Double.parseDouble(v[3]); gpu = Double.parseDouble(v[4]); gk = v[6].equals("1"); cb = v[7].equals("1"); }
+        catch (NumberFormatException e) { return; }
+        String[] q = { T.t(this, "High"), T.t(this, "Medium"), T.t(this, "Low") }; if (was < 0 || was > 2 || now < 0 || now > 2) return;
+        StringBuilder m = new StringBuilder();
+        if (gk) m.append(T.t(this, "Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).", String.format(java.util.Locale.ROOT, "%.0f", cpu), String.format(java.util.Locale.ROOT, "%.0f", gpu)));
+        else m.append(T.t(this, "This phone's GPU doesn't report its own time, so only frames that ran late could be judged."));
+        m.append("\n\n");
+        if (now > was) m.append(T.t(this, "Quality goes from %s to %s at the next start, for a steadier 30 fps.", q[was], q[now]));
+        else if (now < was) m.append(T.t(this, "This phone has room: quality goes from %s to %s at the next start.", q[was], q[now]));
+        else m.append(T.t(this, "%s quality suits this phone: nothing changes.", q[now]));
+        if (cb) m.append("\n\n").append(T.t(this, "The CPU is the limit on this phone, so lower graphics settings help it little."));
+        else if (gk && fps > 30) m.append("\n\n").append(T.t(this, "It could also hold about %d fps (Frame rate in the menu).", fps));
+        String g = GameSettings.get(this, "DM_GRAPHICS");
+        if (now != was && g != null && !g.isEmpty() && !g.equals("auto")) m.append("\n\n").append(T.t(this, "Your Graphics setting is your own choice and stays: set Graphics to Auto to use this."));
+        boolean restart = now != was;
+        runOnUiThread(() -> { if (isFinishing()) return;
+            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(T.t(this, "Calibration done")).setMessage(m.toString());
+            if (restart) b.setPositiveButton(T.t(this, "Restart now"), (d, w) -> GameMenu.restartNow(this)).setNegativeButton(T.t(this, "Later"), null);
+            else b.setPositiveButton(T.t(this, "OK"), null);
+            b.show(); });
+    }
     private void liveShaders() {
         File dir = GameSettings.dir(this), live = new File(dir, "live"), cap = new File(dir, "nvn_capture"); java.util.Set<String> tried = new java.util.HashSet<>();
         Thread t = new Thread(() -> {
             while (liveOn) {
                 try { Thread.sleep(10000); } catch (InterruptedException e) { return; }
+                calibrationDone(dir);
                 java.util.List<String> todo = SetupActivity.pendingCaptures(dir); todo.removeAll(tried); if (todo.isEmpty()) continue;
                 if (!liveRoom()) continue;
                 tried.addAll(todo);   // (once a run: a failure is left to the setup screen's next start)

@@ -474,6 +474,11 @@ static void tsummary(uint64_t frame) {
     }
     { extern int dm_ab_side(void) __attribute__((weak)); int ab = dm_ab_side ? dm_ab_side() : -1;   // (DM_AB: which side this window ran on; use a multiple of 300 frames)
       if (ab >= 0) LOG("[nvn] timing up to frame %llu (ab %d):%s", frame, ab, line); else LOG("[nvn] timing up to frame %llu:%s", frame, line); }
+    {   // the performance calibration (android_main.c dm_calib_window, calib.h): this window's 90th percentiles of the CPU work, the GPU (-1: none) and the frame
+        extern void dm_calib_window(double cpu, double gpu, double frame) __attribute__((weak));
+        if (dm_calib_window) { double p90[4] = { -1, -1, -1, -1 };
+            for (int k = 0; k < 4; k++) { unsigned n = g_tn[k] < TWIN ? g_tn[k] : TWIN; if (!n) continue; double v[TWIN]; memcpy(v, g_tw[k], n * sizeof *v); qsort(v, n, sizeof *v, dcmp); p90[k] = v[(n * 9) / 10 < n ? (n * 9) / 10 : n - 1]; }
+            dm_calib_window(p90[1], p90[3], p90[0]); } }
     double tgt = 1000.0 / mtl_fps_target();   // milliseconds one frame should take: 16.7 at 60 fps, 33.3 when the game itself asks for 30 (the over-time / dropped-frame counts below use it)
     { unsigned n = g_tn[0] < TWIN ? g_tn[0] : TWIN, over = 0; double v[TWIN];   // frame interval gets its own line (M1 baseline): number of frames longer than one frame period in this window and p99
       if (n) { memcpy(v, g_tw[0], n * sizeof *v); qsort(v, n, sizeof *v, dcmp); for (unsigned i = 0; i < n; i++) over += v[i] > tgt;
