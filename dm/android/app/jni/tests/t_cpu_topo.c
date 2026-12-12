@@ -63,6 +63,18 @@ int main(void) {
       CHECK(topo_bg(&p, B(0, 1, 2)) == 0xf, "quad core: one core left: background keeps all four"); }
     // no readings at all: nothing
     { long cap[4] = { 0 }, f[4] = { 0 }; topo_plan_t p = topo_plan(cap, f, 4); CHECK(p.uniform && !p.all, "nothing readable: uniform, no cores"); }
+    // the speed now (topo_speed), Galar #442: a Dimensity 8300 with its three A715s capped at 2.0 GHz under the A510s' 2.2 (capacities illustrative)
+    { long cap[] = { 280, 280, 280, 280, 960, 960, 960, 1024 }, fmax[] = { 2200000, 2200000, 2200000, 2200000, 3200000, 3200000, 3200000, 3350000 },
+           cur[] = { 2200000, 2200000, 2200000, 2200000, 2000000, 2000000, 2000000, 2700000 }, s[8];
+      topo_speed(cap, cur, fmax, s, 8);
+      CHECK(s[0] == 280000 && s[4] == 600000 && s[7] == 825313, "Dimensity 8300 capped: speeds 280000 / 600000 / 825313");
+      CHECK(s[4] > s[0] && s[7] > s[4], "the capped A715s still rank over the A510s");
+      long cur2[] = { 2200000, 2200000, 2200000, 2200000, 500000, 500000, 500000, 2700000 }; topo_speed(cap, cur2, fmax, s, 8);
+      CHECK(s[4] == 150000 && s[4] < s[0], "A715s held at 0.5 GHz: the A510s rank over them");
+      long cur3[] = { 2200000, 2200000, 2200000, 2200000, 4000000, 0, 2000000, 2700000 }; topo_speed(cap, cur3, fmax, s, 8);
+      CHECK(s[4] == 960000 && s[5] == 0, "a clock over the top one counts as the top; an offline core 0");
+      long cap2[] = { 280, 280, 280, 280, 0, 960, 960, 1024 }; topo_speed(cap2, cur, fmax, s, 8);
+      CHECK(s[0] == 2200000 && s[4] == 2000000, "a capacity missing: the clocks alone, as before"); }
     printf("%d of %d checks passed\n", checks - fails, checks);
     return fails != 0;
 }

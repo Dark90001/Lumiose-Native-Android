@@ -15,6 +15,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include "../../../host/cpu_roles.h"   // (thread roles by the phone's cores: pin_update)
+#include "../../../host/cpu_topo.h"   // (topo_speed: pin_update)
 #include <errno.h>
 #include <jni.h>
 #include <sys/resource.h>
@@ -1928,9 +1929,16 @@ static void pin_update(void) {
       int w[8], k = thr_frame_tids ? thr_frame_tids(w, 8) : 0;
       for (int i = 0; i < k; i++) { int seen = 0; for (int j = 0; j < nd; j++) seen |= done[j] == w[i];
           if (!seen && nd < 8) { done[nd++] = w[i]; DM_CPU_ROLE_TID(w[i], DM_ROLE_WORKER, 0); } } }
-    long top = 0, low = 0, f[32]; cpu_set_t set; CPU_ZERO(&set); int n = 0;
-    for (int c = 0; c < 32; c++) { char p[96]; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", c); FILE *fp = fopen(p, "r"); f[c] = 0;
-        if (fp) { if (fscanf(fp, "%ld", &f[c]) != 1) f[c] = 0; fclose(fp); } if (f[c] > top) top = f[c]; if (f[c] && (!low || f[c] < low)) low = f[c]; }
+    long top = 0, low = 0, f[32], cur[32]; cpu_set_t set; CPU_ZERO(&set); int n = 0;
+    static long cap[32], fmax[32]; static int capd;   // (fixed for the phone: read once)
+    if (!capd) { capd = 1; for (int c = 0; c < 32; c++) { char p[96]; FILE *fp;
+        snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpu_capacity", c); if ((fp = fopen(p, "r"))) { if (fscanf(fp, "%ld", &cap[c]) != 1) cap[c] = 0; fclose(fp); }
+        snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", c); if ((fp = fopen(p, "r"))) { if (fscanf(fp, "%ld", &fmax[c]) != 1) fmax[c] = 0; fclose(fp); } } }
+    for (int c = 0; c < 32; c++) { char p[96]; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", c); FILE *fp = fopen(p, "r"); cur[c] = 0;
+        if (fp) { if (fscanf(fp, "%ld", &cur[c]) != 1) cur[c] = 0; fclose(fp); } }
+    // each core by its speed now (cpu_topo.h topo_speed: capacity times the clock it may run at; Galar #442 / #453), not by its clock alone
+    topo_speed(cap, cur, fmax, f, 32);
+    for (int c = 0; c < 32; c++) { if (f[c] > top) top = f[c]; if (f[c] && (!low || f[c] < low)) low = f[c]; }
     if (!top) return;
     if (eco_want() && top != low) {   // (eco: the next cluster's clock as the top, when it has a core for each thread)
         long next = 0; int k = 0; for (int c = 0; c < 32; c++) if (f[c] && f[c] < top && f[c] > next) next = f[c];
@@ -1954,8 +1962,10 @@ static void pin_update(void) {
     //   after they started, so not always placed by hle_thread.c thread_main) on the worker cores, once each
     { uint32_t m = 0; for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &set)) m |= 1u << c;
       if (dm_cpu_roles_frame) dm_cpu_roles_frame(m); }
-    if (floor_ < top) fprintf(stderr, "[cpu] main threads on %d cores limited to %.2f-%.2f GHz (the fastest alone was fewer cores than threads)\n", n, floor_ / 1e6, top / 1e6);
-    else fprintf(stderr, "[cpu] main threads on %d core%s limited to %.2f GHz\n", n, n == 1 ? "" : "s", top / 1e6);
+    { long lo = 0, hi = 0; char cs[100]; size_t a = 0; cs[0] = 0;
+      for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &set)) { if (cur[c] > hi) hi = cur[c]; if (cur[c] && (!lo || cur[c] < lo)) lo = cur[c]; if (a + 4 < sizeof cs) a += (size_t)snprintf(cs + a, sizeof cs - a, a ? ",%d" : "%d", c); }
+      if (floor_ < top) fprintf(stderr, "[cpu] main threads on %d cores (%s) limited to %.2f-%.2f GHz (the fastest alone was fewer cores than threads)\n", n, cs, lo / 1e6, hi / 1e6);
+      else fprintf(stderr, "[cpu] main threads on %d core%s (%s) limited to %.2f GHz\n", n, n == 1 ? "" : "s", cs, hi / 1e6); }
 }
 // ---------- Performance hints (Android 13+): one session for the game's main thread and the presenting thread, told every frame how long the presenting thread
 // worked against the frame's period (nvn_vk.c mtl_present). That is what brings the fastest cores and higher clocks when the game needs them, and lower ones

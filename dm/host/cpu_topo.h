@@ -40,6 +40,15 @@ static inline topo_plan_t topo_plan(const long *cap, const long *fmax, int n) {
     p.worker = p.all & ~p.little; if (topo_count(p.worker) < 4) p.worker = p.all;
     return p;
 }
+// Each core's speed now, for the frame's two threads (android_main.c pin_update): its capacity scaled by the clock it may run at now (scaling_max_freq over
+//   cpuinfo_max_freq), the kernel's own model; the clock alone where any core with a clock lacks a capacity or a top clock. Galar #442 / #453, a Dimensity 8300
+//   (1 + 3 Cortex-A715, 4 Cortex-A510): MediaTek capped the three A715s under the A510s' 2.2 GHz, and by clock alone the frame went to the four little cores
+//   (30-45 ms of CPU a frame outdoors) while the A715s, still about twice as fast at that clock, took the shader builds. 0 for a core with no clock now (off)
+static inline void topo_speed(const long *cap, const long *cur, const long *fmax, long *out, int n) {
+    int use = 1; if (n > TOPO_MAX) n = TOPO_MAX;
+    for (int i = 0; i < n; i++) if (cur[i] > 0 && (cap[i] <= 0 || fmax[i] <= 0)) use = 0;
+    for (int i = 0; i < n; i++) out[i] = cur[i] <= 0 ? 0 : use ? (long)((long long)cap[i] * 1000 * (cur[i] < fmax[i] ? cur[i] : fmax[i]) / fmax[i]) : cur[i];
+}
 // the frame's two threads are on <frame> (0: not placed yet: the top cores stand in)
 static inline uint32_t topo_off_frame(uint32_t from, uint32_t all, uint32_t frame) { uint32_t m = from & ~frame; return topo_count(m) >= 2 ? m : topo_count(all & ~frame) >= 2 ? all & ~frame : all; }
 static inline uint32_t topo_bg(const topo_plan_t *p, uint32_t frame) { return topo_off_frame(p->all, p->all, frame ? frame : p->top); }
