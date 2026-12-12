@@ -502,6 +502,8 @@ void dm_driver_note(const char *text) {
 }
 // the native renderer lost the GPU (nr_core.c nr_device_lost, before the run ends): counted for the older-engine fallback; the player told when it switches
 void dm_nr_lost_note(void) { if (nr_fallback_lost(g_files)) notice("renderer", "The new renderer lost the GPU twice on this phone's own Mali driver, so the older engine is used from now on. An update, a driver package or DM_RENDERER=native in env.txt brings the new renderer back."); }
+// the native renderer could not back the game's memory pools on this driver (nr_core.c nr_pool_add): the next start uses the older engine (nr_fallback.h)
+void dm_nr_nopool_note(void) { if (nr_fallback_nopool(g_files)) notice("renderer", "The new renderer can't share the game's memory with this phone's GPU driver, so the older engine is used from the next start. Please close the game and open it again. An update or a driver package tries the new renderer again."); }
 static int mods_off(const char *mods) {   // every mod switched off; returns how many
     struct dirent **ents = NULL; int n = scandir(mods, &ents, NULL, alphasort), off = 0; if (n < 0) return 0;
     for (int i = 0; i < n; i++) { const char *nm = ents[i]->d_name; char a[1200], b[1200]; struct stat st; size_t l = strlen(nm);

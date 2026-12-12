@@ -487,7 +487,11 @@ void nr_pool_add(const void *mem, uint64_t size) {
         pthread_mutex_lock(&g_omu); own_reap(); pthread_mutex_unlock(&g_omu); }
     pool_tally("other", pool_route_name(), size);
     if (!N.host_import) { VkBuffer b; VkDeviceMemory dm; VkDeviceSize sh;
-        if (nr_pool_fd_add(mem, size, &b, &dm, &sh)) pool_put(mem, size, b, dm, sh, PK_FD); else NLOG("[RED] pool %p (%llu bytes): not backed: the GPU cannot read it", mem, (unsigned long long)size);
+        static int fd_ok;   // (pools backed this run: a phone whose route works never falls back over one pool it could not back)
+        if (nr_pool_fd_add(mem, size, &b, &dm, &sh)) { pool_put(mem, size, b, dm, sh, PK_FD); fd_ok++; }
+        else { NLOG("[RED] pool %p (%llu bytes): not backed: the GPU cannot read it", mem, (unsigned long long)size);
+            // (no route at all on this driver: the next start uses the older engine, android_main.c / nr_fallback.h; Galar #441, PowerVR BXM-8-256)
+            static int told; if (!fd_ok && !told && size >= (1u << 20)) { told = 1; extern void dm_nr_nopool_note(void) __attribute__((weak)); if (dm_nr_nopool_note) dm_nr_nopool_note(); } }
         return; }
     uintptr_t a = (uintptr_t)mem, al = N.import_align ? N.import_align : 4096, lo = a & ~(al - 1), hi = (a + size + al - 1) & ~(al - 1);
     VkMemoryHostPointerPropertiesEXT hp = { .sType = VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT };

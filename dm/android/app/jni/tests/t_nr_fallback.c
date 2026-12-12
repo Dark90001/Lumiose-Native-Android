@@ -66,7 +66,21 @@ int main(void) {
     nr_fallback_lost(D);
     CHECK(nr_fallback_lost(D) == 1, "an Immortalis counts as a Mali");
 
-    put("nr_lost", NULL); put("gpu.txt", NULL); rmdir(D);
+    // no way to back the game's memory pools (#441, PowerVR BXM-8-256): one start is enough, any GPU
+    put("nr_lost", NULL); put("nr_nopool", NULL); put("gpu.txt", "PowerVR BXM-8-256\n"); env("222", NULL, NULL);
+    CHECK(nr_fallback(D) == 0 && is("DM_RENDERER", NULL), "no marker: the native renderer");
+    CHECK(nr_fallback_nopool(D) == 1 && get("nr_nopool") && !strcmp(get("nr_nopool"), "stock|222\n"), "no pool route: marked for this driver and version (the player is told)");
+    CHECK(nr_fallback_nopool(D) == 0, "said once: a second note in the same version does not tell again");
+    env("222", NULL, NULL);
+    CHECK(nr_fallback(D) == 1 && is("DM_RENDERER", "old") && is("DM_NR_FALLBACK", "2"), "the next start: the older engine");
+    env("222", NULL, "native");
+    CHECK(nr_fallback(D) == 0 && is("DM_RENDERER", "native"), "a player's DM_RENDERER=native still wins");
+    env("223", NULL, NULL);
+    CHECK(nr_fallback(D) == 0 && is("DM_RENDERER", NULL) && !get("nr_nopool"), "an update: the native renderer again, the marker gone");
+    put("nr_nopool", "stock|223\n"); env("223", "turnip.zip", NULL);
+    CHECK(nr_fallback(D) == 0 && is("DM_RENDERER", NULL) && !get("nr_nopool"), "another driver: the native renderer again");
+
+    put("nr_lost", NULL); put("nr_nopool", NULL); put("gpu.txt", NULL); rmdir(D);
     printf("%d of %d checks passed\n", checks - fails, checks);
     return fails != 0;
 }

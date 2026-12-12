@@ -47,10 +47,36 @@ static void nr_fallback_good(const char *files) {
     char p[1200]; snprintf(p, sizeof p, "%s/nr_lost", files); unlink(p);
     fprintf(stderr, "boot: 10 min of play without a lost GPU: the native renderer's count starts over\n");
 }
+// The native renderer found no way to give the GPU the game's memory pools (nr_core.c nr_pool_add: no host-pointer import, and the driver's exported memory
+//   cannot be mapped over them): Galar #431 / #441, a PowerVR BXM-8-256 (MediaTek, Vulkan 1.1): the 216 MB pool "not backed", then a crash in the driver's
+//   own allocator from vkCreateGraphicsPipelines at every start. The older engine copies pools into GPU memory itself and needs neither route. One such start
+//   is enough (it is what the driver offers, not luck): <files>/nr_nopool, kept for this driver and app version, makes the next start use the older engine
+static int nr_fallback_nopool(const char *files) {   // 1 = written now (the caller tells the player)
+#ifdef DM_NATIVE_ONLY
+    (void)files; return 0;
+#endif
+    char p[1200], key[512], had[512] = ""; snprintf(p, sizeof p, "%s/nr_nopool", files); nrf_key(key, sizeof key);
+    FILE *f = fopen(p, "r"); if (f) { if (!fgets(had, sizeof had, f)) had[0] = 0; fclose(f); had[strcspn(had, "\r\n")] = 0; if (!strcmp(had, key)) return 0; }
+    f = fopen(p, "w"); if (!f) return 0; fprintf(f, "%s\n", key); fclose(f);
+    fprintf(stderr, "boot: the native renderer cannot give this GPU the game's memory: the next start uses the older engine\n");
+    return 1;
+}
+static int nrf_nopool(const char *files) {   // at start: 1 = the marker is for this driver and version (a stale one is removed)
+    char p[1200], key[512], had[512] = ""; snprintf(p, sizeof p, "%s/nr_nopool", files); nrf_key(key, sizeof key);
+    FILE *f = fopen(p, "r"); if (!f) return 0; if (!fgets(had, sizeof had, f)) had[0] = 0; fclose(f); had[strcspn(had, "\r\n")] = 0;
+    if (strcmp(had, key)) { unlink(p); fprintf(stderr, "boot: the no-pool-route fallback was for another driver or app version: the native renderer again\n"); return 0; }
+    return 1;
+}
 static int nr_fallback(const char *files) {
 #ifdef DM_NATIVE_ONLY
     (void)files; return 0;
 #endif
+    if (nrf_nopool(files)) {
+        const char *rr = getenv("DM_RENDERER");
+        if (rr && *rr) { fprintf(stderr, "boot: the native renderer could not back the game's memory on this driver, but env.txt sets DM_RENDERER=%s: kept\n", rr); return 0; }
+        setenv("DM_RENDERER", "old", 1); setenv("DM_NR_FALLBACK", "2", 1);
+        fprintf(stderr, "boot: the native renderer could not give this GPU the game's memory at the last start: the older engine draws this version (DM_RENDERER=native in env.txt, a driver package or an update tries the native renderer again)\n");
+        return 1; }
     int other, n = nrf_count(files, &other); char p[1200]; snprintf(p, sizeof p, "%s/nr_lost", files);
     if (other) { unlink(p); fprintf(stderr, "boot: the older-engine fallback was for another driver or app version: the native renderer again\n"); return 0; }
     if (n < NRF_AT) return 0;
