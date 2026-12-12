@@ -402,6 +402,18 @@ public final class GameMenu {
             { "off", t(a, "Full decode"), t(a, "Full decode: more memory, no conversion (Snapdragon is not affected either way)") } });
     }
     // settings only the older engine reads (nvn_vk.c): hidden while the native renderer draws, where they changed nothing (roadmap S5)
+    // Closes the app and opens it again a moment later (an alarm, as the process that asks for the start is the one that ends): the menu's Restart, and
+    //   android_main.c's restart_main when a start finds the native renderer cannot run on this phone (#452: the older engine from the next start, at once)
+    static void restartNow(Activity a) {
+        Intent i = a.getPackageManager().getLaunchIntentForPackage(a.getPackageName());
+        if (i != null) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(a, 317, i, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_CANCEL_CURRENT);
+            android.app.AlarmManager am = (android.app.AlarmManager) a.getSystemService(android.content.Context.ALARM_SERVICE);
+            if (am != null) am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pi);
+        }
+        a.finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid());
+    }
     static boolean oldEngine(Activity a) { String r = GameSettings.get(a, "DM_RENDERER"); return r != null && !r.isEmpty() && !"native".equals(r); }
     private static void controls(Activity a) {
         heading(a, t(a, "Controller"));

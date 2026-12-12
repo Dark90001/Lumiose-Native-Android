@@ -147,6 +147,23 @@ static void *open_menu_main(void *p) {
     (*vm)->DetachCurrentThread(vm);
     return NULL;
 }
+// The app closed and opened again (GameMenu.restartNow) when a start finds the native renderer cannot run here and the older engine is set for the next start
+//   (#452: a PowerVR BXM-8-256 kept drawing after the no-pool note and crashed in Android's own present code a minute later, before the notice could show)
+static void *restart_main(void *p) {
+    (void)p; JavaVM *vm = g_app->activity->vm; JNIEnv *e;
+    if ((*vm)->AttachCurrentThread(vm, &e, NULL)) return NULL;
+    fprintf(stderr, "boot: restarting now, so the older engine draws\n"); fflush(stderr);
+    jobject act = g_app->activity->clazz; jclass ac = (*e)->GetObjectClass(e, act);
+    jobject cl = (*e)->CallObjectMethod(e, act, (*e)->GetMethodID(e, ac, "getClassLoader", "()Ljava/lang/ClassLoader;"));
+    jclass clc = (*e)->FindClass(e, "java/lang/ClassLoader");
+    jclass gm = (jclass)(*e)->CallObjectMethod(e, cl, (*e)->GetMethodID(e, clc, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), (*e)->NewStringUTF(e, "com.nxnative.GameMenu"));
+    if ((*e)->ExceptionCheck(e) || !gm) { (*e)->ExceptionClear(e); fprintf(stderr, "[RED] restart: GameMenu class missing\n"); }
+    else { jmethodID m = (*e)->GetStaticMethodID(e, gm, "restartNow", "(Landroid/app/Activity;)V");
+           if ((*e)->ExceptionCheck(e) || !m) { (*e)->ExceptionClear(e); fprintf(stderr, "[RED] restart: GameMenu.restartNow missing\n"); }
+           else { (*e)->CallStaticVoidMethod(e, gm, m, act); if ((*e)->ExceptionCheck(e)) { (*e)->ExceptionDescribe(e); (*e)->ExceptionClear(e); } } }
+    (*vm)->DetachCurrentThread(vm);
+    return NULL;
+}
 // A one-line note over the game, by its key (nvn_vk.c's Mali white-screen check: front_note): com.nxnative.MaliLadder.note shows it, translated, as a toast. Called
 //   from the replay's thread; the Java call runs on a thread of its own (as open_menu_main) and front_note returns at once
 static void *note_main(void *p) {
@@ -503,7 +520,7 @@ void dm_driver_note(const char *text) {
 // the native renderer lost the GPU (nr_core.c nr_device_lost, before the run ends): counted for the older-engine fallback; the player told when it switches
 void dm_nr_lost_note(void) { if (nr_fallback_lost(g_files)) notice("renderer", "The new renderer lost the GPU twice on this phone's own Mali driver, so the older engine is used from now on. An update, a driver package or DM_RENDERER=native in env.txt brings the new renderer back."); }
 // the native renderer could not back the game's memory pools on this driver (nr_core.c nr_pool_add): the next start uses the older engine (nr_fallback.h)
-void dm_nr_nopool_note(void) { if (nr_fallback_nopool(g_files)) notice("renderer", "The new renderer can't share the game's memory with this phone's GPU driver, so the older engine is used from the next start. Please close the game and open it again. An update or a driver package tries the new renderer again."); }
+void dm_nr_nopool_note(void) { if (nr_fallback_nopool(g_files)) { pthread_t rt; if (!pthread_create(&rt, NULL, restart_main, NULL)) pthread_detach(rt); notice("renderer", "The new renderer can't share the game's memory with this phone's GPU driver, so the older engine is used from the next start. Please close the game and open it again. An update or a driver package tries the new renderer again."); } }
 static int mods_off(const char *mods) {   // every mod switched off; returns how many
     struct dirent **ents = NULL; int n = scandir(mods, &ents, NULL, alphasort), off = 0; if (n < 0) return 0;
     for (int i = 0; i < n; i++) { const char *nm = ents[i]->d_name; char a[1200], b[1200]; struct stat st; size_t l = strlen(nm);
@@ -1743,6 +1760,7 @@ static void host_start(void) {
     { pthread_t lt; if (!pthread_create(&lt, NULL, log_mirror, NULL)) pthread_detach(lt); }
     { pthread_t it; if (!pthread_create(&it, NULL, inspector_main, NULL)) pthread_detach(it); }   // the memory inspector (scan.req / peek.req)
     snprintf(p, sizeof p, "%s/env.txt", g_files); mali_env_migrate(p); env_file(p, "env", NULL, 0);
+    if (nr_fallback_compiler(g_files)) notice("renderer", "The new renderer crashed this phone's own Mali driver at two starts, so the older engine is used from now on. An update, a driver package or DM_RENDERER=native in env.txt brings the new renderer back.");
     nr_fallback(g_files);   // (after env.txt: a player's DM_RENDERER wins; before the native renderer becomes the default below)
     // The native renderer is the default (the owner's call, 2026-12-08): the game renderer (dm/gfx/gr, the game's own drawing functions recorded as Vulkan, no NVN)
     //   on the native renderer's device (dm/gfx/native). After env.txt, so a player's DM_RENDERER=old (or any value but native) keeps the NVN->Vulkan engine

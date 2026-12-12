@@ -57,6 +57,17 @@ int main(void) {
     env("214", NULL, "");
     CHECK(nr_fallback(D) == 1 && is("DM_RENDERER", "old"), "an empty DM_RENDERER (the menu's default) is not a choice");
 
+    // compiler crashes (nr_shader.c's marker): counted like lost GPUs, Mali on its own driver only, the marker always taken
+    put("nr_lost", NULL); put("gpu.txt", "Mali-G925-Immortalis MC11\n"); env("214", NULL, NULL);
+    CHECK(nr_fallback_compiler(D) == 0 && !get("nr_lost"), "no marker: nothing counted");
+    put("nr_compiler_crash", "1\n");
+    CHECK(nr_fallback_compiler(D) == 0 && !get("nr_compiler_crash") && !strcmp(get("nr_lost"), "1\nstock|214\n"), "a compiler crash: 1 counted, the marker taken");
+    CHECK(nr_fallback(D) == 0 && is("DM_RENDERER", NULL), "after one: still the native renderer (its pipeline skipped)");
+    put("nr_compiler_crash", "1\n"); env("214", NULL, NULL);
+    CHECK(nr_fallback_compiler(D) == 1 && nr_fallback(D) == 1 && is("DM_RENDERER", "old"), "the second: the older engine at this start");
+    put("nr_lost", NULL); put("gpu.txt", "Adreno (TM) 830\n"); put("nr_compiler_crash", "1\n"); env("214", NULL, NULL);
+    CHECK(nr_fallback_compiler(D) == 0 && !get("nr_compiler_crash") && !get("nr_lost"), "an Adreno: the marker taken, nothing counted");
+    put("gpu.txt", "Mali-G615 MC2\n"); put("nr_lost", "2\nstock|214\n");
     env("215", NULL, NULL);
     CHECK(nr_fallback(D) == 0 && is("DM_RENDERER", NULL) && !get("nr_lost"), "an update: the native renderer again, the count gone");
     put("nr_lost", "2\nstock|215\n"); env("215", "turnip.zip", NULL);

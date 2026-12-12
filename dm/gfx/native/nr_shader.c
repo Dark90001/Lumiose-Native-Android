@@ -611,10 +611,11 @@ static int pcache_path(char *out, size_t n) {
 // ---------- Pipelines that crashed the driver (Paldea #23 / #5, Lumiose #1: Qualcomm's shader compiler, libllvm-qgl CreateQGLCShader, at every start): the thread
 //   making a pipeline keeps its shaders' names; the crash handler (crash.c dm_crash_extra) adds them to nr_bad_pipelines.txt beside the pipeline cache, and later
 //   starts leave that pipeline out (its draws are skipped) instead of crashing in the same place again. Deleting the file, or DM_NR_BADPIPE=0, tries them again
-static __thread const char *t_bv, *t_bf; static char g_bad_path[1100]; static char g_bad[32][36]; static int g_nbad;
+static __thread const char *t_bv, *t_bf; static char g_bad_path[1100], g_cc_path[1100]; static char g_bad[32][36]; static int g_nbad;
 static void bad_load(void) {
     const char *pc = getenv("DM_VK_PCACHE"); const char *sl = pc ? strrchr(pc, '/') : NULL; if (!sl) return;
     { char b[64]; snprintf(g_bad_path, sizeof g_bad_path, "%.*s/%s.txt", (int)(sl - pc), pc, vkdrv_mark(b, sizeof b, "nr_bad_pipelines")); }   // (a driver package's crashes are its own: vk_driver_open.h)
+    snprintf(g_cc_path, sizeof g_cc_path, "%.*s/nr_compiler_crash", (int)(sl - pc), pc);   // (nr_fallback.h nr_fallback_compiler: counted with lost GPUs at the next start)
     const char *e = getenv("DM_NR_BADPIPE"); if (e && !strcmp(e, "0")) return;
     FILE *f = fopen(g_bad_path, "r"); char ln[80]; if (!f) return;
     while (g_nbad < 32 && fgets(ln, sizeof ln, f)) { ln[strcspn(ln, "\r\n")] = 0; if (*ln) { snprintf(g_bad[g_nbad++], sizeof g_bad[0], "%s", ln); NLOG("[RED] pipeline %s crashed the driver at an earlier start: left out (its draws skipped; DM_NR_BADPIPE=0 tries it)", ln); } }
@@ -650,6 +651,9 @@ void nr_crash_pipeline_note(void) {   // (from the crash handler: open / write o
     if (t_bv) bad_write(fd, t_bv, t_bf);
     else for (int i = 0; i < NBUSY; i++) { const char *v = atomic_load(&g_busy[i].v); if (v) bad_write(fd, v, atomic_load(&g_busy[i].f)); }
     close(fd);
+    // and a marker for the older-engine fallback (Arceus #192, a Mali-G925 on r49p1: the skip list learns one pipeline a start, and the next one crashed Arm's
+    //   compiler at the following start, so the game never got in; the older engine played on that phone before). nr_fallback.h counts it like a lost GPU
+    if (g_cc_path[0]) { int cf = open(g_cc_path, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (cf >= 0) { (void)!write(cf, "1\n", 2); close(cf); } }
 }
 static void pcache_open(void) {
     bad_load();

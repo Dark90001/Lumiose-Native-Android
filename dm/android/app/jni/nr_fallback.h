@@ -42,6 +42,20 @@ static int nr_fallback_lost(const char *files) {
             n == NRF_AT ? ": the next start uses the older engine" : n > NRF_AT ? "" : "; at 2 the older engine takes over");
     return n == NRF_AT;
 }
+// A run that crashed in the driver while the native renderer made a pipeline (nr_shader.c nr_crash_pipeline_note leaves <files>/nr_compiler_crash): the skip list
+//   leaves that pipeline out next time, but Arm's compiler can crash on the next one at the next start (Arceus #192, Mali-G925 r49p1; #187 / #190 / #193), so such a
+//   start also counts as a lost GPU: from the second one on, the older engine. Called at start, before nr_fallback. Returns 1 when this made the switch
+static int nr_fallback_compiler(const char *files) {
+    char p[1200]; snprintf(p, sizeof p, "%s/nr_compiler_crash", files);
+    if (access(p, F_OK)) return 0;
+    unlink(p);
+#ifdef DM_NATIVE_ONLY
+    return 0;
+#endif
+    if (!nrf_applies(files)) return 0;
+    fprintf(stderr, "boot: the last run crashed in the GPU driver's shader compiler while the native renderer made a pipeline: counted with lost GPUs\n");
+    return nr_fallback_lost(files);
+}
 static void nr_fallback_good(const char *files) {
     int other, n = nrf_count(files, &other); if (n <= 0 || n >= NRF_AT) return;
     char p[1200]; snprintf(p, sizeof p, "%s/nr_lost", files); unlink(p);
