@@ -339,7 +339,7 @@ final class DebugBundle {
         // GitHub cannot take a file through a link: the player has to attach the ZIP by hand, and many do not (Galar #340). So the crash's essentials go in the
         //   text itself (crashSummary: Android's crash record and the engine's own crash lines), cut until the whole link stays under GitHub's ~8 KB
         String name = zip != null ? zip.getName() : "debug-report.zip";
-        String head = "⚠️ ATTACH Download/" + name + " HERE (tap \"Paste, drop, or click to add files\" under this box). GitHub cannot add it for you.\n\n"
+        String head = "Please attach Download/" + name + " here: tap \"Paste, drop, or click to add files\" under this box. GitHub can't add it for you.\n\n"
                     + (crash ? "Last exit: " + lastExitLine(c) + "\n" : "");
         String sum = crash ? crashSummary(c) : "", logs = head;
         for (int keep = sum.length(); ; keep = keep * 3 / 4) {
