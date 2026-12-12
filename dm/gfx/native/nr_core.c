@@ -243,7 +243,11 @@ static void init_dev(void) {
     //   queueBuffer with the FIFO full, a vsync or more) no longer holds the lock every vkQueueSubmit takes: in Scarlet the game then waited 47 ms a frame on fences
     //   for work its GPU did in 18-20 (12-02, phone). DM_NR_PRESENT_QUEUE=0: one queue as before
     float prio[2] = { 1, 1 };
-    int two_q = qp[N.qf].queueCount >= 2; { const char *e = getenv("DM_NR_PRESENT_QUEUE"); if (e && !strcmp(e, "0")) two_q = 0; }
+    //   Not on Mali unless DM_NR_PRESENT_QUEUE=1: Arm's driver fails the present on the second queue (QueueSignalReleaseImageANDROID returns VK_TIMEOUT), Android
+    //   then drops the swapchain, and it was made again every few frames: 40 fps fell to an uneven 30 and the picture froze (Galar #439, Mali-G615, 12-12).
+    //   The older engine always presented on its one queue and ran on that phone
+    int two_q = qp[N.qf].queueCount >= 2, mali_q = N.props.vendorID == 0x13B5;
+    { const char *e = getenv("DM_NR_PRESENT_QUEUE"); if (e && !strcmp(e, "0")) two_q = 0; else if (mali_q && !(e && !strcmp(e, "1"))) two_q = 0; else mali_q = 0; }
     VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = N.qf, .queueCount = two_q ? 2 : 1, .pQueuePriorities = prio };
     VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &f2, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci, .enabledExtensionCount = nde, .ppEnabledExtensionNames = dext };
     if (!have_f2) { dci.pNext = NULL; dci.pEnabledFeatures = &f2.features; }   // (features the 1.0 way)
@@ -257,7 +261,7 @@ static void init_dev(void) {
     if (N.dynren && (!nrv.vkCmdBeginRendering || !nrv.vkCmdEndRendering)) { NLOG("[RED] dynamic rendering on, but the driver gave no vkCmdBeginRendering: render passes for every pass"); N.dynren = 0; }   // (#179: never a call through NULL)
     nrv.vkGetDeviceQueue(N.dev, N.qf, 0, &N.q); N.qpres = N.q;
     if (two_q) nrv.vkGetDeviceQueue(N.dev, N.qf, 1, &N.qpres);
-    NLOG("presents: %s", N.qpres != N.q ? "a queue of their own" : qp[N.qf].queueCount < 2 ? "the one queue (the family has one)" : "the one queue (DM_NR_PRESENT_QUEUE=0)");
+    NLOG("presents: %s", N.qpres != N.q ? "a queue of their own" : qp[N.qf].queueCount < 2 ? "the one queue (the family has one)" : mali_q ? "the one queue (Mali: its present on a second queue fails, #439; DM_NR_PRESENT_QUEUE=1: two)" : "the one queue (DM_NR_PRESENT_QUEUE=0)");
     if (N.maxpush && !nrv.vkGetPhysicalDeviceProperties2) N.maxpush = 0;   // (no properties 2: its limit can not be read, so no push descriptors)
     if (N.maxpush) { VkPhysicalDevicePushDescriptorPropertiesKHR pp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR };
         VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pp }; nrv.vkGetPhysicalDeviceProperties2(N.pd, &p2);
@@ -536,9 +540,19 @@ static uint64_t g_pre_up;   // (texture bytes in the current set-up command buff
 static pthread_mutex_t g_smu = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t g_nr_qmu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_nr_pqmu = PTHREAD_MUTEX_INITIALIZER;   // N.qpres when it is a queue of its own
+// A present on the second queue that fails as no present should (not out of date, not the surface lost: Arm's driver gives VK_TIMEOUT, #439) moves every later
+//   present to the submit queue: Android drops a swapchain whose present failed, so without this it was made again every few frames. The second queue stays for
+//   nr_queue_idle_all. Logged, with the first few failed presents of any kind (a debug report then shows why a swapchain was made again)
+static _Atomic int g_pq_off;
 VkResult nr_queue_present(const VkPresentInfoKHR *pi) {
-    pthread_mutex_t *m = N.qpres != N.q ? &g_nr_pqmu : &g_nr_qmu;
-    pthread_mutex_lock(m); VkResult r = nrv.vkQueuePresentKHR(N.qpres, pi); pthread_mutex_unlock(m); return r;
+    int two = N.qpres != N.q && !atomic_load(&g_pq_off);
+    pthread_mutex_t *m = two ? &g_nr_pqmu : &g_nr_qmu;
+    pthread_mutex_lock(m); VkResult r = nrv.vkQueuePresentKHR(two ? N.qpres : N.q, pi); pthread_mutex_unlock(m);
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
+        static _Atomic int said; if (atomic_fetch_add(&said, 1) < 8) NLOG("present failed (%d)%s", r, r == VK_ERROR_OUT_OF_DATE_KHR ? ": the swapchain is out of date" : "");
+        if (two && r != VK_ERROR_OUT_OF_DATE_KHR && r != VK_ERROR_SURFACE_LOST_KHR && !atomic_exchange(&g_pq_off, 1))
+            NLOG("[RED] the present on its own queue failed (%d): presents on the submit queue from now on (#439)", r); }
+    return r;
 }
 void nr_queue_idle_all(void) {
     pthread_mutex_lock(&g_nr_qmu); nrv.vkQueueWaitIdle(N.q); pthread_mutex_unlock(&g_nr_qmu);

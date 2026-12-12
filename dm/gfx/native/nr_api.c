@@ -350,6 +350,12 @@ static VkResult acquire(VkSemaphore sem, uint64_t timeout_ns, uint32_t *idx) {
         struct timespec ts = { 0, 500000 }; nanosleep(&ts, NULL);
     }
 }
+// the swapchain found out of date and made again: the first few said, then a count every 10 s while it keeps happening (#439: hundreds of remakes, none said why)
+static void sc_lost_note(const char *by) {
+    static int n; static uint64_t last, cnt; cnt++; uint64_t t = mono();
+    if (n < 6) { n++; NLOG("window: out of date (found by %s): swapchain made again", by); last = t; cnt = 0; }
+    else if (t - last >= 10000000000ull) { NLOG("window: out of date %llu times in %.0f s: swapchain made again each time", (unsigned long long)cnt, (t - last) / 1e9); last = t; cnt = 0; }
+}
 static void sc_drop(void) { present_drain(); present_lost_take(); swap_job(0, NULL, 0); VG.tgt = 0; }   // (a new swapchain starts its grid again, with its lead)   // (every present handed over has run or been dropped first)
 
 static int nr_pace(VkSwapchainKHR sc, VkPresentTimeGOOGLE *pt) {
@@ -421,7 +427,7 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
     }
     int srgb =x->fmt == VK_FORMAT_R8G8B8A8_SRGB || x->fmt == VK_FORMAT_B8G8R8A8_SRGB;
     pthread_mutex_lock(&g_wmu);
-    if (present_thread_on() && present_lost_take()) sc_drop();   // (a present found the swapchain out of date: remade below)
+    if (present_thread_on() && present_lost_take()) { sc_lost_note("a present"); sc_drop(); }   // (a present found the swapchain out of date: remade below)
     if (W.sc && (W.win != win || W.srgb != srgb)) sc_drop();
 #ifdef __ANDROID__
     // The window changed size under the same swapchain: back from a portrait home screen, the window is made portrait and then turns landscape. Android scales
@@ -437,7 +443,7 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
     uint64_t ta = pl_on() ? mono() : 0;
     uint32_t idx; VkResult r = pa ? pa_take(s, 1000000000ull, &idx, &asem) : acquire(W.acq[s], 1000000000ull, &idx);
     if (ta) pl_add(0, (mono() - ta) / 1e6);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) { sc_drop(); pthread_mutex_unlock(&g_wmu); return nr_last_fence(); }
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) { sc_lost_note(r == VK_ERROR_SURFACE_LOST_KHR ? "acquire (surface lost)" : "acquire"); sc_drop(); pthread_mutex_unlock(&g_wmu); return nr_last_fence(); }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { pthread_mutex_unlock(&g_wmu); return nr_last_fence(); }
     int32_t cx = 0, cy = 0, cw = (int32_t)x->w, ch = (int32_t)x->h; if (crop && crop[2] > 0 && crop[3] > 0) { cx = crop[0]; cy = crop[1]; cw = crop[2]; ch = crop[3];
         if (x->scaled) { float fx = nr_img_sx(x), fy = nr_img_sy(x); cx = (int32_t)(cx * fx + 0.5f); cy = (int32_t)(cy * fy + 0.5f); cw = (int32_t)(cw * fx + 0.5f); ch = (int32_t)(ch * fy + 0.5f); if (cw < 1) cw = 1; if (ch < 1) ch = 1; } }   // (resolution scale: the game's crop in the image's pixels)
