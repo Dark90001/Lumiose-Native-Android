@@ -114,15 +114,18 @@ int dm_guest_as_contains(uintptr_t a) { uintptr_t b = (uintptr_t)g_as; return g_
 static void *alias_windows_thread(void *arg);
 static void mem_init(void) {
     if (g_as) return;
-    // Placed so the alias region's first address past the SDK's node area (0x3e00000 after dm/tools/patch_nso.py's cut) is on a 1 GB boundary: the region allocator
+    // Placed so the alias region's first address past the SDK's node area (0x3e00000 after dm/tools/patch_nso.py's cut) lies just before a 1 GB boundary: the region allocator
     //   aligns a block of 1 GB or more to 1 GB, and Scarlet / Violet's 4 GB StandardAllocator block must fit in the 4.875 GB alias region. Wherever mmap happened to
     //   put the block, up to 1 GB went to that alignment; past 0.81 GB the block no longer fitted and nninitStartup aborted (Break at sdk+0x3cd970 from
-    //   main+0x167d558, exit 42): about one start in five, "crashes at launch a few times before working" (12-12). Reserved with 1 GB of slack, the rest given back
+    //   main+0x167d558, exit 42): about one start in five, "crashes at launch a few times before working" (12-12). A gap of exactly 0 failed too (every start on
+    //   the S25+: the block is not placed against the node area); 77 logged starts worked at gaps of 0.028 .. 0.782 GB, most at 0.24 .. 0.28 and 0.6 .. 0.75.
+    //   So the 1 GB boundary is put 0.25 GB past the node area. Reserved with 1 GB of slack, the rest given back
     //   (where the slack cannot be had, as on iOS past 6 GB: placed where mmap puts it, as before)
     {   const size_t gb = (size_t)1 << 30, node = 0x3e00000; uint8_t *r = mmap(NULL, RESERVE + gb, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
         if (r != MAP_FAILED) {
-            uintptr_t want = ((uintptr_t)r + 0x10000000 + node + gb - 1) & ~(uintptr_t)(gb - 1);
-            g_as = (uint8_t *)(want - node - 0x10000000);
+            const size_t gap = 0x10000000;   // (0.25 GB between the node area and the 1 GB boundary)
+            uintptr_t want = ((uintptr_t)r + 0x10000000 + node + gap + gb - 1) & ~(uintptr_t)(gb - 1);
+            g_as = (uint8_t *)(want - gap - node - 0x10000000);
             if (g_as > r) munmap(r, (size_t)(g_as - r));
             if (r + RESERVE + gb > g_as + RESERVE) munmap(g_as + RESERVE, (size_t)(r + RESERVE + gb - (g_as + RESERVE)));
         } else g_as = mmap(NULL, RESERVE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
