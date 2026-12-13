@@ -2469,6 +2469,12 @@ JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeCallPause(JNIEnv *en
     fprintf(stderr, "call: %s\n", on ? "the game paused" : "the game goes on");
     if (on) { dm_focus_set(3); dm_audio_suspend(1); } else if (atomic_load(&g_window)) { dm_focus_set(1); dm_audio_suspend(0); }
 }
+void dm_audio_gain(float g);   // (aaudio_unit.c)
+JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeAudioGain(JNIEnv *env, jclass c, jfloat g) {   // GameActivity.java audioOthers: another app speaks or listens
+    (void)env; (void)c; static float was = 1;
+    if (g != was) fprintf(stderr, "audio: game sound at %d %% (%s)\n", (int)(g * 100 + .5f), g <= 0 ? "another app is listening" : g < 1 ? "another app is speaking" : "back");
+    was = g; dm_audio_gain(g);
+}
 static void on_cmd(struct android_app *app, int32_t cmd) {
     switch (cmd) {
         case APP_CMD_INIT_WINDOW: atomic_store(&g_window, app->window); immersive(); host_start(); window_rate(app->window); break;   // (after host_start: env.txt and the Auto settings decide the rate)

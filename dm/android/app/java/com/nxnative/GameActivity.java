@@ -17,6 +17,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     private static native int nativeLoading();   // 1 while the game loads (android_main.c: a burst of its file reads)
     private static native long nativeFrames();   // frames the engine has presented (android_main.c), -1 before it draws
     private static native void nativeTrimMemory(int level);
+    private static native void nativeAudioGain(float g);   // (android_main.c -> aaudio_unit.c dm_audio_gain: the game's sound turned down while another app listens)
     private static native void nativeCallPause(boolean on);   // (android_main.c: the game paused, with its sound, while a call is on)   // (android_main.c -> nvn_vk.c nvn_vk_mem_pressure: the engine's caches given back)
     private InputManager im;
     static volatile boolean alive;   // the game runs in this process (SetupActivity: the app icon goes back to it rather than to the setup screen)
@@ -29,6 +30,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
               if (wm != null) { android.net.wifi.WifiManager.MulticastLock ml = wm.createMulticastLock("local play"); ml.setReferenceCounted(false); ml.acquire(); } } catch (Exception e) { }
         super.onCreate(b);
         callH.postDelayed(callPoll, 3000);
+        callH.postDelayed(this::audioOthersOn, 3000);
         // Android brings the task back after the process ended (recents, the launcher icon) straight into this activity, past the setup screen that translates the
         // shaders the game captured last time: hand over to it before there is a window (the engine starts with the window, android_main.c)
         //   (alive only after this: set before it, the setup screen took this finishing activity for a running game and sent the player back to it, round and round;
@@ -281,6 +283,38 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         boolean call = m == android.media.AudioManager.MODE_RINGTONE || m == android.media.AudioManager.MODE_IN_CALL || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
         if (call != callWas) { callWas = call; try { nativeCallPause(call); } catch (UnsatisfiedLinkError e) { } }
         callH.postDelayed(this, 1000); } };
+    // Another app listening for speech (the voice assistant, voice typing: a recording from the VOICE_RECOGNITION source, which Android lists for every app without a
+    //   permission): the game's sound is muted while it listens, so the assistant hears the player over the speaker, then held at 30 % for 6 s while it answers.
+    //   Recordings already on when the game started, and any that goes on for over a minute, are an always-on listener's: left alone, never a muted game. A screen
+    //   recording (media or the mic) is left alone too, so recordings keep the game's sound. Calls pause the game as before (callPoll). DM_AUDIO_OTHERS=0: off
+    private final java.util.Set<Integer> recOld = new java.util.HashSet<>(); private final java.util.Map<Integer, Long> recSince = new java.util.HashMap<>();
+    private float gainWas = 1; private long gainLow;
+    private void audioOthersOn() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (am == null || isFinishing() || recCb != null || "0".equals(GameSettings.get(this, "DM_AUDIO_OTHERS"))) return;
+        for (android.media.AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) recOld.add(r.getClientAudioSessionId());
+        am.registerAudioRecordingCallback(recCb = new android.media.AudioManager.AudioRecordingCallback() {
+            @Override public void onRecordingConfigChanged(java.util.List<android.media.AudioRecordingConfiguration> l) { audioOthers(); } }, callH);
+    }
+    private android.media.AudioManager.AudioRecordingCallback recCb;
+    private final Runnable audioOthersR = this::audioOthers;
+    private void audioOthers() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class); if (am == null) return;
+        long now = android.os.SystemClock.elapsedRealtime(); boolean listen = false; java.util.Set<Integer> on = new java.util.HashSet<>();
+        for (android.media.AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) {
+            int id = r.getClientAudioSessionId(); on.add(id);
+            if (r.isClientSilenced() || r.getClientAudioSource() != android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION || recOld.contains(id)) continue;
+            Long t = recSince.get(id); if (t == null) recSince.put(id, t = now);
+            if (now - t > 60_000) { recOld.add(id); continue; }   // (an always-on listener after all)
+            listen = true; }
+        recSince.keySet().retainAll(on); recOld.retainAll(on);
+        if (listen) gainLow = now + 6000;
+        float g = listen ? 0f : now < gainLow ? 0.3f : 1f;
+        if (g != gainWas) { gainWas = g; try { nativeAudioGain(g); } catch (UnsatisfiedLinkError e) { } }
+        callH.removeCallbacks(audioOthersR);
+        if (listen) callH.postDelayed(audioOthersR, 5000);   // (to see a minute go by)
+        else if (g < 1) callH.postDelayed(audioOthersR, gainLow - now + 50);   // (back to full after the answer)
+    }
     @Override protected void onPause() { gyroOff(); super.onPause(); }
     // Android short of memory, or the game off the screen: the engine gives back what it keeps only as a cache (nvn_vk.c mp_serve), so Android is less likely to end
     //   the game to get memory (4 / 6 GB phones). Since Android 14 only TRIM_MEMORY_UI_HIDDEN and _BACKGROUND reach an app; the engine also watches the phone's
@@ -330,7 +364,8 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     @Override protected void onStart() { super.onStart(); GameHold.hold(this, "game", true); }   // (the fast cores while on screen: GameHold)
     // (held until the game ends, not only while on screen: the game keeps playing in the background by default (android_main.c bg_play), and without the
     //   service Android counts it a cached app and kills it for its CPU use: S25+ 12-10, "EXCESSIVE CPU USAGE" a few minutes after another app came up)
-    @Override protected void onDestroy() { GameHold.hold(this, "game", false); liveOn = false; alive = false; if (im != null) im.unregisterInputDeviceListener(this); super.onDestroy(); }
+    @Override protected void onDestroy() { if (recCb != null) { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); if (am != null) am.unregisterAudioRecordingCallback(recCb); recCb = null; } callH.removeCallbacks(audioOthersR);
+        GameHold.hold(this, "game", false); liveOn = false; alive = false; if (im != null) im.unregisterInputDeviceListener(this); super.onDestroy(); }
     @Override public void onInputDeviceAdded(int id) { check(); }
     @Override public void onInputDeviceRemoved(int id) { check(); }
     @Override public void onInputDeviceChanged(int id) { check(); }
