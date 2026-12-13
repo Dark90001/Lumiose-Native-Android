@@ -561,7 +561,12 @@ static int paldea_fps_patch(module_t *m, uint64_t lim, int64_t p0, int64_t p1) {
     int bad = pfps_check(m->base, lim, m->text_end);
     for (int i = 0; i < PFPS_NCODE && bad < 0; i++) if (overlaps_rewrite(m, PFPS_CODE[i].off, 4, p0, p1)) bad = i;
     if (bad >= 0) { LOG("[RED] %s: 60 fps not applied: +%#llx differs from Scarlet / Violet 4.0.0's code or was rewritten; the game stays at its own 30", m->name,
-                        (unsigned long long)(bad < PFPS_NCODE ? PFPS_CODE[bad].off : PFPS_STEP)); return 0; }
+                        (unsigned long long)(bad < PFPS_NCODE ? PFPS_CODE[bad].off : PFPS_STEP));
+        // (12-12: a player's Dynamic FPS mod had rewritten +0x2b7a874; the rest still aimed at 60: the game's dynamic resolution judged against 16.67 ms down to its
+        //   lowest step, the native renderer's budget 16.7 ms with shadows every other frame (flicker), the fps guard at 720p chasing 60. With the patch out, everything
+        //   is judged at 30: the target written back to 30 for every later reader (pal_lua60, pal_quality, the renderer's budget), the guard told)
+        setenv("DM_FPS_TARGET", "30", 1); { extern void dm_fps60_lost(void) __attribute__((weak)); if (dm_fps60_lost) dm_fps60_lost(); }
+        LOG("%s: frame rate judged at 30 everywhere (dynamic resolution, render scale, fps guard), as the game runs", m->name); return 0; }
     pfps_write_code(m->base);
     dm_dyn_step = m->base + PFPS_STEP; dm_dynfps = 1;
     LOG("%s: up to 60 fps for Scarlet / Violet 4.0.0: present interval 1 (+%#x), the step the frame took in the game's frame-time table (+%#llx, 16.67 or 33.33 ms), "

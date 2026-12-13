@@ -300,6 +300,8 @@ static float g_user_cap = -1;   // the player's 3D render scale (the slider or t
 static float g_lvl_cap, g_lvl_cap0; static _Atomic int g_lvl_gen;
 static float display_cap(float c) { return display_mode() == 2 && display_galar() && c > 0.667f ? 0.667f : c; }
 static int g_fps_guard;   // (the fps guard's target: defined below with fps_guard_init; changed here when the frame rate is)
+static int g_fps60_lost;   // loader.c paldea_fps_patch: the 60 fps patch could not go in (a mod rewrote its code): the guard defends 30, the menu's 60 is held at 30
+void dm_fps60_lost(void) { g_fps60_lost = 1; if (g_fps_guard > 30) { g_fps_guard = 30; fprintf(stderr, "fps guard: now defends 30 fps (the 60 fps patch is not in)\n"); } }
 // the cheats the engine loaded (cheats.c dm_cheats_info), as bytes: names in a player's file need not be valid UTF-8, which NewStringUTF would abort on
 JNIEXPORT jbyteArray JNICALL Java_com_nxnative_GameMenu_nativeCheatInfo(JNIEnv *env, jclass c) {
     (void)c; char *dm_cheats_info(void); char *s = dm_cheats_info(); jsize n = s ? (jsize)strlen(s) : 0;
@@ -317,6 +319,7 @@ JNIEXPORT jboolean JNICALL Java_com_nxnative_GameMenu_nativeSetting(JNIEnv *env,
         int dyn = v && !strcmp(v, "dyn");
         { extern _Atomic int dm_fps_dyn __attribute__((weak)); if (&dm_fps_dyn) atomic_store(&dm_fps_dyn, dyn); }   // (the game step follows the hold: hle_nvn.c vstep_tick)
         int t = dyn ? 60 : v ? atoi(v) : 0; if (!v) { const char *a = getenv("DM_AUTO_FPS"); t = a && atoi(a) >= 60 ? 60 : 30; }   // (Auto: the phone profile's)
+        if (g_fps60_lost && t >= 60) t = 30;   // (the 60 fps patch is not in: the game runs at 30 whatever the menu says)
         if (g_fps_guard > 0 && (t == 30 || t == 60)) { g_fps_guard = dyn || t == 30 ? 30 : 60; fprintf(stderr, "fps guard: now defends %d fps%s\n", g_fps_guard, dyn ? " (Dynamic: 60 where the phone can, the picture kept)" : ""); }
         if (&dm_fps_live && __atomic_load_n(&dm_fps_live, __ATOMIC_RELAXED) && (t == 30 || t == 60)) {
             __atomic_store_n(&dm_fps_live, t, __ATOMIC_RELAXED); window_rate(atomic_load(&g_window));
