@@ -122,6 +122,7 @@ static VkDeviceSize g_host_align = 4096;
 static pthread_mutex_t g_qmu = PTHREAD_MUTEX_INITIALIZER;
 // Linux / Android pools: the driver's memory exported as a file descriptor and mapped a second time over the pool's pages (g_fdmap 1; -1 until the first pool tries it,
 // 0 when the driver has no such export or its mmap fails: then the mremap route below)
+static int g_pool_shadow;   // pools mirrored where neither import nor the fd / heap routes hold (DM_VK_POOL_SHADOW, vk_quirks.h Q_POOL_MIRROR: decided in mtl_init)
 static int g_fdmap = 0;   // queue submissions come from the submit thread and the present thread
 static VkExternalMemoryHandleTypeFlagBits g_fdtype = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;   // the fd route's handle type (mtl_init: a dma-buf where the driver exports one)
 // The heap route: a dma-buf from Android's own heap (/dev/dma_heap), mapped over the pool's pages and imported into the driver: for a driver that imports dma-bufs but
@@ -470,6 +471,10 @@ static void mtl_init_(void) {
         if (!why && !quirk_note(Q_IMPORT_MARK_OFF, quirk_default(Q_IMPORT_MARK_OFF, &g_gpuid), 0) && host_import_mark(0)) why = "a submission failed with it last time";
         if (why) { g_host_import = 0; VLOG("memory pools: host import off (%s): the driver's own memory backs the pools", why); }
     }
+    // Mirrored pools instead of the mremap route where the routes above and below do not hold: PowerVR by default (vk_quirks.h Q_POOL_MIRROR, Galar #462: moving
+    //   MediaTek's PowerVR mappings, on a kernel that refused MREMAP_DONTUNMAP, crashed every start in the driver); DM_VK_POOL_SHADOW=1 on any GPU, =0 moves them again
+    {   const char *sh = getenv("DM_VK_POOL_SHADOW");
+        g_pool_shadow = quirk_note(Q_POOL_MIRROR, sh && *sh ? atoi(sh) != 0 : quirk_default(Q_POOL_MIRROR, &g_gpuid), vkq_env_src("DM_VK_POOL_SHADOW")); }
 #ifdef __linux__
     // The fd route's handle type: a dma-buf where the driver exports buffers as one (Android's drivers: Mali refused opaque-fd buffers, #40; a dma-buf is mmap-able by definition,
     // an opaque fd need not be), else an opaque fd
@@ -841,7 +846,7 @@ static void mtl_init_(void) {
     }
     VLOG("Vulkan device %s (API %u.%u.%u, driver %#x): pools %s, depth clip control %d, custom border colours %d, vertex divisor %d, extended dynamic state 2 %d, BC textures %s",
          g_props.deviceName, VK_API_VERSION_MAJOR(g_props.apiVersion), VK_API_VERSION_MINOR(g_props.apiVersion), VK_API_VERSION_PATCH(g_props.apiVersion), g_props.driverVersion,
-         g_host_import ? "imported host memory" : "driver memory moved onto the pool (mremap)", g_clipctl, g_border, g_divisor, g_eds2,
+         g_host_import ? "imported host memory" : g_pool_shadow ? "mirrored where the driver's memory is not exported or imported" : "driver memory moved onto the pool (mremap)", g_clipctl, g_border, g_divisor, g_eds2,
          nvn_fmt_vk_transcode(0x46) ? "transcoded to ETC2 on upload" : nvn_fmt_vk_decode(0x46) ? "decoded on upload" : "sampled by the GPU");
     completion_start();
     dummies_init();
@@ -1160,7 +1165,7 @@ static void pool_back(pool_ent *out) {
     if (late) { nvn_dirty_freeze((void *)a, n, !g_host_import); if (g_host_import) nvn_dirty_release((void *)a, n); }
 #endif
 #ifdef __linux__
-    static int shadow_forced = -1; if (shadow_forced < 0) shadow_forced = getenv("DM_VK_POOL_SHADOW") && atoi(getenv("DM_VK_POOL_SHADOW"));
+    int shadow_forced = g_pool_shadow;
     // A freed pool's memory waiting for reuse is checked as a new allocation is (below): its mapping must still be readable and writable over the whole pool. Turnip
     //   (Adreno 660, #240) took such ranges back after 80 minutes of play, and the copy into one crashed (SIGSEGV in memcpy at a page-aligned address); one that is not
     //   usable is kept aside, never freed, and a new allocation made
@@ -1329,9 +1334,9 @@ static void pool_back(pool_ent *out) {
             if (tries >= 16) VDIE("memory pool %p+%#llx: no usable GPU memory mapping after %d tries", mem, (unsigned long long)size, tries + 1);
         }
         {   // mremap moves whole mappings: the driver's must start at p, be page-aligned, and end exactly after the pool
-            static int force = -1; if (force < 0) force = getenv("DM_VK_POOL_SHADOW") && atoi(getenv("DM_VK_POOL_SHADOW"));
+            int force = g_pool_shadow;
             if (force || ((uintptr_t)p & (getpagesize() - 1)) || vs != (uintptr_t)p || ve != (uintptr_t)p + n) {
-                static int said; if (!said++) VLOG("memory pools: %s: mirrored (pages the game writes copied in before each submission)", force ? "DM_VK_POOL_SHADOW" : "the driver's mappings are not whole mappings of their own");
+                static int said; if (!said++) VLOG("memory pools: %s: mirrored (pages the game writes copied in before each submission)", force ? (getenv("DM_VK_POOL_SHADOW") ? "DM_VK_POOL_SHADOW" : "this GPU's default (Q_POOL_MIRROR)") : "the driver's mappings are not whole mappings of their own");
                 e.shadow = p; atomic_fetch_add(&g_nshadow, 1);
                 if (!late && !nvn_dirty_tracked((void *)a, n)) { nvn_dirty_add_range((void *)a, n); e.tracked_here = 1; }
                 e.stamp = nvn_dirty_now(); nvn_dirty_protect((void *)a, n);   // later writes fault and get a newer generation; then the copy
