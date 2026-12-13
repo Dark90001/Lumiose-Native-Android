@@ -850,8 +850,16 @@ static uint64_t present_hold(uint64_t period, uint64_t *grid) {
     if (grid) *grid = g;
     return load_pace_period(load_pace_mode(), atomic_load(&g_ld_on), g, one);
 }
+// The present runs on the thread's own pthread stack, not the game's (hle_thread.c dm_on_thread_stack: vkAcquireNextImageKHR can attach the thread to Java; Arceus #194)
+static void present_texture(NVNqueue *q, NVNwindow *w, int idx);
+struct present_args { NVNqueue *q; NVNwindow *w; int idx; };
+static void *present_texture_on(void *p) { struct present_args *a = p; present_texture(a->q, a->w, a->idx); return NULL; }
 NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     NVN_WHERE();
+    void *dm_on_thread_stack(void *(*fn)(void *), void *a);   // hle_thread.c
+    struct present_args a = {q, w, idx}; dm_on_thread_stack(present_texture_on, &a);
+}
+static void present_texture(NVNqueue *q, NVNwindow *w, int idx) {
     (void)q; win_t *o = (win_t *)w; o->presents++;
     dm_fps_lock_tick(); dm_res_scale_tick(); dm_step_trace_present(t_sync_ns, t_acq_ns);
     if (dm_fps_state) { static int was; int c = fps_step_cap(); if (c != was) { LOG("[nvn] frame step cap %d → %d fps at present %llu%s", was, c, (unsigned long long)o->presents, c == 30 && was == 60 ? " (prerendered movie)" : ""); was = c; } }
