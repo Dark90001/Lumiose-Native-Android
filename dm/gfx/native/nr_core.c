@@ -254,7 +254,9 @@ static void init_dev(void) {
     //   Not on Mali unless DM_NR_PRESENT_QUEUE=1: Arm's driver fails the present on the second queue (QueueSignalReleaseImageANDROID returns VK_TIMEOUT), Android
     //   then drops the swapchain, and it was made again every few frames: 40 fps fell to an uneven 30 and the picture froze (Galar #439, Mali-G615, 12-12).
     //   The older engine always presented on its one queue and ran on that phone
-    int two_q = qp[N.qf].queueCount >= 2, mali_q = N.props.vendorID == 0x13B5;
+    //   Nor on Samsung's Xclipse: its present on the second queue failed with -1 and the game froze at frame 10, the GPU then declared lost (Arceus #199, Xclipse 940,
+    //   12-12). The gain was measured on Adreno only, so the second queue is Qualcomm's alone (Adreno, Turnip); every other GPU presents on the one queue, as the older engine
+    int two_q = qp[N.qf].queueCount >= 2, mali_q = N.props.vendorID != 0x5143;   // (mali_q: "not a GPU the second queue was measured on")
     { const char *e = getenv("DM_NR_PRESENT_QUEUE"); if (e && !strcmp(e, "0")) two_q = 0; else if (mali_q && !(e && !strcmp(e, "1"))) two_q = 0; else mali_q = 0; }
     VkDeviceQueueCreateInfo qci = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = N.qf, .queueCount = two_q ? 2 : 1, .pQueuePriorities = prio };
     VkDeviceCreateInfo dci = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &f2, .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci, .enabledExtensionCount = nde, .ppEnabledExtensionNames = dext };
@@ -269,7 +271,7 @@ static void init_dev(void) {
     if (N.dynren && (!nrv.vkCmdBeginRendering || !nrv.vkCmdEndRendering)) { NLOG("[RED] dynamic rendering on, but the driver gave no vkCmdBeginRendering: render passes for every pass"); N.dynren = 0; }   // (#179: never a call through NULL)
     nrv.vkGetDeviceQueue(N.dev, N.qf, 0, &N.q); N.qpres = N.q;
     if (two_q) nrv.vkGetDeviceQueue(N.dev, N.qf, 1, &N.qpres);
-    NLOG("presents: %s", N.qpres != N.q ? "a queue of their own" : qp[N.qf].queueCount < 2 ? "the one queue (the family has one)" : mali_q ? "the one queue (Mali: its present on a second queue fails, #439; DM_NR_PRESENT_QUEUE=1: two)" : "the one queue (DM_NR_PRESENT_QUEUE=0)");
+    NLOG("presents: %s", N.qpres != N.q ? "a queue of their own" : qp[N.qf].queueCount < 2 ? "the one queue (the family has one)" : mali_q ? "the one queue (not Adreno: Mali and Xclipse fail presents on a second queue, #439, Arceus #199; DM_NR_PRESENT_QUEUE=1: two)" : "the one queue (DM_NR_PRESENT_QUEUE=0)");
     if (N.maxpush && !nrv.vkGetPhysicalDeviceProperties2) N.maxpush = 0;   // (no properties 2: its limit can not be read, so no push descriptors)
     if (N.maxpush) { VkPhysicalDevicePushDescriptorPropertiesKHR pp = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PUSH_DESCRIPTOR_PROPERTIES_KHR };
         VkPhysicalDeviceProperties2 p2 = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &pp }; nrv.vkGetPhysicalDeviceProperties2(N.pd, &p2);
