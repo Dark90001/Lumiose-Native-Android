@@ -252,10 +252,12 @@ void grl_set_shader(void *o, const uint8_t *sh, uint32_t stagebits) {
     if (!sh) { s->shader = NULL; s->stages = (int32_t)STAGEBITS(stagebits); return; }
     s->shader = *(void *const *)(sh + 8); s->stages = (sh[1] & 1) ? (int32_t)STAGEBITS(stagebits) : *(const int32_t *)(sh + 4);
 }
-// +0x189d1e0: render targets (colour views' +8 = NVNtexture*, +0x10 = NVNtextureView*; kept as the view objects)
+// +0x189d1e0: render targets (colour views' +8 = NVNtexture*, +0x10 = NVNtextureView*; read now, not kept as the view objects: gr_cl.h grc_rt, Paldea #37)
 void grl_set_render_targets(void *o, int32_t n, void *const *color, const void *depth) {
     gr_list *l = rec(o); if (!l) return; grc_rt *r = PUT(l, GRC_RT, grc_rt);
-    memset(r, 0, sizeof *r); r->n = n < 8 ? n : 8; for (int i = 0; i < r->n; i++) r->color[i] = color ? color[i] : NULL; r->depth = depth;
+    memset(r, 0, sizeof *r); r->n = n < 8 ? n : 8;
+    for (int i = 0; i < r->n; i++) grc_rt_view(color ? color[i] : NULL, &r->color[i], r->cview[i], &r->has_cview[i]);
+    grc_rt_view(depth, &r->depth, r->dview, &r->has_dview);
 }
 // +0x189e060: viewports (nn::gfx ViewportStateInfo: x, y, w, h, min depth, max depth, 0x18 bytes each)
 void grl_set_viewports(void *o, int32_t first, int32_t n, const float *v) {

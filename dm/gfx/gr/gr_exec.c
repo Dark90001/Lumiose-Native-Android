@@ -248,6 +248,16 @@ static void set_rt_views(int n, const void *const *color, const void *depth) {
 #undef P_rt
     set_rt(&nrt);
 }
+// GRC_RT: the targets as recorded (gr_cl.h grc_rt: each view's texture and view bytes, read from the view objects when the game set them; read here, on the replay
+//   thread, a view object the game had finalized by then held 0xb4000000 at +0x10 and set_rt_views faulted on it: Paldea #37, Adreno 750, 1.1.6)
+_Static_assert(sizeof(view_t) == sizeof(((grc_rt *)0)->dview), "grc_rt keeps view_t's bytes");
+static void set_rt_rec(const grc_rt *r) {
+    p_set_rt nrt; memset(&nrt, 0, sizeof nrt);
+    nrt.n = r->n;
+    for (int i = 0; i < r->n && i < 8; i++) { nrt.color[i] = r->color[i]; if (r->has_cview[i]) { memcpy(&nrt.cview[i], r->cview[i], sizeof(view_t)); nrt.has_cview[i] = 1; } }
+    nrt.depth = r->depth; if (r->has_dview) { memcpy(&nrt.dview, r->dview, sizeof(view_t)); nrt.has_dview = 1; }
+    set_rt(&nrt);
+}
 
 // ---------- State from nn::gfx objects (layouts: galar-re/ghidra-out/gfl-gfx-api.md, the NVN backend's binds) ----------
 static void apply_raster(const uint8_t *rs) {   // +0 NVNpolygonState, +4 NVNmultisampleState, +0x20 units, +0x24 clamp, +0x28 factor, +0x2d flags
@@ -658,7 +668,7 @@ static void walk(const gr_list *l, int depth, gr_vk_cb *into, int state_only) {
         case GRC_END: return;
         case GRC_NEXT: { const uint8_t *nx; memcpy(&nx, a, 8); p = nx; continue; }
         case GRC_CALL: call(((const grc_call *)a)->list, depth, into, state_only); break;
-        case GRC_RT: { const grc_rt *r = a; if (!state_only) set_rt_views(r->n, r->color, r->depth); break; }
+        case GRC_RT: { const grc_rt *r = a; if (!state_only) set_rt_rec(r); break; }
         case GRC_VIEWPORT_SCISSOR: apply_vps(((const grc_obj *)a)->obj); break;
         case GRC_VIEWPORTS: { const grc_viewports *v = a; for (int i = 0; i < v->n && v->first + i < 16; i++) { memcpy(S.vp[v->first + i], v->v[i], 16); memcpy(S.dr[v->first + i], v->v[i] + 4, 8); }
             if (v->first + v->n > S.nvp) S.nvp = v->first + v->n; break; }

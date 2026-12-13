@@ -207,14 +207,14 @@ clear:
 // main+0x7f0fd0 ClearDepthStencil(DepthStencilView: +8 the NVNtexture, +0x10 its view; depth; stencil; mode 1 depth / 2 stencil / 3 both; range, unused): the object's
 //   +0xb0 is the NVNcommandBuffer as for the others. SetScissor(0, 0, 0x7fffffff, 0x7fffffff), SetRenderTargets(0 colour, the depth view), ClearDepthStencil(depth,
 //   depth mask: modes 1 / 3, stencil, stencil mask: 0 for mode 1, ~0 else); any other mode: the game's abort (main+0x343db20). The target and scissor stay set after
-//   (as NVN's). gr: GRC_SCISSOR, GRC_RT (the view object itself: gr_exec reads +8 / +0x10, as the game does here) and GRC_CLEAR_BOUND_DS
+//   (as NVN's). gr: GRC_SCISSOR, GRC_RT (the view's +8 / +0x10 read now, as the game does here: gr_cl.h grc_rt) and GRC_CLEAR_BOUND_DS
 void palg_clear_depth_stencil(uint8_t *o, const uint8_t *dsv, float depth, int32_t stencil, int32_t mode, const void *range) {
     (void)range; void *cb = PALG_CB(o);
     grc_scissor *sc = gr_nvn_put(cb, GRC_SCISSOR, sizeof *sc);
     if (sc) *sc = (grc_scissor){ 0, 0, 0x7fffffff, 0x7fffffff };
     else NVNCALL(PGV_SCISSOR, nvnCommandBufferSetScissor, void (*)(void *, int32_t, int32_t, int32_t, int32_t))(cb, 0, 0, 0x7fffffff, 0x7fffffff);
     grc_rt *rt = gr_nvn_put(cb, GRC_RT, sizeof *rt);
-    if (rt) { memset(rt, 0, sizeof *rt); rt->n = 0; rt->depth = dsv; }
+    if (rt) { memset(rt, 0, sizeof *rt); rt->n = 0; grc_rt_view(dsv, &rt->depth, rt->dview, &rt->has_dview); }
     else NVNCALL(PGV_SET_RT, nvnCommandBufferSetRenderTargets, void (*)(void *, int32_t, const void *, const void *, const void *, const void *))
         (cb, 0, NULL, NULL, *(void *const *)(dsv + 8), *(void *const *)(dsv + 0x10));
     uint32_t dm; int32_t smask;
@@ -245,11 +245,12 @@ void palg_set_line_width(uint8_t *o, float w) {
     if (g) g->w = w; else NVNCALL(PGV_LINE_WIDTH, nvnCommandBufferSetLineWidth, void (*)(void *, float))(cb, w);
 }
 // main+0xb6cfb4 SetRenderTargets(n, ColorTargetView *[n], DepthStencilView *): +8 each view's NVNtexture, +0x10 its NVNtextureView (NULL views leave both NULL);
-//   the game keeps 8 of each on its stack. gr: GRC_RT with the view objects (gr_exec reads the same +8 / +0x10)
+//   the game keeps 8 of each on its stack. gr: GRC_RT with the same +8 / +0x10 read now (gr_cl.h grc_rt: a view object may be gone when the list runs, Paldea #37)
 void palg_set_render_targets(uint8_t *o, int32_t n, const uint8_t *const *cv, const uint8_t *dsv) {
     void *cb = PALG_CB(o);
     grc_rt *g = n >= 0 && n <= 8 ? gr_nvn_put(cb, GRC_RT, sizeof *g) : NULL;
-    if (g) { memset(g, 0, sizeof *g); g->n = n; for (int32_t i = 0; i < n; i++) g->color[i] = cv[i]; g->depth = dsv; return; }
+    if (g) { memset(g, 0, sizeof *g); g->n = n; for (int32_t i = 0; i < n; i++) grc_rt_view(cv[i], &g->color[i], g->cview[i], &g->has_cview[i]);
+        grc_rt_view(dsv, &g->depth, g->dview, &g->has_dview); return; }
     const void *tex[8] = { 0 }, *view[8] = { 0 };
     for (int32_t i = 0; i < n && i < 8; i++) if (cv[i]) { tex[i] = *(void *const *)(cv[i] + 8); view[i] = *(void *const *)(cv[i] + 0x10); }
     NVNCALL(PGV_SET_RT, nvnCommandBufferSetRenderTargets, void (*)(void *, int32_t, const void *const *, const void *const *, const void *, const void *))
