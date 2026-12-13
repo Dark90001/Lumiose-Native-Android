@@ -316,7 +316,7 @@ uintptr_t gate_host_stack(uintptr_t sp) {
 }
 // Host code the game calls straight through a function pointer (the NVN table: no gate in between) runs on the game's stack, which is guest memory, not the
 //   thread's pthread stack. Android's runtime aborts a thread it attaches whose stack pointer is outside its pthread stack, and vkAcquireNextImageKHR can attach
-//   the presenting thread: while it waits for a free buffer, BLASTBufferQueue's release callback calls into Java (Arceus #194, Pixel 10 / Android 16: RenderWorker,
+//   the presenting thread: while it waits for a free buffer, BLASTBufferQueue's release callback calls into Java (Arceus #194, Pixel 11 Pro Fold: RenderWorker,
 //   art::Thread::InitStack "FindStackTop() > GetStackEnd()"). dm_on_thread_stack runs fn(a) on the gates' span of the pthread stack instead when the caller is on
 //   the game's stack; the span is free then, as the only switch onto the game's stack is dm_thread_enter. Otherwise (a host thread, already on the span, the main
 //   thread) fn runs where it is. DM_PRESENT_HOST_STACK=0: always where it is
