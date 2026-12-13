@@ -996,9 +996,12 @@ static void res_request(float f) {   // (a new scale wanted: made ahead, swapped
 // The automatic scale: the GPU's time per frame (nr_core.c) against the frame's budget (DM_FPS_TARGET: 30 or 60, DM_NR_RES_BUDGET=<ms> overrides), judged every
 // 2 s of frames: above 90 % of the budget a step down; below 60 % (and below 80 % once the step up's extra pixels are counted) for 6 s a step up. Steps of 10 %
 // The first step down is the shadow maps drawn every other frame (gr_exec.c shadow_skip: Sword / Shield's 1024 x 1024 map was 4.2 ms of a 25 ms frame on a hot
-// S25+, 12-06), before any pixels go; on the way up, the last step is the shadows every frame again. DM_NR_SHADOW_HALF=0: never; =1: always (a test)
+// S25+, 12-06), before any pixels go; on the way up, the last step is the shadows every frame again. Only with DM_NR_SHADOW_HALF=auto (=1: always, a test):
+//   off by default since 12-13. Sword / Shield fit their shadow cascades to the camera, so a skipped frame lit the scene with the frame before's map under this
+//   frame's matrices: shadow edges and self-shadowing jumped every other frame while moving (Galar #456 #461 Mali-G715, #465 Mali-G57 at 11 fps, #466
+//   Adreno 619: 'flickers, sometimes stronger, sometimes none', as the step came and went with the GPU's load). The scale steps the resolution instead
 static const float RES_STEPS[] = { 1.0f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.33f, 0.25f };
-static int shadow_half_mode(void) { static int m = -2; if (m == -2) { const char *e = getenv("DM_NR_SHADOW_HALF"); m = !e || !*e || !strcmp(e, "auto") ? -1 : atoi(e) ? 1 : 0; } return m; }
+static int shadow_half_mode(void) { static int m = -2; if (m == -2) { const char *e = getenv("DM_NR_SHADOW_HALF"); m = e && !strcmp(e, "auto") ? -1 : e && *e && atoi(e) ? 1 : 0; } return m; }
 int nr_shadow_half(void) { int m = shadow_half_mode(); return m >= 0 ? m : g_shadow_half; }   // (gr_exec.c: the shadow maps every other frame now)
 double nr_gpu_last_ms(void);
 // The phone's heat narrows the budget (android_main.c heat_now, every 5 s: Android's headroom, 1.0 = throttling): a phone at 60-90 % of the budget never stepped
