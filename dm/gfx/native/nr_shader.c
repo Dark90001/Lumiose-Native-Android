@@ -611,15 +611,23 @@ static int pcache_path(char *out, size_t n) {
 // ---------- Pipelines that crashed the driver (Paldea #23 / #5, Lumiose #1: Qualcomm's shader compiler, libllvm-qgl CreateQGLCShader, at every start): the thread
 //   making a pipeline keeps its shaders' names; the crash handler (crash.c dm_crash_extra) adds them to nr_bad_pipelines.txt beside the pipeline cache, and later
 //   starts leave that pipeline out (its draws are skipped) instead of crashing in the same place again. Deleting the file, or DM_NR_BADPIPE=0, tries them again
-static __thread const char *t_bv, *t_bf; static char g_bad_path[1100], g_cc_path[1100]; static char g_bad[32][36]; static int g_nbad;
+// The whole file is taken (Arceus #205): it only grows (each crash appends what was being built, up to NBUSY names when a driver's compiler thread crashed), and
+//   only its first 32 lines were read, so once a phone had crashed often enough the newest names, the pipelines it had just crashed on, were never skipped again
+static __thread const char *t_bv, *t_bf; static char g_bad_path[1100], g_cc_path[1100]; static char (*g_bad)[36]; static int g_nbad;
 static void bad_load(void) {
     const char *pc = getenv("DM_VK_PCACHE"); const char *sl = pc ? strrchr(pc, '/') : NULL; if (!sl) return;
     { char b[64]; snprintf(g_bad_path, sizeof g_bad_path, "%.*s/%s.txt", (int)(sl - pc), pc, vkdrv_mark(b, sizeof b, "nr_bad_pipelines")); }   // (a driver package's crashes are its own: vk_driver_open.h)
     snprintf(g_cc_path, sizeof g_cc_path, "%.*s/nr_compiler_crash", (int)(sl - pc), pc);   // (nr_fallback.h nr_fallback_compiler: counted with lost GPUs at the next start)
     const char *e = getenv("DM_NR_BADPIPE"); if (e && !strcmp(e, "0")) return;
     FILE *f = fopen(g_bad_path, "r"); char ln[80]; if (!f) return;
-    while (g_nbad < 32 && fgets(ln, sizeof ln, f)) { ln[strcspn(ln, "\r\n")] = 0; if (*ln) { snprintf(g_bad[g_nbad++], sizeof g_bad[0], "%s", ln); NLOG("[RED] pipeline %s crashed the driver at an earlier start: left out (its draws skipped; DM_NR_BADPIPE=0 tries it)", ln); } }
+    int cap = 0, lines = 0;
+    while (fgets(ln, sizeof ln, f)) { ln[strcspn(ln, "\r\n")] = 0; if (!*ln) continue; lines++;
+        int dup = 0; for (int i = 0; i < g_nbad && !dup; i++) dup = !strcmp(g_bad[i], ln); if (dup) continue;   // (a name written at more than one crash)
+        if (g_nbad == cap) { int nc = cap ? cap * 2 : 64; void *nb = nc <= 4096 ? realloc(g_bad, (size_t)nc * sizeof *g_bad) : NULL; if (!nb) break; g_bad = nb; cap = nc; }
+        snprintf(g_bad[g_nbad++], sizeof g_bad[0], "%s", ln);
+        if (g_nbad <= 16) NLOG("[RED] pipeline %s crashed the driver at an earlier start: left out (its draws skipped; DM_NR_BADPIPE=0 tries it)", ln); }
     fclose(f);
+    if (g_nbad > 16) NLOG("[RED] %d pipelines in all crashed the driver at earlier starts (%d lines in %s): left out", g_nbad, lines, g_bad_path);
 }
 static int bad_pipe(const char *v, const char *f) {
     char k[36]; snprintf(k, sizeof k, "%s %s", v ? v : "-", f ? f : "-");
