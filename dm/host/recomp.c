@@ -69,11 +69,15 @@ static uint64_t *g_stats, *g_fpcr_traps; static int g_lib_v2;
 int g_recomp_on;
 
 // ---------- stacks: each thread's C side runs on a recompiled-code stack of its own; while that code is inside a native call, a nested entry continues below
+__attribute__((weak)) uintptr_t dm_thread_recomp_stack(void);   // hle_thread.c (unit tests link without it)
 static __thread uintptr_t t_top, t_inuse;   // (the stack's top; where it is in use down to, 0 when not inside a native call)
 enum { RSTACK = 4 << 20 };
 uintptr_t recomp_host_stack(uintptr_t sp) {
     (void)sp;
     if (t_inuse) return (t_inuse - 256) & ~(uintptr_t)15;
+    // a guest thread's own pthread stack below the gates' span (hle_thread.c dm_thread_recomp_stack: Android's runtime aborts a thread it attaches outside its
+    //   pthread stack, Arceus #194); a mapping of its own on other threads
+    if (!t_top && dm_thread_recomp_stack) t_top = dm_thread_recomp_stack();
     if (!t_top) { uint8_t *s = mmap(NULL, RSTACK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0); if (s == MAP_FAILED) die("recomp: stack");
         mprotect(s, 16384, PROT_NONE); t_top = (uintptr_t)(s + RSTACK); }   // (a guard page at the bottom)
     return t_top;
