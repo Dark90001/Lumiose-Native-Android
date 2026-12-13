@@ -122,26 +122,58 @@ static void img_raw(nr_img *x) {
     nrv.vkDestroyBuffer(N.dev, rb, NULL); nrv.vkFreeMemory(N.dev, mem, NULL);
 }
 
+// the channels of the formats the stats read: n channels of bits each (packed: 0, read below), 0 not read
+static int stat_fmt(VkFormat f, int *nch, int *bits) {
+    switch ((int)f) {
+    case VK_FORMAT_R8_UNORM: case VK_FORMAT_R8_UINT: *nch = 1; *bits = 8; return 1;
+    case VK_FORMAT_R8G8_UNORM: case VK_FORMAT_R8G8_UINT: *nch = 2; *bits = 8; return 1;
+    case VK_FORMAT_R8G8B8A8_UNORM: case VK_FORMAT_R8G8B8A8_SRGB: case VK_FORMAT_R8G8B8A8_UINT: case VK_FORMAT_B8G8R8A8_UNORM: case VK_FORMAT_B8G8R8A8_SRGB: *nch = 4; *bits = 8; return 1;
+    case VK_FORMAT_R16_SFLOAT: case VK_FORMAT_R16_UNORM: case VK_FORMAT_R16_UINT: *nch = 1; *bits = 16; return 1;
+    case VK_FORMAT_R16G16_SFLOAT: case VK_FORMAT_R16G16_UNORM: case VK_FORMAT_R16G16_UINT: *nch = 2; *bits = 16; return 1;
+    case VK_FORMAT_R16G16B16A16_SFLOAT: case VK_FORMAT_R16G16B16A16_UNORM: case VK_FORMAT_R16G16B16A16_UINT: *nch = 4; *bits = 16; return 1;
+    case VK_FORMAT_R32_SFLOAT: case VK_FORMAT_R32_UINT: *nch = 1; *bits = 32; return 1;
+    case VK_FORMAT_B10G11R11_UFLOAT_PACK32: case VK_FORMAT_A2B10G10R10_UNORM_PACK32: *nch = 4; *bits = 0; return 1;
+    default: return 0; }
+}
 static void img_stats(nr_img *x, void *u) {
-    (void)u; if (getenv("DM_NR_RAW")) { img_raw(x); return; }
-    if (getenv("DM_NR_IMGLIST")) NLOG("img %p %ux%ux%u L%u lv%u fmt %d gpu %d up %d", (const void *)x->mem, x->w, x->h, x->depth, x->layers, x->levels, x->fmt, x->gpu, x->uploaded);
+    int live = u != NULL;   // (DM_NR_IMGSTATS_AT: only images the GPU drew into, 64 wide at least)
+    if (!live && getenv("DM_NR_RAW")) { img_raw(x); return; }
+    if (!live && getenv("DM_NR_IMGLIST")) NLOG("img %p %ux%ux%u L%u lv%u fmt %d gpu %d up %d", (const void *)x->mem, x->w, x->h, x->depth, x->layers, x->levels, x->fmt, x->gpu, x->uploaded);
     if (!x->img || x->samples > 1 || x->is3d) return;
-    int dep = (x->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) != 0;
-    int bpe = x->fmt == VK_FORMAT_R16G16B16A16_UINT || x->fmt == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : x->fmt == VK_FORMAT_R8G8B8A8_UNORM || x->fmt == VK_FORMAT_R8G8B8A8_SRGB || x->fmt == VK_FORMAT_B10G11R11_UFLOAT_PACK32 || dep ? 4 : 0;
-    if (!bpe) return;
+    if (live && (!x->gpu || x->w < 64)) return;
+    int dep = (x->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) != 0, nch = 1, bits = 32;
+    if (dep) { if (x->fmt == VK_FORMAT_D16_UNORM) bits = 16; } else if (!stat_fmt(x->fmt, &nch, &bits)) return;
+    int bpe = dep ? bits / 8 : bits ? nch * bits / 8 : 4;
     VkDeviceSize n = (VkDeviceSize)x->w * x->h * bpe; void *map; VkDeviceMemory mem;
     VkBuffer rb = nr_buf_make(n, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &map, &mem);
+    if (!rb) return;
     VkCommandBuffer cb = nr_once_begin();
     VkBufferImageCopy rg = { .imageSubresource = { dep ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, .imageExtent = { x->w, x->h, 1 } };
     nrv.vkCmdCopyImageToBuffer(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, rb, 1, &rg); nr_once_end(cb);
     uint64_t nz[4] = {0}, sum[4] = {0}; uint32_t mx[4] = {0}; const uint8_t *p = map;
-    for (VkDeviceSize i = 0; i < (VkDeviceSize)x->w * x->h; i++) for (int c = 0; c < 4; c++) {
-        uint32_t v = dep ? (c ? 0 : (((const uint32_t *)p)[i] >> 8)) : bpe == 8 ? ((const uint16_t *)p)[i * 4 + c] : x->fmt == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? (c < 3 ? (((const uint32_t *)p)[i] >> (c == 0 ? 0 : c == 1 ? 11 : 22)) & (c == 2 ? 0x3ff : 0x7ff) : 0) : p[i * 4 + c];
+    for (VkDeviceSize i = 0; i < (VkDeviceSize)x->w * x->h; i++) for (int c = 0; c < nch; c++) {
+        uint32_t v;
+        if (dep) v = bits == 16 ? ((const uint16_t *)p)[i] : x->fmt == VK_FORMAT_D32_SFLOAT || x->fmt == VK_FORMAT_D32_SFLOAT_S8_UINT ? ((const uint32_t *)p)[i] : ((const uint32_t *)p)[i] & 0xffffff;
+        else if (!bits) { uint32_t w = ((const uint32_t *)p)[i];   // (packed: B10G11R11 r 11 g 11 b 10; A2B10G10R10 r g b 10, a 2)
+            v = x->fmt == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? (c == 3 ? 0 : (w >> (c == 0 ? 0 : c == 1 ? 11 : 22)) & (c == 2 ? 0x3ff : 0x7ff)) : (w >> (c * 10)) & (c == 3 ? 3 : 0x3ff); }
+        else v = bits == 8 ? p[i * nch + c] : bits == 16 ? ((const uint16_t *)p)[i * nch + c] : ((const uint32_t *)p)[i * nch + c];
         if (v) { nz[c]++; sum[c] += v; if (v > mx[c]) mx[c] = v; } }
-    NLOG("image %p %ux%u fmt %d: nonzero %llu %llu %llu %llu, max %u %u %u %u, sum %llu %llu %llu %llu", (const void *)x->mem, x->w, x->h, x->fmt, (unsigned long long)nz[0], (unsigned long long)nz[1], (unsigned long long)nz[2], (unsigned long long)nz[3], mx[0], mx[1], mx[2], mx[3], (unsigned long long)sum[0], (unsigned long long)sum[1], (unsigned long long)sum[2], (unsigned long long)sum[3]);
+    NLOG("image %p %ux%u fmt %d%s: nonzero %llu %llu %llu %llu, max %u %u %u %u, sum %llu %llu %llu %llu (of %u texels; last drawn by pass %d slot %u%s)", (const void *)x->mem, x->w, x->h, x->fmt, dep ? " depth" : "",
+         (unsigned long long)nz[0], (unsigned long long)nz[1], (unsigned long long)nz[2], (unsigned long long)nz[3], mx[0], mx[1], mx[2], mx[3], (unsigned long long)sum[0], (unsigned long long)sum[1], (unsigned long long)sum[2], (unsigned long long)sum[3],
+         x->w * x->h, x->wr_p - 1, (unsigned)x->wr_s, x->wr_skipped ? ", its store left out" : "");
     nrv.vkDestroyBuffer(N.dev, rb, NULL); nrv.vkFreeMemory(N.dev, mem, NULL);
 }
 void nr_debug_img_stats(void) { if (getenv("DM_NR_IMGSTATS")) nr_img_each(img_stats, NULL); }
+// DM_NR_IMGSTATS_AT=<present> (diagnosis, a live game, as a player can run it): at that present, once, every image the GPU drew into (64 wide at least) as
+//   DM_NR_IMGSTATS gives them: per-channel nonzero counts, maxima and sums of the raw bits, and the pass that last drew it. Black / tinted 3D on a GPU we don't
+//   have (Paldea #33, Mali-G57 r38p1): the first target that comes out empty or wrong says which pass to look at
+void nr_img_each_locked(void (*fn)(nr_img *x, void *u), void *u);   // nr_tex.c
+void nr_debug_img_stats_at(uint64_t present) {
+    static long long at = -2; if (at == -2) { const char *e = getenv("DM_NR_IMGSTATS_AT"); at = e && *e ? atoll(e) : -1; }
+    if (at < 0 || present != (uint64_t)at) return;
+    at = -1; NLOG("image stats at present %llu (DM_NR_IMGSTATS_AT): every image the GPU drew into", (unsigned long long)present);
+    nr_finish(); nr_img_each_locked(img_stats, (void *)1); NLOG("image stats: done");
+}
 
 // golden_play DM_GOLDEN_REPEAT: a present between repeated frames, as nr_present marks it (the shown texture read; the next frame's passes numbered from 0)
 void nr_present_count_add(void);

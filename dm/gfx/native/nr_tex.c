@@ -329,6 +329,7 @@ void nr_tex_pool_gone(const void *base, uint64_t size) {
                         size / 1048576.0, n, freed / 1048576.0, (unsigned long long)kept, atomic_load(&g_img_bytes) / 1048576.0, tot / 1048576.0);
 }
 void nr_img_each(void (*fn)(nr_img *x, void *u), void *u) { for (int h = 0; h < IMG_HASH; h++) for (nr_img *x = g_imgs[h]; x; x = x->next) fn(x, u); }
+void nr_img_each_locked(void (*fn)(nr_img *x, void *u), void *u) { pthread_mutex_lock(&g_tmu); nr_img_each(fn, u); pthread_mutex_unlock(&g_tmu); }   // (a live game: a pool's images are freed under g_tmu)
 void nr_img_gpu_write(nr_img *x) { if (x) { x->gpu = 1; x->uploaded = 1; } }
 nr_img *nr_img_twin(nr_img *x) {
     if (!x || !x->scaled) return x;
