@@ -114,7 +114,19 @@ int dm_guest_as_contains(uintptr_t a) { uintptr_t b = (uintptr_t)g_as; return g_
 static void *alias_windows_thread(void *arg);
 static void mem_init(void) {
     if (g_as) return;
-    g_as = mmap(NULL, RESERVE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    // Placed so the alias region's first address past the SDK's node area (0x3e00000 after dm/tools/patch_nso.py's cut) is on a 1 GB boundary: the region allocator
+    //   aligns a block of 1 GB or more to 1 GB, and Scarlet / Violet's 4 GB StandardAllocator block must fit in the 4.875 GB alias region. Wherever mmap happened to
+    //   put the block, up to 1 GB went to that alignment; past 0.81 GB the block no longer fitted and nninitStartup aborted (Break at sdk+0x3cd970 from
+    //   main+0x167d558, exit 42): about one start in five, "crashes at launch a few times before working" (12-12). Reserved with 1 GB of slack, the rest given back
+    //   (where the slack cannot be had, as on iOS past 6 GB: placed where mmap puts it, as before)
+    {   const size_t gb = (size_t)1 << 30, node = 0x3e00000; uint8_t *r = mmap(NULL, RESERVE + gb, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+        if (r != MAP_FAILED) {
+            uintptr_t want = ((uintptr_t)r + 0x10000000 + node + gb - 1) & ~(uintptr_t)(gb - 1);
+            g_as = (uint8_t *)(want - node - 0x10000000);
+            if (g_as > r) munmap(r, (size_t)(g_as - r));
+            if (r + RESERVE + gb > g_as + RESERVE) munmap(g_as + RESERVE, (size_t)(r + RESERVE + gb - (g_as + RESERVE)));
+        } else g_as = mmap(NULL, RESERVE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    }
     if (g_as == MAP_FAILED) die("reserve guest AS");
     // Fixed partition (all inside the reserved block): alias 2.875 GB, stack 256 MB, heap the remaining 1.625 GB.
     // In newer SDKs the AddressRegionManager always takes 0x3fe00000 (~1 GB) at the start of the alias region as its node area (sdk 0x134728) before handing out regions; with a 512 MB alias region the very first AllocateAddressRegion fails (0x1803).
