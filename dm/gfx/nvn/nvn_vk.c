@@ -2270,6 +2270,15 @@ static void pkg_check(void) {
     { extern void dm_driver_note(const char *text) __attribute__((weak)); if (dm_driver_note) dm_driver_note(t); }
 #endif
 }
+// A submission that failed, or one whose wait lost the device, from any thread (the frame's submissions, the texture worker's batches): the pool routes' markers for
+//   the next start, the breadcrumbs, the end of the run. The texture worker's batch used to end the run without the markers or the breadcrumbs, and without the
+//   "(device lost?)" that makes the next start's dialog name the GPU (Arceus #202: Mali-G68, "pre-upload batch submit failed: -4" on dm-texupload)
+static void submit_failed(const char *what, VkResult r) {
+    if (g_host_import && host_import_mark(1)) VLOG("[RED] %s failed with imported host memory: the next start will not import it", what);
+    if (g_heapmap > 0 && heap_import_mark(1)) VLOG("[RED] %s failed with dma-buf pools: the next start moves the driver's mappings instead", what);
+    nvn_vk_crumbs_dump(r == VK_ERROR_DEVICE_LOST ? "device lost" : "vkQueueSubmit failed");
+    VDIE("%s failed: %d%s", what, r, r == VK_ERROR_DEVICE_LOST ? " (device lost?)" : "");
+}
 static int mirror_ordered(void);
 static void queue_submit(VkCommandBuffer *cbs, uint32_t n, uint64_t signal, VkFence vf) {
     VkTimelineSemaphoreSubmitInfo ts = { .sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO, .signalSemaphoreValueCount = 1, .pSignalSemaphoreValues = &signal };
@@ -2277,9 +2286,7 @@ static void queue_submit(VkCommandBuffer *cbs, uint32_t n, uint64_t signal, VkFe
     if (!g_tlsem) { si.pNext = NULL; si.signalSemaphoreCount = 0; si.pSignalSemaphores = NULL; }   // (the fence vf says it is done instead)
     if (!mirror_ordered()) shadow_sync();   // (ordered: the submission's own command buffer copies them, shadow_sync_ordered)
     pthread_mutex_lock(&g_qmu); VkResult r = vkQueueSubmit(g_q, 1, &si, g_tlsem ? VK_NULL_HANDLE : vf); pthread_mutex_unlock(&g_qmu);
-    if (r && g_host_import && host_import_mark(1)) VLOG("[RED] vkQueueSubmit failed with imported host memory: the next start will not import it");
-    if (r && g_heapmap > 0 && heap_import_mark(1)) VLOG("[RED] vkQueueSubmit failed with dma-buf pools: the next start moves the driver's mappings instead");
-    if (r) { nvn_vk_crumbs_dump("vkQueueSubmit failed"); VDIE("vkQueueSubmit failed: %d", r); }
+    if (r) submit_failed("vkQueueSubmit", r);
 }
 // ================= The whole frame held (renderer phase 2, DM_VK_FRAME_HOLD=1; off by default until measured on phones) =================
 // A finished submission is not handed to the GPU at once: the frame's submissions wait until the frame is presented, so the frame is known whole before any of it runs
@@ -3176,8 +3183,10 @@ static void pre_batch_end(upb_t *b) {
     VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &b->cb };
     shadow_sync();
     pthread_mutex_lock(&g_qmu); VkResult r = vkQueueSubmit(g_q, 1, &si, f); pthread_mutex_unlock(&g_qmu);
-    if (r) VDIE("pre-upload batch submit failed: %d", r);
-    vk_wait(NULL, f, UINT64_MAX); vkDestroyFence(g_dev, f, NULL);
+    if (r) submit_failed("pre-upload batch submit", r);
+    // (its wait's result: a batch that lost the device was handed out as uploaded, and the next batch's submission was the first to say so)
+    if ((r = vk_wait(NULL, f, UINT64_MAX)) == VK_ERROR_DEVICE_LOST) submit_failed("waiting for a pre-upload batch", r);
+    vkDestroyFence(g_dev, f, NULL);
     vkFreeCommandBuffers(g_dev, g_pre_pool, 1, &b->cb); b->cb = VK_NULL_HANDLE;
     for (int i = 0; i < b->n; i++) { vkDestroyBuffer(g_dev, b->sb[i], NULL); vk_free(b->tmp[i]); }
     b->n = 0;
