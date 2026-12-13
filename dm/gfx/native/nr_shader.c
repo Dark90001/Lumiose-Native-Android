@@ -692,7 +692,7 @@ static void pcache_head(pc_head *ph, const void *d, size_t n) {
 //   drops the cache and builds a new one, instead of crashing in the same place at every start
 static void pcache_open(void) {
     bad_load();
-    char path[1100], mark[1120] = ""; void *buf = NULL; const uint8_t *d = NULL; size_t n = 0;
+    char path[1100], mark[1120] = ""; void *buf = NULL; const uint8_t *d = NULL; size_t n = 0; int legacy = 0;
     if (pcache_path(path, sizeof path)) {
         snprintf(mark, sizeof mark, "%s.loading", path);
         if (!access(mark, F_OK)) { NLOG("[RED] the last start ended while the driver read the pipeline cache: %s dropped, a new one is built", path); remove(path); remove(mark); }
@@ -705,7 +705,7 @@ static void pcache_open(void) {
                 : ph.ven != want.ven || ph.dev != want.dev ? "another GPU's" : ph.drv != want.drv ? "another driver version's" : ph.os != want.os ? "from before a system update"
                 : ph.crc != want.crc ? "damaged" : NULL;
             if (why) { NLOG("pipeline cache %s is %s: not used (driver version %#x then, %#x now)", path, why, ph.drv, want.drv); n = 0; } }
-        else if (d && n > 32) NLOG("pipeline cache %s has no header of ours (an earlier version's file): taken on the driver's header, saved with ours next time", path);
+        else if (d && n > 32 && (legacy = 1)) NLOG("pipeline cache %s has no header of ours (an earlier version's file): taken on the driver's header, saved with ours next time", path);
         if (d && n > 32) { const uint8_t *h = d; uint32_t hs, ver, ven, dev; memcpy(&hs, h, 4); memcpy(&ver, h + 4, 4); memcpy(&ven, h + 8, 4); memcpy(&dev, h + 12, 4);
             if (hs < 32 || hs > n || ver != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || ven != N.props.vendorID || dev != N.props.deviceID || memcmp(h + 16, N.props.pipelineCacheUUID, 16)) {
                 NLOG("pipeline cache %s is another GPU's or driver's: not used", path); n = 0; } }
@@ -717,7 +717,7 @@ static void pcache_open(void) {
     free(buf);
     size_t have = 0; if (g_pcache) nrv.vkGetPipelineCacheData(N.dev, g_pcache, &have, NULL);
     if (mk >= 0) remove(mark);
-    g_pc_disk = n ? have : 0;
+    g_pc_disk = n && !legacy ? have : 0;   // (a file without our header counts as not saved: the first save writes it with the header, even when the cache did not grow)
     if (n) NLOG("pipeline cache read: %.1f MB", n / 1048576.0);
     prewarm_start();
 }
