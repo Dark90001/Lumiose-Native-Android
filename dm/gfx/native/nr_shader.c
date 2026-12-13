@@ -2,6 +2,12 @@
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
+#ifdef __ANDROID__
+#include <sys/system_properties.h>   // (ro.build.fingerprint: the pipeline cache's own header)
+#endif
+#ifndef PROP_VALUE_MAX
+#define PROP_VALUE_MAX 92
+#endif
 #include <stdatomic.h>
 #include "nr.h"
 #include "../../host/cpu_roles.h"   // (thread roles by the phone's cores)
@@ -663,19 +669,54 @@ void nr_crash_pipeline_note(void) {   // (from the crash handler: open / write o
     //   compiler at the following start, so the game never got in; the older engine played on that phone before). nr_fallback.h counts it like a lost GPU
     if (g_cc_path[0]) { int cf = open(g_cc_path, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (cf >= 0) { (void)!write(cf, "1\n", 2); close(cf); } }
 }
+// The file's own header, before the driver's data. The driver's header (vendor, device, pipelineCacheUUID) is not enough: some drivers keep their UUID across an
+//   update (a system update with a new GPU driver, an updatable driver, a different custom driver build) and then crash reading the older driver's data. So the file
+//   also names the driver version and the Android build (ro.build.fingerprint), and carries its size and a CRC of the data: a file written by another driver or
+//   system, or cut short / damaged (a full storage, a kill during a save before the atomic rename was there), is left out instead of handed to the driver.
+//   A file without this header (written by an earlier version) is still taken once, on the driver header check alone, and the next save writes the header
+typedef struct { char magic[4]; uint32_t ver, drv, ven, dev, os; uint64_t size; uint32_t crc, pad; } pc_head;   // (40 bytes)
+static uint32_t pcache_os(void) {
+    static uint32_t h; if (h) return h;
+    char fp[PROP_VALUE_MAX + 1] = "";
+#ifdef __ANDROID__
+    __system_property_get("ro.build.fingerprint", fp);
+#endif
+    h = (uint32_t)crc32(0, (const Bytef *)fp, (uInt)strlen(fp)) | 1; return h;
+}
+static void pcache_head(pc_head *ph, const void *d, size_t n) {
+    memset(ph, 0, sizeof *ph); memcpy(ph->magic, "DMPC", 4); ph->ver = 1;
+    ph->drv = N.props.driverVersion; ph->ven = N.props.vendorID; ph->dev = N.props.deviceID; ph->os = pcache_os();
+    ph->size = n; ph->crc = (uint32_t)crc32(0, d, (uInt)n);
+}
+// And a marker beside the file while the driver reads it (<cache>.loading): a start that ended there (the driver crashed on the data) leaves it, and the next start
+//   drops the cache and builds a new one, instead of crashing in the same place at every start
 static void pcache_open(void) {
     bad_load();
-    char path[1100]; void *d = NULL; size_t n = 0;
-    if (pcache_path(path, sizeof path)) { FILE *f = fopen(path, "rb");
-        if (f) { fseek(f, 0, SEEK_END); long l = ftell(f); rewind(f); if (l > 32) { d = malloc((size_t)l); if (d) n = fread(d, 1, (size_t)l, f); } fclose(f); }
+    char path[1100], mark[1120] = ""; void *buf = NULL; const uint8_t *d = NULL; size_t n = 0;
+    if (pcache_path(path, sizeof path)) {
+        snprintf(mark, sizeof mark, "%s.loading", path);
+        if (!access(mark, F_OK)) { NLOG("[RED] the last start ended while the driver read the pipeline cache: %s dropped, a new one is built", path); remove(path); remove(mark); }
+        FILE *f = fopen(path, "rb");
+        if (f) { fseek(f, 0, SEEK_END); long l = ftell(f); rewind(f); if (l > 32) { buf = malloc((size_t)l); if (buf) n = fread(buf, 1, (size_t)l, f); } fclose(f); }
+        d = buf;
+        if (d && n >= sizeof(pc_head) && !memcmp(d, "DMPC", 4)) {
+            pc_head ph, want; memcpy(&ph, d, sizeof ph); d += sizeof ph; n -= sizeof ph; pcache_head(&want, d, n);
+            const char *why = ph.ver != 1 ? "another version's" : ph.size != n ? "cut short or damaged"
+                : ph.ven != want.ven || ph.dev != want.dev ? "another GPU's" : ph.drv != want.drv ? "another driver version's" : ph.os != want.os ? "from before a system update"
+                : ph.crc != want.crc ? "damaged" : NULL;
+            if (why) { NLOG("pipeline cache %s is %s: not used (driver version %#x then, %#x now)", path, why, ph.drv, want.drv); n = 0; } }
+        else if (d && n > 32) NLOG("pipeline cache %s has no header of ours (an earlier version's file): taken on the driver's header, saved with ours next time", path);
         if (d && n > 32) { const uint8_t *h = d; uint32_t hs, ver, ven, dev; memcpy(&hs, h, 4); memcpy(&ver, h + 4, 4); memcpy(&ven, h + 8, 4); memcpy(&dev, h + 12, 4);
             if (hs < 32 || hs > n || ver != VK_PIPELINE_CACHE_HEADER_VERSION_ONE || ven != N.props.vendorID || dev != N.props.deviceID || memcmp(h + 16, N.props.pipelineCacheUUID, 16)) {
-                NLOG("pipeline cache %s is another GPU's or driver's: not used", path); free(d); d = NULL; n = 0; } }
-        else { free(d); d = NULL; n = 0; } }
+                NLOG("pipeline cache %s is another GPU's or driver's: not used", path); n = 0; } }
+        else n = 0; }
+    if (!n) d = NULL;
+    int mk = n ? open(mark, O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1; if (mk >= 0) { (void)!write(mk, "1\n", 2); close(mk); }
     VkPipelineCacheCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = n, .pInitialData = d };
     if (nrv.vkCreatePipelineCache(N.dev, &ci, NULL, &g_pcache)) { ci.initialDataSize = 0; ci.pInitialData = NULL; n = 0; nrv.vkCreatePipelineCache(N.dev, &ci, NULL, &g_pcache); }
-    free(d);
+    free(buf);
     size_t have = 0; if (g_pcache) nrv.vkGetPipelineCacheData(N.dev, g_pcache, &have, NULL);
+    if (mk >= 0) remove(mark);
     g_pc_disk = n ? have : 0;
     if (n) NLOG("pipeline cache read: %.1f MB", n / 1048576.0);
     prewarm_start();
@@ -686,7 +727,8 @@ void nr_cache_save(void) {   // (the app going to the background: rsel_select.c'
     size_t n = 0; void *d = NULL;
     if (!nrv.vkGetPipelineCacheData(N.dev, g_pcache, &n, NULL) && n && n != g_pc_disk && (d = malloc(n)) && !nrv.vkGetPipelineCacheData(N.dev, g_pcache, &n, d)) {
         char tmp[1110]; snprintf(tmp, sizeof tmp, "%s.tmp", path); FILE *f = fopen(tmp, "wb");
-        if (f) { int ok = fwrite(d, 1, n, f) == n; ok &= !fclose(f); if (ok && !rename(tmp, path)) { g_pc_disk = n; NLOG("pipeline cache saved: %.1f MB", n / 1048576.0); } else remove(tmp); } }
+        pc_head ph; pcache_head(&ph, d, n);
+        if (f) { int ok = fwrite(&ph, sizeof ph, 1, f) == 1 && fwrite(d, 1, n, f) == n; ok &= !fclose(f); if (ok && !rename(tmp, path)) { g_pc_disk = n; NLOG("pipeline cache saved: %.1f MB", n / 1048576.0); } else remove(tmp); } }
     free(d); pthread_mutex_unlock(&g_pc_mu);
 }
 // Saved during play too, on a helper thread: after each 32 new pipelines, at most once every 15 s. A run that ends without going to the background
