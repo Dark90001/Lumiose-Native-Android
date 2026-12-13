@@ -307,14 +307,6 @@ void dm_host_helper_qos(qos_class_t q) { if (g_qos_map) pthread_set_qos_class_se
 //   has moved the thread onto the game's stack. 0 on threads that never went through thread_main (the process's main thread runs the game on its own big stack)
 static __thread uintptr_t g_gate_host_sp;
 #define GATE_HOST_SPAN (768u << 10)   // of the 1 MB pthread stack: what thread_main and the frames above it leave free, with room to spare
-// The recompiled code's C stack (recomp.c recomp_host_stack): the rest of the thread's pthread stack, below the gates' span (a guest thread's pthread stack is 1 MB
-//   plus RECOMP_HOST_SPAN for it). It was a 4 MB mapping of its own, and Android's runtime aborts a thread it attaches whose stack pointer is outside the thread's
-//   pthread stack: vkAcquireNextImageKHR's wait for a free buffer calls into Java (BLASTBufferQueue's release callback attaches the presenting thread), and the game's
-//   RenderWorker presenting from recompiled code closed the game there (Arceus #194, Tensor G6: art::Thread::InitStack "FindStackTop() > GetStackEnd()").
-//   0 on threads that never went through thread_main: recomp.c maps a stack of its own for them, as before
-#define RECOMP_HOST_SPAN (4u << 20)
-static __thread uintptr_t g_recomp_host_sp;
-uintptr_t dm_thread_recomp_stack(void) { return g_recomp_host_sp; }
 uintptr_t gate_host_stack(uintptr_t sp) {
     static int on = -1; if (on < 0) { const char *e = getenv("DM_GATE_HOST_STACK"); on = !(e && !strcmp(e, "0")); }
     uintptr_t h = g_gate_host_sp;
@@ -370,9 +362,6 @@ static void *thread_main(void *p) {
     (void)named;
 #endif
     g_gate_host_sp = ((uintptr_t)__builtin_frame_address(0) - 4096) & ~(uintptr_t)15;   // (below this frame and its callees' spill room)
-    {   uintptr_t top = (uintptr_t)pthread_get_stackaddr_np(pthread_self()), ssz = pthread_get_stacksize_np(pthread_self()), r = (g_gate_host_sp - GATE_HOST_SPAN - (64u << 10)) & ~(uintptr_t)15;
-        // (only where the stack really reaches that far down: the region keeps at least 3 MB above the stack's bottom and its guard)
-        if (top && ssz && r < top && r > top - ssz && r - (top - ssz) >= (3u << 20)) g_recomp_host_sp = r; }
     dm_thread_enter(t->entry, t->arg, t->stack_top);   // Does not return: the guest must exit through ExitThread
     die("guest thread entry returned");
 }
@@ -906,7 +895,7 @@ static int svc_thread_impl(int num, uint64_t *regs) {
         t->prio = (int)regs[4]; t->core = (int)regs[5] >= 0 ? (int)regs[5] : 0; t->mask = 1ull << t->core;
         t->born_ns = now_ns(); t->born_tick = dm_thread_tick_fn ? dm_thread_tick_fn() : 0;
         pthread_mutex_lock(&G); t->handle = h_new(O_THREAD, t); t->id = g_next_id++; t->all = g_all; g_all = t; pthread_mutex_unlock(&G);
-        pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, (1u << 20) + RECOMP_HOST_SPAN);   // (address space only until used: the recompiled code's C stack, above)
+        pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 1 << 20);
         pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);   // Host resources are reclaimed on exit (the guest waits through the handle, no join)
         if (pthread_create(&t->pt, &a, thread_main, t)) die("pthread_create");
         pthread_attr_destroy(&a);
