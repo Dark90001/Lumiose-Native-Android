@@ -434,7 +434,7 @@ static uint8_t ld_cover(void) {
     const gr_draw_state *S = NX.S; const p_draw *dw = NX.dw; const p_draw_idx *di = NX.di; if (!S || (!dw && !di)) return 0;
     int prim = dw ? dw->prim : di->prim, cnt = dw ? dw->count : di->count, inst = dw ? dw->instances : di->instances; if (!inst) inst = 1;
     if ((dw ? dw->ind || dw->mdi_cnt : di->ind || di->mdi_cnt) || cnt < 3 || cnt > 6 || inst != 1 || P.samples > 1 || !tri_prim(prim)) return 0;
-    if (S->poly.mode != NVN_POLYGON_MODE_FILL || S->poly.cull != NVN_FACE_NONE || S->rast_discard || S->ms.a2c || S->color.logic_op != NVN_LOGIC_OP_COPY) return 0;
+    if (S->poly.mode != NVN_POLYGON_MODE_FILL || S->poly.cull != NVN_FACE_NONE || S->rast_discard || S->ms.a2c || S->color.logic_op != NVN_LOGIC_OP_COPY || S->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS) return 0;   // (an alpha test may drop fragments, as a discard)
     if ((P.hd && S->ds.dt) || (P.hs && S->ds.st)) return 0;
     const prog_t *g[6]; memcpy(g, S->bst, sizeof g); g[5] = NULL; nr_prog *pr = nr_prog_get(g); if (!pr || vertex_side_extra(pr) || fs_kills(pr->sh[1])) return 0;
     if (S->nvp < 1) return 0;
@@ -1178,6 +1178,11 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
     if (S->poly.cull == NVN_FACE_FRONT_AND_BACK) GRET0;
     const prog_t *g[6]; memcpy(g, S->bst, sizeof g); g[5] = NULL;   // (a compute program left bound does not join a draw: nr_exec.c cur_prog)
     nr_prog *pr = nr_prog_get(g); if (!pr || !pr->sh[0]) { NRED_ONCE(203, "DM_GR=2: a draw without a vertex shader"); GRET0; }
+    { static int al = -1; if (al < 0) al = getenv("DM_GR_ALPHALOG") != NULL;   // (diagnosis: the kinds of draw under an NVN alpha test, each (function, reference, pixel shader) once, 256 at most)
+      if (al && S->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS) { static struct { const void *fs; uint32_t f, r; } seen[256]; static int ns; uint32_t rb; memcpy(&rb, &S->alpha_ref, 4); int k = 0;
+        while (k < ns && !(seen[k].fs == (const void *)pr->sh[1] && seen[k].f == S->color.alpha_func && seen[k].r == rb)) k++;
+        if (k == ns && ns < 256) { seen[ns].fs = pr->sh[1]; seen[ns].f = S->color.alpha_func; seen[ns++].r = rb;
+            NLOG("[gr] alpha test: function %u reference %g, fs %s, blend %#x, alpha to coverage %d, depth test %d write %d, targets %u %u %u %u (kind %d)", (unsigned)S->color.alpha_func, (double)S->alpha_ref, pr->sh[1] ? pr->sh[1]->hex : "-", (unsigned)S->color.blend_en, S->ms.a2c, S->ds.dt, S->ds.dw, P.cfmt[0], P.cfmt[1], P.cfmt[2], P.cfmt[3], ns); } } }
     if (gprog_stw(pr)) { P.anystw = 1; if (gnarrow_on()) P.stw = 1; }
     if (P.defer) hoist_note_draw(pr, B, dw, di);
     if (half_on()) half_check(pr, S);   // (its shaders write storage: a full barrier after this pass; no barrier kept inside it, gr_vk_barrier_keeps)
@@ -1192,6 +1197,10 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
     k.front = (uint8_t)(ccw ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
     k.clamp = (uint8_t)!!S->depth_clamp; k.depth_zero = (uint8_t)N.depth_zero; k.a2c = S->ms.a2c;
     k.logic_en = S->color.logic_op != NVN_LOGIC_OP_COPY; k.logic_op = (uint8_t)S->color.logic_op; k.chmask = S->chmask.mask;
+    if (S->color.alpha_func >= NVN_ALPHA_FUNC_NEVER && S->color.alpha_func < NVN_ALPHA_FUNC_ALWAYS && pr->sh[1] && nr_alpha_test_on()) {   // (NVN's alpha test: the function into the pipeline's pixel shader variant, the reference its specialization constant; nr_spv_alpha.h)
+        k.pad_[2] = (uint8_t)S->color.alpha_func; if (S->color.alpha_func != NVN_ALPHA_FUNC_NEVER) { float r = S->alpha_ref; if (r == 0) r = 0; memcpy(&k.aref, &r, 4); } }
+    { static int ff = -1; static float fr; if (ff < 0) { const char *e = getenv("DM_NR_ALPHA_FORCE"); ff = 0; if (e) sscanf(e, "%d,%f", &ff, &fr); }   // (a test: DM_NR_ALPHA_FORCE=<function 1-7>,<reference> puts every draw under that alpha test)
+      if (ff >= 1 && ff <= 7 && pr->sh[1]) { k.pad_[2] = (uint8_t)ff; memcpy(&k.aref, &fr, 4); } }
     if (P.lay_on) k.pad_[1] = (uint8_t)(layered_on() == 2 ? 1 : P.lay + 1);   // (DM_GR_LAYERED: the layer this draw writes, its vertex shader's specialization; =2, a test: all on the first layer)
     for (int i = 0; i < 8; i++) if (k.cfmt[i] && (S->color.blend_en >> i & 1)) { k.blend_en |= (uint8_t)(1u << i); memcpy(&k.blend[i], &S->blend[i], sizeof S->blend[i]); }   // (only what the pipeline uses, nr_exec.c's rule: old blend values in targets that do not blend made one pipeline many keys)
     k.dt = (uint8_t)(P.hd && S->ds.dt); k.dw = (uint8_t)(k.dt && S->ds.dw); k.dcmp = (uint8_t)(k.dt ? cmp_of(S->ds.df) : VK_COMPARE_OP_ALWAYS);
@@ -1210,6 +1219,8 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
         k.attr[loc].fmt = vs->in[i].sclass == 1 ? VK_FORMAT_R32G32B32A32_UINT : vs->in[i].sclass == 2 ? VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT; k.attr[loc].bind = 16; vbm |= 1u << 16;
     }
     VkPipeline pipe = nr_pso_get(&k); if (!pipe) GRET0;
+    { static const char *skip = (const char *)1; if (skip == (const char *)1) skip = getenv("DM_NR_SKIPFS");   // (DM_NR_SKIPFS=<fs hex,...>: draws with these fragment shaders left out, to find which one draws a wrong picture; as nr_exec.c)
+      if (skip && pr->sh[1] && strstr(skip, pr->sh[1]->hex)) GRET0; }
     { static int on = -1; if (on < 0) on = getenv("DM_NR_LOGDRAW") != NULL; g_logdraw = on && logwin_on(); }
     if (g_logdraw) for (int l = 0; l < 32; l++) if (k.attr[l].used) NLOG("   attr %d: vk fmt %u bind %u off %u inst %u div %u stride %u", l, k.attr[l].fmt, k.attr[l].bind, k.attr[l].off, k.attr[l].inst, k.attr[l].div, k.attr[l].bind < 16 ? k.stride[k.attr[l].bind] : 0);
     if (g_logdraw) NLOG("draw %llu: vs %s fs %s prim %d count %d, blend %#x mask %#x, depth %d/%d/%d", (unsigned long long)g_ndraw, pr->sh[0]->hex, pr->sh[1] ? pr->sh[1]->hex : "-", prim,
@@ -1264,7 +1275,9 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
     uint32_t inst = (uint32_t)(dw ? dw->instances : di->instances); if (!inst) inst = 1;
     cw_draw(pr, B);
     if (dw) {
-        if (dw->ind) { VkBuffer ib; VkDeviceSize io; if (!nr_pool_buf(dw->ind, &ib, &io, NULL) || quads) GRET0; if (mgroup) { VkBuffer cbf; VkDeviceSize co; if (!nr_pool_buf(mdi, &cbf, &co, NULL)) GRET0; nrv.vkCmdDrawIndirectCount(cb, ib, io, cbf, co, mmax, mstride); } else nrv.vkCmdDrawIndirect(cb, ib, io, 1, 16); }
+        if (dw->ind) { VkBuffer ib; VkDeviceSize io, il; if (!nr_pool_buf(dw->ind, &ib, &io, &il) || quads) GRET0;
+            if (mgroup) { VkBuffer cbf; VkDeviceSize co, cl; uint32_t mx = nr_ind_fit(il, mmax, mstride, 16); if (!mx || !nr_pool_buf(mdi, &cbf, &co, &cl) || !nr_ind_fit(cl, 1, 4, 4)) GRET0; nrv.vkCmdDrawIndirectCount(cb, ib, io, cbf, co, mx, mstride); }
+            else { if (!nr_ind_fit(il, 1, 16, 16)) GRET0; nrv.vkCmdDrawIndirect(cb, ib, io, 1, 16); } }   // (nr_ind_fit, nr_core.c: the records the GPU may read lie inside the pool, DM_NR_IND_BOUND)
         else if (quads) {
             uint32_t nq = (uint32_t)dw->count / 4; if (!nq) GRET0;
             VkBuffer ib; VkDeviceSize io; uint32_t *ix = cb_arena(c, (VkDeviceSize)nq * 24, 4, &ib, &io); if (!ix) GRET0;
@@ -1276,8 +1289,8 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
         } else { uint32_t oq = nr_occl_draw_begin(cb, P.scaled ? P.scx * P.scy : 1.0f); nrv.vkCmdDraw(cb, (uint32_t)dw->count, inst, (uint32_t)dw->first, (uint32_t)dw->base_instance); nr_occl_draw_end(cb, oq); }
     } else {
         VkBuffer ib; VkDeviceSize io; VkIndexType it = di->itype == NVN_INDEX_TYPE_UNSIGNED_INT ? VK_INDEX_TYPE_UINT32 : di->itype == NVN_INDEX_TYPE_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT8_EXT;
-        if (!nr_pool_buf(di->ibuf, &ib, &io, NULL)) GRET0;
-        uint32_t count = (uint32_t)di->count;
+        VkDeviceSize ibl; if (!nr_pool_buf(di->ibuf, &ib, &io, &ibl)) GRET0;
+        uint32_t count = nr_idx_fit(ibl, (uint32_t)di->count, it == VK_INDEX_TYPE_UINT32 ? 4 : it == VK_INDEX_TYPE_UINT16 ? 2 : 1);   // (no index read past the pool's end, by the GPU or below)
         if (quads || (it == VK_INDEX_TYPE_UINT8_EXT && !N.u8_index)) {   // indices read now and rewritten (so this secondary is good for this frame only)
             if (di->ind) GRET0;
             int bpi = it == VK_INDEX_TYPE_UINT32 ? 4 : it == VK_INDEX_TYPE_UINT16 ? 2 : 1; const uint8_t *src = (const uint8_t *)(uintptr_t)di->ibuf;
@@ -1291,7 +1304,9 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
         re->ib = ib; re->io = io; re->quads = quads; re->itype = it; re->stage = 3;
         if (DC.ib != ib || DC.io != io || DC.it != (int)it) { nrv.vkCmdBindIndexBuffer(cb, ib, io, it); DC.ib = ib; DC.io = io; DC.it = (int)it; DC.sent++; } else DC.skipped++;
         re->stage = 4;
-        if (di->ind) { VkBuffer ab; VkDeviceSize ao; if (!nr_pool_buf(di->ind, &ab, &ao, NULL)) GRET0; if (mgroup) { VkBuffer cbf; VkDeviceSize co; if (!nr_pool_buf(mdi, &cbf, &co, NULL)) GRET0; nrv.vkCmdDrawIndexedIndirectCount(cb, ab, ao, cbf, co, mmax, mstride); } else nrv.vkCmdDrawIndexedIndirect(cb, ab, ao, 1, 20); }
+        if (di->ind) { VkBuffer ab; VkDeviceSize ao, al; if (!nr_pool_buf(di->ind, &ab, &ao, &al)) GRET0;
+            if (mgroup) { VkBuffer cbf; VkDeviceSize co, cl; uint32_t mx = nr_ind_fit(al, mmax, mstride, 20); if (!mx || !nr_pool_buf(mdi, &cbf, &co, &cl) || !nr_ind_fit(cl, 1, 4, 4)) GRET0; nrv.vkCmdDrawIndexedIndirectCount(cb, ab, ao, cbf, co, mx, mstride); }
+            else { if (!nr_ind_fit(al, 1, 20, 20)) GRET0; nrv.vkCmdDrawIndexedIndirect(cb, ab, ao, 1, 20); } }
         else { uint32_t oq = nr_occl_draw_begin(cb, P.scaled ? P.scx * P.scy : 1.0f); nrv.vkCmdDrawIndexed(cb, count, inst, 0, di->base_vertex, (uint32_t)di->base_instance); nr_occl_draw_end(cb, oq); }   // (DM_NR_OCCL: an occlusion test, nr_occl.c)
     }
     gr_vk_ds_wrote(S); g_gr_draws++;
@@ -1326,7 +1341,7 @@ void gr_vk_dispatch(const gr_draw_state *S, const gr_bindings *B, const p_dispat
     gr_vk_secondary_free(tmp);   // (its scratch memory goes once this submission is done)
     wg_commit(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pr, set);
     nr_pass_ts_begin(cb, d->ind ? 0 : (uint32_t)d->x, d->ind ? 0 : (uint32_t)d->y, 9999, (uint32_t)(((uintptr_t)cp >> 4) & 0xffff));   // (DM_NR_PASSGPU=1: a dispatch shows as colour 9999, depth = its program's tag)
-    if (d->ind) { VkBuffer b; VkDeviceSize o; if (nr_pool_buf(d->ind, &b, &o, NULL)) nrv.vkCmdDispatchIndirect(cb, b, o); else drop_note(__LINE__); }
+    if (d->ind) { VkBuffer b; VkDeviceSize o, l; if (nr_pool_buf(d->ind, &b, &o, &l) && nr_ind_fit(l, 1, 12, 12)) nrv.vkCmdDispatchIndirect(cb, b, o); else drop_note(__LINE__); }
     else if (d->x > 0 && d->y > 0 && d->z > 0) nrv.vkCmdDispatch(cb, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z);
     else drop_note(__LINE__);
     nr_pass_ts_end(cb, 0);

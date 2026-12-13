@@ -74,3 +74,6 @@ docs_dir	Paldea Native
 load_pace	game
 # the shader translation chain generation (dm/gfx/chains/chain_tree.py): the translator Paldea Native's releases ship (Scarlet takes it through tables_from)
 xlate_chain	pre-fmz-drawp
+# that chain has no FMZ in its multiplies: a 0 x inf gave NaN, drawn as jagged pitch-black rock / grass / cliff edges on both renderers (S25+ 12-11, Caldero-Wasserfall);
+# every multiply given Maxwell's FMZ fixed it at a locked 30 (DM_NR_SPV_NORM=255 / DM_VK_FMZ=1 in env.txt still decide)
+engine_quirks	spv_fmz

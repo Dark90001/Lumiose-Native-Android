@@ -12,13 +12,23 @@ int g_gr_game;
 //   is mapping a buffer reach it through the pointer they already load, redirected here (the user's choice, 2026-12-01). Scarlet / Violet: their GOT entry
 //   main+0x46d8da8 (to the SDK direct table's nvnBufferMap slot) points at gr_bufmap_slot instead; Legends: Arceus: GF's table entry main+0x42f0470 is
 //   rewritten after the game fills its table (arc2_device_init)
+// Scarlet / Violet's GOT entry is relocated data (R_AARCH64_RELATIVE): it is written in gr_relocated, which the loader calls once relocation is done. Written in
+//   gr_set_main before (2026-12-01 .. 12-10), it ran with the patches, before relocation, which put the game's slot back: the 40 gameplay sites kept reaching the
+//   NVN layer through the slot's thunk (Scarlet's field: ~80 nvnBufferMap a frame in the "[nvn] frame N" lines)
 void *gr_buffer_map(void *buf);
 void *gr_buffer_map(void *buf) { return GR_HLE(nvnBufferMap, void *(*)(void *))(buf); }
 void *gr_bufmap_slot = (void *)gr_buffer_map;
 void gr_za_unmapped(uint64_t off) { LOG("[RED] gr: Legends: Z-A has no address for Scarlet's main+%#llx (gr.h gr_za_off): a host function not paired for Z-A", (unsigned long long)off); abort(); }
 void gr_set_main(uint8_t *base, int game) {
     g_gr_main = base; g_gr_game = game;
-    if (game == 4) *(void **)(void *)(base + 0x46d8da8) = &gr_bufmap_slot;
+}
+void gr_relocated(void);
+void gr_relocated(void) {
+    if (g_gr_game != 4 || !g_gr_main) return;
+    void **got = (void **)(void *)(g_gr_main + 0x46d8da8);
+    if (*got != (void *)(g_gr_main + 0x475ce48)) { LOG("[RED] [gr] Scarlet / Violet: the GOT entry main+0x46d8da8 is %p, not the nvnBufferMap slot: left alone", *got); return; }
+    *got = &gr_bufmap_slot;
+    LOG("[gr] Scarlet / Violet: the gameplay code's nvnBufferMap (GOT main+0x46d8da8) goes to the game renderer");
 }
 
 // Pool storage from the native renderer's own memory (gr.h). Only while the native renderer draws (the pools go to it: rsel_select.c), and not with DM_GR_OFF set:

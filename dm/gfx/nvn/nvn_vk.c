@@ -123,6 +123,7 @@ static VkDeviceSize g_host_align = 4096;
 static pthread_mutex_t g_qmu = PTHREAD_MUTEX_INITIALIZER;
 // Linux / Android pools: the driver's memory exported as a file descriptor and mapped a second time over the pool's pages (g_fdmap 1; -1 until the first pool tries it,
 // 0 when the driver has no such export or its mmap fails: then the mremap route below)
+static int g_pool_shadow;   // pools mirrored where neither import nor the fd / heap routes hold (DM_VK_POOL_SHADOW, vk_quirks.h Q_POOL_MIRROR: decided in mtl_init)
 static int g_fdmap = 0;   // queue submissions come from the submit thread and the present thread
 static VkExternalMemoryHandleTypeFlagBits g_fdtype = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;   // the fd route's handle type (mtl_init: a dma-buf where the driver exports one)
 // The heap route: a dma-buf from Android's own heap (/dev/dma_heap), mapped over the pool's pages and imported into the driver: for a driver that imports dma-bufs but
@@ -166,29 +167,13 @@ static int mark_file(const char *name, const char *what, int op);
 static int heap_import_mark(int op);   // the same for the dma-buf heap route (its own file: a crash of one route does not close the other)
 static void pcache_open(void); static void *prewarm_main(void *arg); static void prewarm_start(void);   // pipeline list and cache (below)
 static atomic_int g_pw_hold; static int prewarm_all(void); static void prewarm_wait(void);   // the game waiting for the prewarm (below)
-// The Vulkan driver: DM_VK_DRIVER=<folder>/<library> (a driver package chosen on the setup screen: Mesa Turnip for Adreno, Mesa PanVK for Mali) is opened through
-// libadrenotools (BSD-2-Clause, shipped in the app with its hook libraries); when that is missing or fails, the library itself (PanVK talks to the Mali kernel driver,
-// kbase, on its own and needs none of the Adreno hooks); when that fails too, the system's libvulkan
+// The Vulkan driver: a driver package (DM_VK_DRIVER, the setup screen's choice) opened as every renderer opens it (vk_driver_open.h: libadrenotools, else the library
+// itself); without one, or when it cannot be opened, the system's libvulkan
+#include "vk_driver_open.h"
+static void vk_logf(const char *f, ...);
 static void *vk_open(void) {
 #ifdef __ANDROID__
-    const char *drv = getenv("DM_VK_DRIVER");
-    if (drv && *drv) {
-        char libdir[1024] = "", dir[1024]; Dl_info di;
-        if (dladdr((void *)vk_open, &di) && di.dli_fname) { snprintf(libdir, sizeof libdir, "%s", di.dli_fname); char *e = strrchr(libdir, '/'); if (e) e[1] = 0; }   // the app's native library folder
-        snprintf(dir, sizeof dir, "%s", drv); char *name = strrchr(dir, '/');
-        void *at = dlopen("libadrenotools.so", RTLD_NOW);
-        typedef void *(*open_fn)(int, int, const char *, const char *, const char *, const char *, const char *, void **);
-        open_fn op = at ? (open_fn)dlsym(at, "adrenotools_open_libvulkan") : NULL;
-        if (op && name) {
-            char *lib = name + 1; *name = 0;   // folder / library name
-            char ddir[1030]; snprintf(ddir, sizeof ddir, "%s/", dir);
-            void *h = op(RTLD_NOW, 1 /* ADRENOTOOLS_DRIVER_CUSTOM */, NULL, libdir, ddir, lib, NULL, NULL);
-            if (h) { VLOG("Vulkan driver %s (opened through libadrenotools)", drv); return h; }
-        }
-        void *h = dlopen(drv, RTLD_NOW | RTLD_LOCAL);
-        if (h) { VLOG("Vulkan driver %s (opened directly; libadrenotools %s)", drv, op ? "failed" : "missing"); return h; }
-        VLOG("[RED] Vulkan driver %s could not be opened (libadrenotools %s, directly: %s): the system driver is used", drv, op ? "failed" : "missing", dlerror());
-    }
+    void *h = vkdrv_open_custom(vk_logf, NULL); if (h) return h;
     return dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
 #else
     void *h = dlopen("libvulkan.1.dylib", RTLD_NOW | RTLD_LOCAL); if (!h) h = dlopen("libMoltenVK.dylib", RTLD_NOW | RTLD_LOCAL); if (!h) h = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
@@ -231,8 +216,7 @@ static uint32_t g_feat_have = ~0u;   // SPV_NEED_* the device has (spv_feature_n
 static int g_tlsem = 1;          // the device has timeline semaphores; 0: each submission signals a fence of its own instead (older Adreno stock drivers, Vulkan 1.1, #99)
 // Markers of a set-up step that crashed the driver (mark_file below), one set per driver kind: a crash on a driver package does not change the phone's own driver
 static const char *drv_mark(const char *base) {
-    static char m[4][64]; static int k; char *o = m[k++ & 3]; const char *d = getenv("DM_VK_DRIVER");
-    snprintf(o, sizeof m[0], "%s%s", base, d && *d ? "_package" : ""); return o;
+    static char m[4][64]; static int k; char *o = m[k++ & 3]; return vkdrv_mark(o, sizeof m[0], base);
 }
 static void vk_logf(const char *f, ...) { va_list a; va_start(a, f); fputs("[dm] [nvn-vk] ", stderr); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); }
 static uint32_t g_instance_api = VK_API_VERSION_1_3;   // the instance's apiVersion (mtl_init)
@@ -320,8 +304,7 @@ static void mtl_init_(void) {
     dm_boot_mark("graphics set-up begins (mtl_init)");
     if (!vkGetInstanceProcAddr) {
         void *lib = vk_open(); if (!lib) VDIE("no Vulkan driver could be opened");
-        vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
-        if (!vkGetInstanceProcAddr) vkGetInstanceProcAddr = (PFN_vkGetInstanceProcAddr)dlsym(lib, "vk_icdGetInstanceProcAddr");   // a Mesa driver opened directly: its loader entry point
+        vkGetInstanceProcAddr = vkdrv_gipa(lib);   // (a Mesa driver opened directly: its loader entry point, vk_driver_open.h)
         if (!vkGetInstanceProcAddr) VDIE("the Vulkan driver has no vkGetInstanceProcAddr");
         VK_GLOBAL(VK_LOAD_G)
     }
@@ -489,6 +472,10 @@ static void mtl_init_(void) {
         if (!why && !quirk_note(Q_IMPORT_MARK_OFF, quirk_default(Q_IMPORT_MARK_OFF, &g_gpuid), 0) && host_import_mark(0)) why = "a submission failed with it last time";
         if (why) { g_host_import = 0; VLOG("memory pools: host import off (%s): the driver's own memory backs the pools", why); }
     }
+    // Mirrored pools instead of the mremap route where the routes above and below do not hold: PowerVR by default (vk_quirks.h Q_POOL_MIRROR, Galar #462: moving
+    //   MediaTek's PowerVR mappings, on a kernel that refused MREMAP_DONTUNMAP, crashed every start in the driver); DM_VK_POOL_SHADOW=1 on any GPU, =0 moves them again
+    {   const char *sh = getenv("DM_VK_POOL_SHADOW");
+        g_pool_shadow = quirk_note(Q_POOL_MIRROR, sh && *sh ? atoi(sh) != 0 : quirk_default(Q_POOL_MIRROR, &g_gpuid), vkq_env_src("DM_VK_POOL_SHADOW")); }
 #ifdef __linux__
     // The fd route's handle type: a dma-buf where the driver exports buffers as one (Android's drivers: Mali refused opaque-fd buffers, #40; a dma-buf is mmap-able by definition,
     // an opaque fd need not be), else an opaque fd
@@ -759,7 +746,7 @@ static void mtl_init_(void) {
             g_gpuid.eng & ENG_MALI_LIT_STANDIN ? "" : " (a Sword / Shield test: see b10_on)"); }
     //   Since chain 91294b095153 the translator writes FMZ into the multiplies the game marked (as yuzu / Eden do), on every GPU: PanVK keeps its fix and the multiplies
     //   the game did not mark keep their NaN (the dark outlines on Mali-G52, #215), with a fraction of the cost. The every-multiply copy is off by default, DM_VK_FMZ=1 to compare
-    { const char *e = getenv("DM_VK_FMZ"); g_fmz = e && *e && atoi(e) > 0;
+    { const char *e = getenv("DM_VK_FMZ"); g_fmz = e && *e ? atoi(e) > 0 : DM_GAME_ENG_SPV_FMZ;   // (engine quirk spv_fmz: on by default where the game's translator chain has no FMZ, Scarlet / Violet)
       if (g_fmz) VLOG("shaders: a multiply by 0 gives 0 even for infinity and NaN, in every multiply (DM_VK_FMZ); the marked ones have it from the translator"); }
     // DM_VK_PROBE=samples,inputs,div (a diagnostic, #215): those values clamped in every fragment shader (spv_probe), one kind a run, to find which carries the white
     { const char *e = getenv("DM_VK_PROBE"); if (e && *e) { g_probe = (strstr(e, "samples") ? PROBE_SAMPLES : 0) | (strstr(e, "inputs") ? PROBE_INPUTS : 0) | (strstr(e, "div") ? PROBE_DIV : 0) | (strstr(e, "output") ? PROBE_OUTPUT : 0) | (strstr(e, "mul") ? PROBE_MUL : 0) | (strstr(e, "add") ? PROBE_ADD : 0) | (strstr(e, "fma") ? PROBE_FMA : 0)
@@ -861,7 +848,7 @@ static void mtl_init_(void) {
     }
     VLOG("Vulkan device %s (API %u.%u.%u, driver %#x): pools %s, depth clip control %d, custom border colours %d, vertex divisor %d, extended dynamic state 2 %d, BC textures %s",
          g_props.deviceName, VK_API_VERSION_MAJOR(g_props.apiVersion), VK_API_VERSION_MINOR(g_props.apiVersion), VK_API_VERSION_PATCH(g_props.apiVersion), g_props.driverVersion,
-         g_host_import ? "imported host memory" : "driver memory moved onto the pool (mremap)", g_clipctl, g_border, g_divisor, g_eds2,
+         g_host_import ? "imported host memory" : g_pool_shadow ? "mirrored where the driver's memory is not exported or imported" : "driver memory moved onto the pool (mremap)", g_clipctl, g_border, g_divisor, g_eds2,
          nvn_fmt_vk_transcode(0x46) ? "transcoded to ETC2 on upload" : nvn_fmt_vk_decode(0x46) ? "decoded on upload" : "sampled by the GPU");
     completion_start();
     dummies_init();
@@ -1180,7 +1167,7 @@ static void pool_back(pool_ent *out) {
     if (late) { nvn_dirty_freeze((void *)a, n, !g_host_import); if (g_host_import) nvn_dirty_release((void *)a, n); }
 #endif
 #ifdef __linux__
-    static int shadow_forced = -1; if (shadow_forced < 0) shadow_forced = getenv("DM_VK_POOL_SHADOW") && atoi(getenv("DM_VK_POOL_SHADOW"));
+    int shadow_forced = g_pool_shadow;
     // A freed pool's memory waiting for reuse is checked as a new allocation is (below): its mapping must still be readable and writable over the whole pool. Turnip
     //   (Adreno 660, #240) took such ranges back after 80 minutes of play, and the copy into one crashed (SIGSEGV in memcpy at a page-aligned address); one that is not
     //   usable is kept aside, never freed, and a new allocation made
@@ -1349,9 +1336,9 @@ static void pool_back(pool_ent *out) {
             if (tries >= 16) VDIE("memory pool %p+%#llx: no usable GPU memory mapping after %d tries", mem, (unsigned long long)size, tries + 1);
         }
         {   // mremap moves whole mappings: the driver's must start at p, be page-aligned, and end exactly after the pool
-            static int force = -1; if (force < 0) force = getenv("DM_VK_POOL_SHADOW") && atoi(getenv("DM_VK_POOL_SHADOW"));
+            int force = g_pool_shadow;
             if (force || ((uintptr_t)p & (getpagesize() - 1)) || vs != (uintptr_t)p || ve != (uintptr_t)p + n) {
-                static int said; if (!said++) VLOG("memory pools: %s: mirrored (pages the game writes copied in before each submission)", force ? "DM_VK_POOL_SHADOW" : "the driver's mappings are not whole mappings of their own");
+                static int said; if (!said++) VLOG("memory pools: %s: mirrored (pages the game writes copied in before each submission)", force ? (getenv("DM_VK_POOL_SHADOW") ? "DM_VK_POOL_SHADOW" : "this GPU's default (Q_POOL_MIRROR)") : "the driver's mappings are not whole mappings of their own");
                 e.shadow = p; atomic_fetch_add(&g_nshadow, 1);
                 if (!late && !nvn_dirty_tracked((void *)a, n)) { nvn_dirty_add_range((void *)a, n); e.tracked_here = 1; }
                 e.stamp = nvn_dirty_now(); nvn_dirty_protect((void *)a, n);   // later writes fault and get a newer generation; then the copy
@@ -2335,6 +2322,15 @@ static void pkg_check(void) {
     { extern void dm_driver_note(const char *text) __attribute__((weak)); if (dm_driver_note) dm_driver_note(t); }
 #endif
 }
+// A submission that failed, or one whose wait lost the device, from any thread (the frame's submissions, the texture worker's batches): the pool routes' markers for
+//   the next start, the breadcrumbs, the end of the run. The texture worker's batch used to end the run without the markers or the breadcrumbs, and without the
+//   "(device lost?)" that makes the next start's dialog name the GPU (Arceus #202: Mali-G68, "pre-upload batch submit failed: -4" on dm-texupload)
+static void submit_failed(const char *what, VkResult r) {
+    if (g_host_import && host_import_mark(1)) VLOG("[RED] %s failed with imported host memory: the next start will not import it", what);
+    if (g_heapmap > 0 && heap_import_mark(1)) VLOG("[RED] %s failed with dma-buf pools: the next start moves the driver's mappings instead", what);
+    nvn_vk_crumbs_dump(r == VK_ERROR_DEVICE_LOST ? "device lost" : "vkQueueSubmit failed");
+    VDIE("%s failed: %d%s", what, r, r == VK_ERROR_DEVICE_LOST ? " (device lost?)" : "");
+}
 static int mirror_ordered(void);
 static void queue_submit(VkCommandBuffer *cbs, uint32_t n, uint64_t signal, VkFence vf) {
     VkTimelineSemaphoreSubmitInfo ts = { .sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO, .signalSemaphoreValueCount = 1, .pSignalSemaphoreValues = &signal };
@@ -2342,9 +2338,7 @@ static void queue_submit(VkCommandBuffer *cbs, uint32_t n, uint64_t signal, VkFe
     if (!g_tlsem) { si.pNext = NULL; si.signalSemaphoreCount = 0; si.pSignalSemaphores = NULL; }   // (the fence vf says it is done instead)
     if (!mirror_ordered()) shadow_sync();   // (ordered: the submission's own command buffer copies them, shadow_sync_ordered)
     pthread_mutex_lock(&g_qmu); VkResult r = vkQueueSubmit(g_q, 1, &si, g_tlsem ? VK_NULL_HANDLE : vf); pthread_mutex_unlock(&g_qmu);
-    if (r && g_host_import && host_import_mark(1)) VLOG("[RED] vkQueueSubmit failed with imported host memory: the next start will not import it");
-    if (r && g_heapmap > 0 && heap_import_mark(1)) VLOG("[RED] vkQueueSubmit failed with dma-buf pools: the next start moves the driver's mappings instead");
-    if (r) { nvn_vk_crumbs_dump("vkQueueSubmit failed"); VDIE("vkQueueSubmit failed: %d", r); }
+    if (r) submit_failed("vkQueueSubmit", r);
 }
 // ================= The whole frame held (renderer phase 2, DM_VK_FRAME_HOLD=1; off by default until measured on phones) =================
 // A finished submission is not handed to the GPU at once: the frame's submissions wait until the frame is presented, so the frame is known whole before any of it runs
@@ -3242,8 +3236,10 @@ static void pre_batch_end(upb_t *b) {
     VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &b->cb };
     shadow_sync();
     pthread_mutex_lock(&g_qmu); VkResult r = vkQueueSubmit(g_q, 1, &si, f); pthread_mutex_unlock(&g_qmu);
-    if (r) VDIE("pre-upload batch submit failed: %d", r);
-    vk_wait(NULL, f, UINT64_MAX); vkDestroyFence(g_dev, f, NULL);
+    if (r) submit_failed("pre-upload batch submit", r);
+    // (its wait's result: a batch that lost the device was handed out as uploaded, and the next batch's submission was the first to say so)
+    if ((r = vk_wait(NULL, f, UINT64_MAX)) == VK_ERROR_DEVICE_LOST) submit_failed("waiting for a pre-upload batch", r);
+    vkDestroyFence(g_dev, f, NULL);
     vkFreeCommandBuffers(g_dev, g_pre_pool, 1, &b->cb); b->cb = VK_NULL_HANDLE;
     for (int i = 0; i < b->n; i++) { vkDestroyBuffer(g_dev, b->sb[i], NULL); vk_free(b->tmp[i]); }
     b->n = 0;

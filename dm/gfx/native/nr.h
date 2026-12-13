@@ -65,6 +65,7 @@ int nr_q(int q);                     // vk_quirks.h quirk_default for this GPU (
 int nr_qnote(int q, int value, int from_env);   // vk_quirks.h quirk_note: the "[quirk]" line, once per rule
 int nr_q_envsrc(const char *name);   // vk_quirks.h vkq_env_src: 0 unset, 1 the player, 2 the driver check
 int nr_arm_rel(void), nr_arm_p(void), nr_arm_driver(void);   // Arm's own driver's release (0: another driver)
+int nr_driver_id(void);              // the driver's VkDriverId where it reports one, else -1 (the Mali ladder's key, as the older engine's g_drv_id)
 int nr_ubo_snap_on(void);            // DM_VK_UBO_SNAPSHOT (Q_G615_SAFE's): every uniform buffer bound as a copy taken when its draw is recorded (nr_exec.c, gr_vk.c)
 void nr_ubo_snap_wrote(uint64_t addr, uint64_t n, const void *data);   // a uniform update recorded: also written into the game's memory now (later snapshots read it)
 // the uniform snapshot of [addr, addr + m) for this submission (nr_exec.c: one copy, bound again until its range is written); NULL: no scratch memory
@@ -115,6 +116,9 @@ VkBuffer nr_buf_make(VkDeviceSize n, VkBufferUsageFlags use, VkMemoryPropertyFla
 void nr_pool_add(const void *mem, uint64_t size);
 void nr_pool_del(const void *mem);
 int nr_pool_buf(uint64_t addr, VkBuffer *b, VkDeviceSize *off, VkDeviceSize *left);
+// what the GPU reads through a draw's addresses stays inside the pool (DM_NR_IND_BOUND=0: unchecked, as before): of max records of rec bytes, stride apart, in the
+// left bytes from the first, how many fit (0: none, the draw is left out); of count indices of bpi bytes, how many fit
+uint32_t nr_ind_fit(VkDeviceSize left, uint32_t max, uint32_t stride, uint32_t rec); uint32_t nr_idx_fit(VkDeviceSize left, uint32_t count, uint32_t bpi);
 // Pools whose storage our code allocates (DM_NR_POOL_OWN=1, nr_core.c): plain host-visible Vulkan memory, mapped once, handed to the game in place of the block its
 // own allocator would have given (gr's copies of the game functions that make a pool's storage: gr_pool_own_alloc). No import, no export, no dma-heap, no mmap over
 // the game's pages. NULL: not used (switch off, no device, no coherent host-visible memory): the caller allocates as the game does
@@ -165,6 +169,7 @@ void nr_once_end(VkCommandBuffer cb);
 void nr_once_end_nowait(VkCommandBuffer cb);   // submitted, not waited for (same queue: ordered before every later submission); freed once done
 void nr_sub_begin(void);
 void nr_sub_split(void);
+void nr_pre_uploaded(uint64_t bytes); uint64_t nr_upload_split_bytes(void);   // nr_core.c: texture uploads sent to the GPU in parts (DM_NR_UPLOAD_SPLIT_MB)
 uint64_t nr_cur_frame(void); void nr_frame_gpu_pending(uint64_t f, int d);
 void nr_device_lost(const char *where, int r) __attribute__((noreturn));   // nr_core.c: a lost device ends the run (crumbs, crash note)
 void nr_pass_ts_begin(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t cf, uint32_t df);   // DM_NR_PASSGPU: around each pass (nr_exec.c)
@@ -205,7 +210,7 @@ typedef struct nr_img {
     uint64_t stamp, seen; const void *span;   // (CPU-filled: the dirty-page generation of the uploaded content, the last check, its tracked range: nr_img_ready)
     VkImageUsageFlags usage; VkImageCreateFlags cflags; uint8_t fixed; VkFormat twin;   // (cflags: as made, for imageless framebuffers, nr_rp.c)
       // fixed: 1 not mutable, 2 views only in fmt / twin (a format list: keeps Adreno's UBWC, Mali's AFBC)
-    uint64_t st_fr; int st_lastp; uint8_t st_n, st_kcur, wr_k;   // (stores left out, nr_exec.c: this frame's count of passes drawing into it, the current one's k, the last writer's k)
+    uint64_t st_fr; int st_lastp; uint8_t st_n, st_kcur, wr_k; uint32_t st_id;   // (stores left out, nr_exec.c: this frame's count of passes drawing into it, the current one's k, the last writer's k)
     int wr_p; uint8_t wr_s, wr_skipped;   // the pass that last drew into it (its place in the frame + 1, 0 none), the attachment slot, whether its store was left out (nr_exec.c)
     nr_view *views; int nviews;
     struct nr_img *next;
@@ -325,11 +330,13 @@ typedef struct {
     uint8_t sop[2][4];   // fail, pass, depth fail, compare: Vulkan values
     uint8_t tfcap, pad_[3];   // a transform feedback capture: 1 the vertex stage's capture variant alone, rasterizer discard, no attachments; 2 as points (nr_tfp.c:
                               //   the point variant + the copy-out fragment shader for pad_[0] RGBA32UI targets)
-    uint32_t chmask; uint64_t blend[8];
+    uint32_t chmask; uint32_t aref;   // (aref: the alpha test's reference as bits, with pad_[2] its NVN function 1-7; 0: no test. It takes what was padding before blend)
+    uint64_t blend[8];
     struct { uint8_t used, bind, inst, pad; uint32_t off, fmt, div; } attr[32];
     uint32_t stride[16];
 } nr_pkey;
 VkPipeline nr_pso_get(const nr_pkey *k);
+int nr_alpha_test_on(void);   // NVN's alpha test drawn (nr_spv_alpha.h; DM_NR_ALPHA_TEST=0: left out, as before 12-10)
 VkPipeline nr_cpso_get(nr_prog *p);
 // Captures as points (nr_tfp.c): on drivers without working vertex shader stores (Arm's own Mali driver). tf_draw / gr_vk_tf_draw: nr_tfp_fit → nr_tfp_key →
 //   the pipeline → nr_tfp_begin (targets, pass, viewport) → bind, push { first, rows }, draw → nr_tfp_end (pass end, compute copy into the capture buffers)
@@ -369,7 +376,8 @@ uint64_t nr_present(const tex_t *t, double period_s, const int crop[4]);
 int nr_golden_shot(const tex_t *t, const int crop[4], const char *path);   // nr_golden.c: the texture as a PNG (golden_play; DM_NR_SHOT on the phone)
 int nr_sc_rot(void);   // nr_api.c: the swapchain's pre-rotation in quarter turns (DM_NR_PRETRANSFORM=1), 0: the system turns the picture
 int nr_scale_ready(VkFormat fmt);   // nr_scale.c: 1 when the upscaler's plain pipeline can be made for fmt (a turned swapchain needs it: a blit cannot turn)
-int nr_ovl_draw(VkCommandBuffer cb, VkImage img, VkFormat fmt, VkExtent2D ext);   // nr_ovl.c: the touch controls over a swapchain image in TRANSFER_DST layout (left so)
+int nr_ovl_draw(VkCommandBuffer cb, VkImage img, VkFormat fmt, VkExtent2D ext);
+void nr_scale_sc_drop(void); void nr_ovl_sc_drop(void);   // nr_scale.c / nr_ovl.c: their kept swapchain views dropped (the swapchain is going, the queues idle)   // nr_ovl.c: the touch controls over a swapchain image in TRANSFER_DST layout (left so)
 int nr_scale_draw(VkCommandBuffer cb, nr_img *src, int32_t cx, int32_t cy, int32_t cw, int32_t ch, int flip, VkImage dst, VkFormat fmt, VkExtent2D ext, const int32_t box[4], int set);   // nr_scale.c: the menu's upscaler (sharp / SGSR) from src's crop into box of a swapchain image in TRANSFER_DST layout (left so); 0: not drawn, blit
 void nr_window_term(void);   // the window went away (Android's main thread): the swapchain goes with it
 extern pthread_mutex_t g_nr_qmu;   // the queue: submissions and presents from different threads

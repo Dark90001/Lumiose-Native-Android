@@ -96,6 +96,8 @@ static int ref(int q, const gpu_id *g, const profile *P) {
     case Q_QUERY_LOD: return g->arm_rel != 0;
     // perf-render-area: a held frame's passes get the render area their draws reach on every GPU; the row lists none yet
     case Q_RENDER_AREA_FULL: return 0;
+    // Galar #462: PowerVR's pools mirrored where the fd route fails (was DM_VK_POOL_SHADOW=1 only, every GPU moved the driver's mappings)
+    case Q_POOL_MIRROR: return g->vendor == 0x1010;
     // mali-all e6f6d0c (the Mali white-screen fix), mali_white_vk.inc mw_init: arm = g_arm_rel != 0; g_mw.want = mw_default_route (arm, DM_PORT_GALAR);
     //   en = mw_enabled (arm, DM_PORT_GALAR, le, se), 1 or 0 with the switches unset. DM_PORT_GALAR → P->mali_lit_standin (a game whose profile says it; part 1
     //   also checks e6f6d0c's own DM_PORT_GALAR for the real profiles)

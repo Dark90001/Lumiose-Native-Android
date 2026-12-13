@@ -169,7 +169,8 @@ public final class GameMenu {
     private static LinearLayout titleRow(Activity a, LinearLayout c, String title, String tag) {
         LinearLayout r = new LinearLayout(a); r.setGravity(Gravity.CENTER_VERTICAL);
         r.addView(text(a, title, 16, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        if (tag != null) { TextView tg = text(a, tag, 11, accent(a), true); tg.setBackground(round(0, dp(a, 10), dp(a, 1), accent(a))); tg.setPadding(dp(a, 8), dp(a, 2), dp(a, 8), dp(a, 2)); r.addView(tg); }
+        if (tag != null && !tag.isEmpty()) { TextView tg = text(a, tag, 11, accent(a), true);   // (no tag: no empty pill, the den card outside a lobby)
+            tg.setBackground(round(0, dp(a, 10), dp(a, 1), accent(a))); tg.setPadding(dp(a, 8), dp(a, 2), dp(a, 8), dp(a, 2)); r.addView(tg); }
         c.addView(r); return r;
     }
     private static TextView pill(Activity a, String label, boolean on) {
@@ -401,6 +402,18 @@ public final class GameMenu {
             { "off", t(a, "Full decode"), t(a, "Full decode: more memory, no conversion (Snapdragon is not affected either way)") } });
     }
     // settings only the older engine reads (nvn_vk.c): hidden while the native renderer draws, where they changed nothing (roadmap S5)
+    // Closes the app and opens it again a moment later (an alarm, as the process that asks for the start is the one that ends): the menu's Restart, and
+    //   android_main.c's restart_main when a start finds the native renderer cannot run on this phone (#452: the older engine from the next start, at once)
+    static void restartNow(Activity a) {
+        Intent i = a.getPackageManager().getLaunchIntentForPackage(a.getPackageName());
+        if (i != null) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(a, 317, i, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_CANCEL_CURRENT);
+            android.app.AlarmManager am = (android.app.AlarmManager) a.getSystemService(android.content.Context.ALARM_SERVICE);
+            if (am != null) am.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pi);
+        }
+        a.finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid());
+    }
     static boolean oldEngine(Activity a) { String r = GameSettings.get(a, "DM_RENDERER"); return r != null && !r.isEmpty() && !"native".equals(r); }
     private static void controls(Activity a) {
         heading(a, t(a, "Controller"));
@@ -415,6 +428,10 @@ public final class GameMenu {
                v -> v == 20 ? "" : String.valueOf(v * 5),
                st -> { try { return Math.max(10, Math.min(40, Math.round(Integer.parseInt(st.trim()) / 5f))); } catch (RuntimeException e) { return 20; } });
         note(a, t(a, "How fast the right stick and the touch camera turn. Lower: slower and finer. Higher: full speed with less of the stick."));
+        // the touch camera's Drag / Stick (touch_ui.c cam_stick, every game; Paldea-Native-Android #26): Legends: Arceus has it in its own block below, with the lock-on note
+        if (!GameSettings.arceus(a))
+            choice(a, "DM_TOUCH_CAMERA", t(a, "Touch camera"), new String[][] { { "", t(a, "Drag"), t(a, "Drag: the camera follows the finger's movement and stops when it stops") },
+                { "stick", t(a, "Stick"), t(a, "Stick: where the finger lands is the centre; hold it away to keep turning, faster the further") } });
         if (GameSettings.arceus(a)) {   // (Legends: Arceus's own: the movement stick, the touch camera, the on-screen right stick, gyro aiming; the engine has them for every game)
             // the left stick / movement, touch and controller alike (hle_hid.c lsens): full speed with less of the stick (Arceus-Native-Android#9: running needs a near-full push)
             slider(a, t(a, "Movement stick sensitivity"), "DM_LSTICK_SENS", 100, 200, 100, v -> v + " %");   // (drag: at 150 % full speed and running come with less of the stick)
@@ -718,6 +735,12 @@ public final class GameMenu {
         link.setOnClickListener(v -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(dl))); } catch (Exception e) { } });
         c.addView(link);
         updates(a, official);
+        // Support: the project's Buy Me a Coffee page, opened in the browser (never required; nothing in the app depends on it)
+        heading(a, t(a, "Support the project"));
+        LinearLayout sp = card(a);
+        sp.addView(text(a, t(a, "%s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.", app[0]), 13, SUB, false));
+        LinearLayout sr = new LinearLayout(a); sp.addView(sr);
+        button(a, sr, t(a, "Buy me a coffee"), true, () -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://buymeacoffee.com/simipob"))); } catch (Exception e) { } });
         // the credits: the copyright lines of the app's licence, then the licence itself
         String own = asset(a, "licenses/LICENSE.txt"); StringBuilder who = new StringBuilder();
         for (String l : own.split("\n")) { String s_ = l.trim();   // (not the GPL text's own copyright line, and each holder once: NOTICE and LICENSE-MIT both name them)
@@ -775,6 +798,14 @@ public final class GameMenu {
             { "relaxed", t(a, "Fewer"), t(a, "Fewer: faster, the GPU stays busy; on Xclipse, Mali and PowerVR shadows may flicker") },
             { "full", t(a, "Every pass"), t(a, "Every pass: the safest picture, slower") } });
         // a frame capture for a bug report (nvn_vk.c, Frame capture): the engine reads capture.req (frames to wait, so the menu can be closed first) and writes the ZIP
+        // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
+        heading(a, t(a, "Calibration"));
+        action(a, t(a, "Calibrate performance"), t(a, "Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto."),
+               () -> { android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);   // (the phone's battery saver caps the clocks: measured under it, the phone would look slower than it is, Galar #458)
+                       if (pm != null && pm.isPowerSaveMode()) { android.widget.Toast.makeText(a, t(a, "Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs."), android.widget.Toast.LENGTH_LONG).show(); return; }
+                       File d = GameSettings.dir(a); new File(d, "calibrate.done").delete();
+                       try (java.io.FileWriter w = new java.io.FileWriter(new File(d, "calibrate.req"))) { w.write("1"); } catch (IOException e) { }
+                       android.widget.Toast.makeText(a, t(a, "Calibrating: close the menu and play normally for about two minutes. The result shows when it's done."), android.widget.Toast.LENGTH_LONG).show(); });
         heading(a, t(a, "Bug reports"));
         action(a, t(a, "Capture a frame"), t(a, "Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue."),
                () -> { try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "capture.req"))) { w.write("90"); } catch (IOException e) { }

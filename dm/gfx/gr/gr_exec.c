@@ -162,8 +162,10 @@ static int shadow_target(const p_set_rt *rt) {   // (a depth-only format, as sha
 }
 // A reflection cube (Sword / Shield: two 128 x 128 cubes, each face's 8 levels filtered in a pass each, and two small ones, 108 of route 4's 185 target sets a
 //   frame; Legends: Arceus a 64 x 64 one, its six faces at once with 46 draws): every colour target the same square 2D array or cube texture of six layers (a
-//   multiple), 256 or under, any depth of its size. Skipped with the shadow maps (DM_GR_PROBE_HALF=0: never); its key is its texture
-static int probe_mode(void) { static int m = -1; if (m < 0) { const char *e = getenv("DM_GR_PROBE_HALF"); m = !(e && !strcmp(e, "0")); } return m; }
+//   multiple), 256 or under, any depth of its size. Skipped with the shadow maps only with DM_GR_PROBE_HALF=1; its key is its texture
+// Off unless DM_GR_PROBE_HALF=1 in every game (12-13, as Legends: Arceus since 12-09, where a cube held back a frame left cyan streaks on rock edges): a cube is
+//   filtered level by level from the frame's own draws, and one held back shows last frame's sky and surroundings on the next frame's surfaces
+static int probe_mode(void) { static int m = -1; if (m < 0) { const char *e = getenv("DM_GR_PROBE_HALF"); m = e && !strcmp(e, "1"); } return m; }
 static const void *probe_target(const p_set_rt *rt) {
     const tex_t *t = NULL; if (!probe_mode() || rt->n <= 0) return NULL;
     for (int i = 0; i < rt->n && i < 8; i++) { const tex_t *c = rt->color[i]; if (!c) continue;
@@ -245,6 +247,16 @@ static void set_rt_views(int n, const void *const *color, const void *depth) {
         P_rt.color[i] = *(const tex_t *const *)(v + 8); const view_t *tv = *(const view_t *const *)(v + 0x10); if (tv) { P_rt.cview[i] = *tv; P_rt.has_cview[i] = 1; } }
     if (depth) { const uint8_t *v = depth; P_rt.depth = *(const tex_t *const *)(v + 8); const view_t *tv = *(const view_t *const *)(v + 0x10); if (tv) { P_rt.dview = *tv; P_rt.has_dview = 1; } }
 #undef P_rt
+    set_rt(&nrt);
+}
+// GRC_RT: the targets as recorded (gr_cl.h grc_rt: each view's texture and view bytes, read from the view objects when the game set them; read here, on the replay
+//   thread, a view object the game had finalized by then held 0xb4000000 at +0x10 and set_rt_views faulted on it: Paldea #37, Adreno 750, 1.1.6)
+_Static_assert(sizeof(view_t) == sizeof(((grc_rt *)0)->dview), "grc_rt keeps view_t's bytes");
+static void set_rt_rec(const grc_rt *r) {
+    p_set_rt nrt; memset(&nrt, 0, sizeof nrt);
+    nrt.n = r->n;
+    for (int i = 0; i < r->n && i < 8; i++) { nrt.color[i] = r->color[i]; if (r->has_cview[i]) { memcpy(&nrt.cview[i], r->cview[i], sizeof(view_t)); nrt.has_cview[i] = 1; } }
+    nrt.depth = r->depth; if (r->has_dview) { memcpy(&nrt.dview, r->dview, sizeof(view_t)); nrt.has_dview = 1; }
     set_rt(&nrt);
 }
 
@@ -537,7 +549,7 @@ static int nvn_op_cacheable(uint32_t op) {   // (an NVN record a cached secondar
     switch (op) {
     case OP_BEGIN: case OP_END: case OP_VIEWPORTS: case OP_SCISSOR: case OP_DEPTH_RANGE: case OP_BIND_PROGRAM: case OP_BIND_STATE: case OP_BIND_VATTR: case OP_BIND_VSTREAM:
     case OP_BIND_VBUF: case OP_BIND_UBO: case OP_BIND_SSBO: case OP_BIND_TEX: case OP_BIND_SAMP: case OP_BIND_IMG: case OP_STENCIL: case OP_POLY_OFFSET: case OP_DRAW: case OP_DRAW_IDX:
-    case OP_SET_TEX_POOL: case OP_SET_SAMP_POOL: case OP_BLEND_COLOR: case OP_DEPTH_CLAMP: case OP_RAST_DISCARD: case OP_COPY_STRIDE: return 1;
+    case OP_SET_TEX_POOL: case OP_SET_SAMP_POOL: case OP_BLEND_COLOR: case OP_DEPTH_CLAMP: case OP_RAST_DISCARD: case OP_COPY_STRIDE: case OP_ALPHA_REF: return 1;
     default: return 0;
     }
 }
@@ -602,6 +614,7 @@ static void nvn_op(const op_hdr *h, const void *a, int depth, gr_vk_cb *into, in
     case OP_POLY_OFFSET: S.po = *(const p_poly_offset *)a; break;
     case OP_BLEND_COLOR: memcpy(S.blend_color, ((const p_blend_color *)a)->rgba, 16); break;
     case OP_DEPTH_CLAMP: S.depth_clamp = ((const p_depth_clamp *)a)->on; break;
+    case OP_ALPHA_REF: S.alpha_ref = ((const p_alpha_ref *)a)->ref; break;
     case OP_RAST_DISCARD: S.rast_discard = ((const p_rast_discard *)a)->on; break;
     case OP_TF_BIND: { const p_tf_bind *b = a; if (b->index >= 0 && b->index < 4) S.tf[b->index] = *b; break; }
     case OP_TF_STATE: { const p_tf_state *b = a;   // begin writes from each buffer's start; pause / resume keep the positions (as nr_exec.c: the game's control buffer is not used)
@@ -658,7 +671,7 @@ static void walk(const gr_list *l, int depth, gr_vk_cb *into, int state_only) {
         case GRC_END: return;
         case GRC_NEXT: { const uint8_t *nx; memcpy(&nx, a, 8); p = nx; continue; }
         case GRC_CALL: call(((const grc_call *)a)->list, depth, into, state_only); break;
-        case GRC_RT: { const grc_rt *r = a; if (!state_only) set_rt_views(r->n, r->color, r->depth); break; }
+        case GRC_RT: { const grc_rt *r = a; if (!state_only) set_rt_rec(r); break; }
         case GRC_VIEWPORT_SCISSOR: apply_vps(((const grc_obj *)a)->obj); break;
         case GRC_VIEWPORTS: { const grc_viewports *v = a; for (int i = 0; i < v->n && v->first + i < 16; i++) { memcpy(S.vp[v->first + i], v->v[i], 16); memcpy(S.dr[v->first + i], v->v[i] + 4, 8); }
             if (v->first + v->n > S.nvp) S.nvp = v->first + v->n; break; }
@@ -743,6 +756,7 @@ void gr_pool_del_end(void) { pthread_mutex_unlock(&g_submit_mu); }
 static void submit_locked(const gr_list *l, const uint8_t *nvn);
 void gr_exec_submit(const gr_list *l) {
     if (!gr_vk_frame_begin || !gr_vk_draw) { static int once; if (!once++) LOG("[RED] DM_GR=2: no Vulkan side yet (gr_vk.c / nr_gr.h): the frame's list of %u commands, %u draws, is dropped", l->ncmd, l->ndraw); return; }
+    { extern int nr_dev_ready(void) __attribute__((weak)); if (nr_dev_ready && !nr_dev_ready()) { static int once; if (!once++) LOG("[RED] DM_GR=2: the native renderer has no device: the frame's lists are dropped (nr_core.c init_once)"); return; } }
     { static int nx = -1; if (nx < 0) nx = getenv("DM_GR_NOEXEC") != NULL; if (nx) return; }   // (diagnosis: recorded through gr, never run: does a problem come from the recording or the execution?)
     struct timespec t0, t1, t2; clock_gettime(CLOCK_MONOTONIC, &t0);
     pthread_mutex_lock(&g_submit_mu);

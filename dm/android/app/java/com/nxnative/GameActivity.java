@@ -16,7 +16,9 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     private static native void nativeGyro(float yaw, float pitch);   // (android_main.c -> hle_hid.c dm_gyro_set: gyro aiming)
     private static native int nativeLoading();   // 1 while the game loads (android_main.c: a burst of its file reads)
     private static native long nativeFrames();   // frames the engine has presented (android_main.c), -1 before it draws
-    private static native void nativeTrimMemory(int level);   // (android_main.c -> nvn_vk.c nvn_vk_mem_pressure: the engine's caches given back)
+    private static native void nativeTrimMemory(int level);
+    private static native void nativeAudioGain(float g);   // (android_main.c -> aaudio_unit.c dm_audio_gain: the game's sound turned down while another app listens)
+    private static native void nativeCallPause(boolean on);   // (android_main.c: the game paused, with its sound, while a call is on)   // (android_main.c -> nvn_vk.c nvn_vk_mem_pressure: the engine's caches given back)
     private InputManager im;
     static volatile boolean alive;   // the game runs in this process (SetupActivity: the app icon goes back to it rather than to the setup screen)
     static boolean viaSetup;   // this process started the game from the setup screen (SetupActivity.startGame)
@@ -27,6 +29,8 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         try { android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
               if (wm != null) { android.net.wifi.WifiManager.MulticastLock ml = wm.createMulticastLock("local play"); ml.setReferenceCounted(false); ml.acquire(); } } catch (Exception e) { }
         super.onCreate(b);
+        callH.postDelayed(callPoll, 3000);
+        callH.postDelayed(this::audioOthersOn, 3000);
         // Android brings the task back after the process ended (recents, the launcher icon) straight into this activity, past the setup screen that translates the
         // shaders the game captured last time: hand over to it before there is a window (the engine starts with the window, android_main.c)
         //   (alive only after this: set before it, the setup screen took this finishing activity for a running game and sent the player back to it, round and round;
@@ -212,11 +216,42 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     // to set: the small cores only, the lowest priority, killed before the game when memory runs short (setup_game.py live_yield); one worker under 8 GB, two above;
     // none while the phone is hot, low on battery off the charger, or short of free memory (then the shader waits for the next start, as before)
     private volatile boolean liveOn = true;
+    // The performance calibration's result (android_main.c dm_calib_window writes calibrate.done: "<tier before> <tier> <fps> <cpu> <gpu> <frame> <gpu known> <cpu bound>",
+    //   tiers 0 high, 1 medium, 2 low): said in a dialog, with a restart when the quality changes (it is set at start)
+    private void calibrationDone(File dir) {
+        File f = new File(dir, "calibrate.done"); if (!f.exists()) return;
+        String l = null; try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) { l = r.readLine(); } catch (java.io.IOException e) { }
+        f.delete(); if (l == null) return;
+        String[] v = l.trim().split("\\s+"); if (v.length < 8) return;
+        int was, now, fps; double cpu, gpu; boolean gk, cb;
+        try { was = Integer.parseInt(v[0]); now = Integer.parseInt(v[1]); fps = Integer.parseInt(v[2]); cpu = Double.parseDouble(v[3]); gpu = Double.parseDouble(v[4]); gk = v[6].equals("1"); cb = v[7].equals("1"); }
+        catch (NumberFormatException e) { return; }
+        String[] q = { T.t(this, "High"), T.t(this, "Medium"), T.t(this, "Low") }; if (was < 0 || was > 2 || now < 0 || now > 2) return;
+        StringBuilder m = new StringBuilder();
+        if (gk) m.append(T.t(this, "Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).", String.format(java.util.Locale.ROOT, "%.0f", cpu), String.format(java.util.Locale.ROOT, "%.0f", gpu)));
+        else m.append(T.t(this, "This phone's GPU doesn't report its own time, so only frames that ran late could be judged."));
+        m.append("\n\n");
+        if (now > was) m.append(T.t(this, "Quality goes from %s to %s at the next start, for a steadier 30 fps.", q[was], q[now]));
+        else if (now < was) m.append(T.t(this, "This phone has room: quality goes from %s to %s at the next start.", q[was], q[now]));
+        else m.append(T.t(this, "%s quality suits this phone: nothing changes.", q[now]));
+        if (cb) m.append("\n\n").append(T.t(this, "The CPU is the limit on this phone, so lower graphics settings help it little."));
+        else if (gk && fps > 30) m.append("\n\n").append(T.t(this, "It could also hold about %d fps (Frame rate in the menu).", fps));
+        String g = GameSettings.get(this, "DM_GRAPHICS");
+        if (now != was && g != null && !g.isEmpty() && !g.equals("auto")) m.append("\n\n").append(T.t(this, "Your Graphics setting is your own choice and stays: set Graphics to Auto to use this."));
+        boolean restart = now != was;
+        runOnUiThread(() -> { if (isFinishing()) return;
+            android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(T.t(this, "Calibration done")).setMessage(m.toString());
+            if (restart) b.setPositiveButton(T.t(this, "Restart now"), (d, w) -> GameMenu.restartNow(this)).setNegativeButton(T.t(this, "Later"), null);
+            else b.setPositiveButton(T.t(this, "OK"), null);
+            // it pops up mid-play: a touch on the controls outside it must not close it unread (S25+ 12-12: the stick swipes did)
+            b.setCancelable(false); b.show(); });
+    }
     private void liveShaders() {
         File dir = GameSettings.dir(this), live = new File(dir, "live"), cap = new File(dir, "nvn_capture"); java.util.Set<String> tried = new java.util.HashSet<>();
         Thread t = new Thread(() -> {
             while (liveOn) {
                 try { Thread.sleep(10000); } catch (InterruptedException e) { return; }
+                calibrationDone(dir);
                 java.util.List<String> todo = SetupActivity.pendingCaptures(dir); todo.removeAll(tried); if (todo.isEmpty()) continue;
                 if (!liveRoom()) continue;
                 tried.addAll(todo);   // (once a run: a failure is left to the setup screen's next start)
@@ -224,12 +259,62 @@ public final class GameActivity extends NativeActivity implements InputManager.I
                     Process p = SetupActivity.startTool(this, java.util.Arrays.asList("--captures", cap.getPath(), "--live", live.getPath()), GameSettings.memoryGb(this) < 7.5 ? 1 : 2); if (p == null) return;
                     try (java.io.InputStream in = p.getInputStream()) { byte[] b = new byte[4096]; while (in.read(b) >= 0) { } }
                     if (p.waitFor() == 0) try (java.io.FileWriter w = new java.io.FileWriter(new File(dir, "captures_done"), true)) { for (String n : todo) w.write(n + "\n"); }
+                    // (the native renderer loads shaders only at start, nr_shader.c nr_shader_seen: it says so in .native, and the player hears a restart brings them in)
+                    if (p.exitValue() == 0 && new File(cap, ".native").delete()) { int n = todo.size(); runOnUiThread(() -> android.widget.Toast.makeText(this, T.t(this, "Added %d shader(s) the game makes itself: restart the game to see everything", n), android.widget.Toast.LENGTH_LONG).show()); }
                 } catch (Exception e) { }
             }
         }, "live shaders");
         t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); t.start();
     }
-    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); }
+    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); osSaver(); }
+    // The phone's own battery saver (Android's, not the menu's Power setting): makers cap the CPU and GPU clocks under it, and nothing told the player (Galar #458:
+    //   a Dimensity 8300's three Cortex-A715s held under the little cores' clock, 15 fps). Said once a session, when the game comes to the front with it on
+    private boolean osSaverSaid;
+    private void osSaver() {
+        if (osSaverSaid) return; android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm == null || !pm.isPowerSaveMode()) return; osSaverSaid = true;
+        android.widget.Toast.makeText(this, T.t(this, "The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed"), android.widget.Toast.LENGTH_LONG).show();
+    }
+    // Calls (Keep playing in the background is the default, so a call did not pause the game): the audio mode, read every second without any permission; ringing,
+    //   in a call or a voice / video call in another app pause the game and its sound until it ends
+    private boolean callWas; private final android.os.Handler callH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable callPoll = new Runnable() { @Override public void run() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int m = am != null ? am.getMode() : 0;
+        boolean call = m == android.media.AudioManager.MODE_RINGTONE || m == android.media.AudioManager.MODE_IN_CALL || m == android.media.AudioManager.MODE_IN_COMMUNICATION;
+        if (call != callWas) { callWas = call; try { nativeCallPause(call); } catch (UnsatisfiedLinkError e) { } }
+        callH.postDelayed(this, 1000); } };
+    // Another app listening for speech (the voice assistant, voice typing: a recording from the VOICE_RECOGNITION source, which Android lists for every app without a
+    //   permission): the game's sound is muted while it listens, so the assistant hears the player over the speaker, then held at 30 % for 6 s while it answers.
+    //   Recordings already on when the game started, and any that goes on for over a minute, are an always-on listener's: left alone, never a muted game. A screen
+    //   recording (media or the mic) is left alone too, so recordings keep the game's sound. Calls pause the game as before (callPoll). DM_AUDIO_OTHERS=0: off
+    private final java.util.Set<Integer> recOld = new java.util.HashSet<>(); private final java.util.Map<Integer, Long> recSince = new java.util.HashMap<>();
+    private float gainWas = 1; private long gainLow;
+    private void audioOthersOn() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class);
+        if (am == null || isFinishing() || recCb != null || "0".equals(GameSettings.get(this, "DM_AUDIO_OTHERS"))) return;
+        for (android.media.AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) recOld.add(r.getClientAudioSessionId());
+        am.registerAudioRecordingCallback(recCb = new android.media.AudioManager.AudioRecordingCallback() {
+            @Override public void onRecordingConfigChanged(java.util.List<android.media.AudioRecordingConfiguration> l) { audioOthers(); } }, callH);
+    }
+    private android.media.AudioManager.AudioRecordingCallback recCb;
+    private final Runnable audioOthersR = this::audioOthers;
+    private void audioOthers() {
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class); if (am == null) return;
+        long now = android.os.SystemClock.elapsedRealtime(); boolean listen = false; java.util.Set<Integer> on = new java.util.HashSet<>();
+        for (android.media.AudioRecordingConfiguration r : am.getActiveRecordingConfigurations()) {
+            int id = r.getClientAudioSessionId(); on.add(id);
+            if (r.isClientSilenced() || r.getClientAudioSource() != android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION || recOld.contains(id)) continue;
+            Long t = recSince.get(id); if (t == null) recSince.put(id, t = now);
+            if (now - t > 60_000) { recOld.add(id); continue; }   // (an always-on listener after all)
+            listen = true; }
+        recSince.keySet().retainAll(on); recOld.retainAll(on);
+        if (listen) gainLow = now + 6000;
+        float g = listen ? 0f : now < gainLow ? 0.3f : 1f;
+        if (g != gainWas) { gainWas = g; try { nativeAudioGain(g); } catch (UnsatisfiedLinkError e) { } }
+        callH.removeCallbacks(audioOthersR);
+        if (listen) callH.postDelayed(audioOthersR, 5000);   // (to see a minute go by)
+        else if (g < 1) callH.postDelayed(audioOthersR, gainLow - now + 50);   // (back to full after the answer)
+    }
     @Override protected void onPause() { gyroOff(); super.onPause(); }
     // Android short of memory, or the game off the screen: the engine gives back what it keeps only as a cache (nvn_vk.c mp_serve), so Android is less likely to end
     //   the game to get memory (4 / 6 GB phones). Since Android 14 only TRIM_MEMORY_UI_HIDDEN and _BACKGROUND reach an app; the engine also watches the phone's
@@ -279,7 +364,8 @@ public final class GameActivity extends NativeActivity implements InputManager.I
     @Override protected void onStart() { super.onStart(); GameHold.hold(this, "game", true); }   // (the fast cores while on screen: GameHold)
     // (held until the game ends, not only while on screen: the game keeps playing in the background by default (android_main.c bg_play), and without the
     //   service Android counts it a cached app and kills it for its CPU use: S25+ 12-10, "EXCESSIVE CPU USAGE" a few minutes after another app came up)
-    @Override protected void onDestroy() { GameHold.hold(this, "game", false); liveOn = false; alive = false; if (im != null) im.unregisterInputDeviceListener(this); super.onDestroy(); }
+    @Override protected void onDestroy() { if (recCb != null) { android.media.AudioManager am = getSystemService(android.media.AudioManager.class); if (am != null) am.unregisterAudioRecordingCallback(recCb); recCb = null; } callH.removeCallbacks(audioOthersR);
+        GameHold.hold(this, "game", false); liveOn = false; alive = false; if (im != null) im.unregisterInputDeviceListener(this); super.onDestroy(); }
     @Override public void onInputDeviceAdded(int id) { check(); }
     @Override public void onInputDeviceRemoved(int id) { check(); }
     @Override public void onInputDeviceChanged(int id) { check(); }

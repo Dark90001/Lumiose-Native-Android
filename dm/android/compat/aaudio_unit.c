@@ -5,13 +5,14 @@
 #include <AudioToolbox/AudioToolbox.h>
 #include <aaudio/AAudio.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 struct dm_audio_component { int dummy; };
 static struct dm_audio_component g_comp;
-typedef struct { AudioStreamBasicDescription f; AURenderCallbackStruct cb; AAudioStream *st; pthread_mutex_t m; int frames_logged; int16_t *mix; int32_t mixcap; } unit;
+typedef struct { AudioStreamBasicDescription f; AURenderCallbackStruct cb; AAudioStream *st; pthread_mutex_t m; int frames_logged; int16_t *mix; int32_t mixcap; int att; } unit;   // (att: the gain now, as 32768 - gain in 1/32768: 0 at full volume)
 
 AudioComponent AudioComponentFindNext(AudioComponent c, const AudioComponentDescription *d) { (void)c; return d && d->componentType == kAudioUnitType_Output ? &g_comp : NULL; }
 OSStatus AudioComponentInstanceNew(AudioComponent c, AudioComponentInstance *o) {
@@ -28,11 +29,26 @@ OSStatus AudioUnitSetProperty(AudioUnit au, AudioUnitPropertyID p, AudioUnitScop
 }
 static int down(const unit *u) { return u->f.mChannelsPerFrame > 2 && !(u->f.mFormatFlags & kLinearPCMFormatFlagIsFloat); }
 static int16_t sat(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+// The game's sound turned down while another app speaks or listens (GameActivity.java audioOthers -> android_main.c nativeAudioGain): the voice assistant listening
+//   (muted, so it hears the player), navigation or assistant speech (lowered). Changed in a ramp over one callback (a few ms), so it never clicks
+static _Atomic int g_gain = 32768;
+void dm_audio_gain(float g) { atomic_store(&g_gain, g <= 0 ? 0 : g >= 1 ? 32768 : (int)(g * 32768)); }
+static void gain(unit *u, void *data, int32_t frames) {
+    int to = 32768 - atomic_load(&g_gain), from = u->att; if (!to && !from) return;
+    int ch = down(u) ? 2 : (int)u->f.mChannelsPerFrame, fl = !!(u->f.mFormatFlags & kLinearPCMFormatFlagIsFloat);
+    for (int32_t i = 0; i < frames; i++) {
+        int g = 32768 - (from + (int)((int64_t)(to - from) * (i + 1) / frames));
+        if (fl) { float *o = (float *)data + (size_t)i * ch, k = g / 32768.f; for (int c = 0; c < ch; c++) o[c] *= k; }
+        else { int16_t *o = (int16_t *)data + (size_t)i * ch; for (int c = 0; c < ch; c++) o[c] = (int16_t)(o[c] * g >> 15); }
+    }
+    u->att = to;
+}
 static aaudio_data_callback_result_t on_data(AAudioStream *st, void *ud, void *data, int32_t frames) {
     unit *u = ud; (void)st; AudioUnitRenderActionFlags fl = 0; AudioTimeStamp ts = {0};
     if (!down(u)) {
         AudioBufferList bl = { 1, { { u->f.mChannelsPerFrame, (UInt32)frames * u->f.mBytesPerFrame, data } } };
         u->cb.inputProc(u->cb.inputProcRefCon, &fl, &ts, 0, (UInt32)frames, &bl);
+        gain(u, data, frames);
         return AAUDIO_CALLBACK_RESULT_CONTINUE;
     }
     int ch = (int)u->f.mChannelsPerFrame;
@@ -44,6 +60,7 @@ static aaudio_data_callback_result_t on_data(AAudioStream *st, void *ud, void *d
         int32_t c = ch > 2 ? m[2] * 23170 >> 15 : 0, bl_ = ch > 4 ? m[4] * 23170 >> 15 : 0, br = ch > 5 ? m[5] * 23170 >> 15 : 0;
         o[2 * i] = sat(m[0] + c + bl_); o[2 * i + 1] = sat(m[1] + c + br);
     }
+    gain(u, data, frames);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void on_error(AAudioStream *st, void *ud, aaudio_result_t err) { (void)st; (void)ud; fprintf(stderr, "[dm] audio: AAudio stream error %d (%s): the watchdog reopens it\n", err, AAudio_convertResultToText(err)); }

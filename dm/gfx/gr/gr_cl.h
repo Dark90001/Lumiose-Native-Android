@@ -4,15 +4,17 @@
 //   (list, recording serial, target formats) and reused while the list is unchanged.
 //
 // State objects (blend / rasterizer / depth-stencil / vertex state, shaders, views) are kept by pointer: nn::gfx objects stay alive while a list that uses them can
-//   run, and their NVN state structs are the host's own layout (dm/gfx/nvn/nvn_obj.h: hle_nvn filled them).
+//   run, and their NVN state structs are the host's own layout (dm/gfx/nvn/nvn_obj.h: hle_nvn filled them). Except render target views (GRC_RT): those are
+//   copied when recorded, a view object did not outlive its list (Paldea #37)
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 enum {
     GRC_END,
     GRC_CALL,            // a nested list (another command buffer object's last recording)
-    GRC_RT,              // render targets: n colour views + depth view (nn::gfx ColorTargetViewImpl / DepthStencilViewImpl pointers)
+    GRC_RT,              // render targets: n colour views + depth view (what nn::gfx ColorTargetViewImpl / DepthStencilViewImpl held when recorded: grc_rt)
     GRC_VIEWPORT_SCISSOR,// a ViewportScissorStateImpl
     GRC_VIEWPORTS, GRC_SCISSORS,
     GRC_RASTER, GRC_BLEND, GRC_DEPTH_STENCIL, GRC_VERTEX_STATE, GRC_SHADER,
@@ -47,7 +49,14 @@ typedef struct gr_list {
 
 // Payloads (immediately after the header)
 typedef struct { const struct gr_list *list; } grc_call;
-typedef struct { int32_t n; const void *color[8]; const void *depth; } grc_rt;
+// Render targets as the view objects held them when recorded (grc_rt_view): each view's NVNtexture (+8, the host's tex_t) and its NVNtextureView's bytes (+0x10,
+//   the host's 16-byte view_t). Not the view objects themselves: the list runs later on the replay thread, and a view object the game had finalized or reused by
+//   then gave gr_exec a wild view pointer (Paldea #37, Adreno 750, 1.1.6: set_rt_views read +0x10 = 0xb4000000 and faulted). NVN itself reads both at the call
+typedef struct { int32_t n; const void *color[8]; const void *depth; uint8_t cview[8][16], dview[16]; uint8_t has_cview[8], has_dview; } grc_rt;
+static inline void grc_rt_view(const void *view_obj, const void **tex, uint8_t view[16], uint8_t *has) {
+    const uint8_t *v = (const uint8_t *)view_obj; *tex = NULL; *has = 0; if (!v) return;
+    *tex = *(const void *const *)(v + 8); const void *tv = *(const void *const *)(v + 0x10); if (tv) { memcpy(view, tv, 16); *has = 1; }
+}
 typedef struct { const void *obj; } grc_obj;                                   // a state object / shader / viewport-scissor state, by pointer
 typedef struct { int32_t first, n; float v[16][6]; } grc_viewports;            // x, y, w, h, min depth, max depth
 typedef struct { int32_t first, n; int32_t r[16][4]; } grc_scissors;

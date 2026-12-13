@@ -71,7 +71,7 @@ public final class SetupActivity extends Activity {
         try (BufferedReader r = new BufferedReader(new FileReader(f))) { String l; while ((l = r.readLine()) != null) { String[] k = l.split("\t", 2); if (k.length == 2) ns.add(k); } } catch (IOException e) { }
         f.delete(); boolean block = false;
         for (String[] n : ns) {
-            if (n[0].equals("mods") || n[0].equals("driver_pkg")) Toast.makeText(this, n[1], Toast.LENGTH_LONG).show();   // (driver_pkg: the chosen driver package did not load, nvn_vk.c pkg_check)
+            if (n[0].equals("mods") || n[0].equals("driver_pkg") || n[0].equals("renderer")) Toast.makeText(this, n[1], Toast.LENGTH_LONG).show();   // (driver_pkg: the chosen driver package did not load, nvn_vk.c pkg_check; renderer: nr_fallback.h)
             else if (n[0].equals("driver")) { block = true; final String gpu = n[1];
                 new android.app.AlertDialog.Builder(this).setTitle(T.t(this, "The game closed while starting its graphics"))
                     .setMessage(T.t(this, "Last time, %s closed while starting its graphics on this phone's own driver (%s). ", gameName(), gpu) + driverAdvice(this, gpu))
@@ -142,7 +142,8 @@ public final class SetupActivity extends Activity {
         String want = getIntent().getStringExtra("game");
         if (want != null) GameSettings.choose(this, want);
         // the app's icon with two games: the launcher, once one of them is set up; before that (the first start after installing) the setup screen, which says what to do
-        else if (!running && !asked && GameSettings.games(this).size() > 1 && !readyGames().isEmpty()) { launcher(official); return; }
+        // (the last run's crash is offered over the launcher as well: with two games the start never reaches the offer below. Play there closes it, the launcher stays)
+        else if (!running && !asked && GameSettings.games(this).size() > 1 && !readyGames().isEmpty()) { launcher(official); DebugBundle.offerAfterCrash(this, null); return; }
         else if (!running && !asked) { List<String> ready = readyGames(); if (ready.size() == 1) GameSettings.choose(this, ready.get(0)); else if (ready.size() > 1) asked = true; }
         cleanLeftovers();   // (before the game may start straight away: a stopped setup's leftovers, in the background)
         // keys are not used any more: the prod.keys / title.keys older versions copied into the app's private storage are deleted

@@ -76,7 +76,7 @@ void pal_set_constant_buffer(uint8_t *o, int32_t slot, int32_t stage, const uint
 void pal_set_storage_buffer(uint8_t *o, int32_t slot, int32_t stage, const uint64_t *ga, uint64_t size) { pal_buffer(o, slot, stage, ga, size, 1); }
 // main+0xb5afc0 SetTexture(slot, stage, texture descriptor slot, sampler descriptor slot): the handle from the device (*(o+8))'s NVNdevice
 void pal_set_texture(uint8_t *o, int32_t slot, int32_t stage, const uint32_t *tex, const uint32_t *smp) {
-    uint64_t h = GR_GFN(PV_TEX_HANDLE, uint64_t (*)(void *, uint32_t, uint32_t))(**(void **const *)(o + 8), *tex, *smp);   // nvnDeviceGetTextureHandle (a query)
+    uint64_t h = NVNCALL(PV_TEX_HANDLE, nvnDeviceGetTextureHandle, uint64_t (*)(void *, uint32_t, uint32_t))(**(void **const *)(o + 8), *tex, *smp);   // nvnDeviceGetTextureHandle (a query)
     void *cb = PAL_CB(o); uint32_t st = pal_stage(stage);
     grc_tex *g = gr_nvn_put(cb, GRC_TEXTURE, sizeof *g);
     if (g) *g = (grc_tex){ slot, (int32_t)st, h };
@@ -184,7 +184,8 @@ void pal_set_depth_stencil(uint8_t *o, const uint8_t *ds) {
 }
 
 // ---------- Game Freak's engine renderer (main+0xb4f000..0xb61000, Legends: Arceus's grown up): it calls NVN through its own GOT (main+0x46e0bd0..) into the SDK's
-//   direct table (main+0x475ca10..: each slot holds the function), so GR_GFN(slot). The record context ctx: +0x28 the NVNcommandBuffer, +0x2e0 the index buffer's
+//   direct table (main+0x475ca10..: each slot holds the function), so GR_GFN(slot) for DM_GR=1; under DM_GR=2 NVNCALL takes gr's own NVN-shaped function (gr_nvn.c), never
+//   the game's slot (whose thunk led into the NVN layer, hle_nvn.c: Scarlet's field made ~1,800 such calls a frame, 2026-12-10). The record context ctx: +0x28 the NVNcommandBuffer, +0x2e0 the index buffer's
 //   resource entry (16 bytes, cached), +0x2f8 its GPU address, +0x2f0 the NVN index type, +0x2d8 the index size, +0x378 the current primitive. A resource reference r
 //   (an object with +0x70 its owner, +0x30 its key) resolves to an entry {u8 valid; obj} by main+0xbcbbb0(*(owner + 0x110), r + 0x30); obj+0x20 is the NVNbuffer ----------
 #define PALE_CB(ctx) (*(void **)((uint8_t *)(ctx) + 0x28))
@@ -198,13 +199,13 @@ enum {
 static const uint8_t *pale_res(const uint8_t *r) {
     return GR_FN(0xbcbbb0, const uint8_t *(*)(void *, const uint8_t *))(*(void *const *)(*(const uint8_t *const *)(r + 0x70) + 0x110), r + 0x30);
 }
-static uint64_t pale_buf_address(const uint8_t *obj) { return GR_GFN(PS_BUF_ADDRESS, uint64_t (*)(void *))(*(void *const *)(obj + 0x20)); }   // nvnBufferGetAddress (a query)
+static uint64_t pale_buf_address(const uint8_t *obj) { return NVNCALL(PS_BUF_ADDRESS, nvnBufferGetAddress, uint64_t (*)(void *))(*(void *const *)(obj + 0x20)); }   // nvnBufferGetAddress (a query)
 
 // main+0xb51ef8: the draw executor. d: the draw (+0x58 index buffer reference, +0x60 index bits, +0x64 the NVN primitive, +0x68 point size, +0x6c line width, +0x70 count,
 //   +0x74 instances, +0x78 first vertex / base vertex, +0x7c first index, +0x80 base instance; +0x88 an indirect buffer reference with +0x90 its offset, +0x98 a count
 //   buffer reference with +0xa0 / +0xa8 / +0xac (the multi-draw helpers main+0xb5a258 / +0xb5a3d8 / +0x260b0c4 take them); +0xb0 a list of +0x74 instance indices
 //   with +0xb8 a counter buffer reference and +0xc0 the counter; +0xd0 compute with +0xc4.. its groups). Read from the instructions. With DM_GR=2 the plain draws and the
-//   dispatch are gr's commands; the indirect and counter paths stay the game's NVN calls (records in the same list); point size and line width are left out there (the
+//   dispatch are gr's commands; the indirect and counter paths stay NVN-shaped calls (gr_nvn.c's under DM_GR=2: records in the same list); point size and line width are left out there (the
 //   host's NVN does nothing with them)
 void pale_draw(const uint8_t *d, uint8_t *ctx) {
     void *cb = PALE_CB(ctx); int rec = gr_nvn_recording(cb);
@@ -253,7 +254,7 @@ widths_done:;
         if (cr) { GR_FN(0xb5a3d8, void (*)(uint8_t *, const uint8_t *, uint64_t, const uint8_t *, uint64_t, uint32_t, uint32_t))(ctx, ir, off, pale_res(cr),
                 *(const uint64_t *)(d + 0xa0), *(const uint32_t *)(d + 0xa8), *(const uint32_t *)(d + 0xac)); return; }
         uint64_t a = pale_buf_address(ir[0] ? *(const uint8_t *const *)(ir + 8) : NULL);
-        GR_GFN(PS_DRAW_ELEM_IND, void (*)(void *, uint32_t, uint32_t, uint64_t, uint64_t))(cb, prim, t, ia, a + off);   // nvnCommandBufferDrawElementsIndirect
+        NVNCALL(PS_DRAW_ELEM_IND, nvnCommandBufferDrawElementsIndirect, void (*)(void *, uint32_t, uint32_t, uint64_t, uint64_t))(cb, prim, t, ia, a + off);   // nvnCommandBufferDrawElementsIndirect
         return;
     }
     const uint8_t *cnt = *(const uint8_t *const *)(d + 0xb8);
@@ -263,11 +264,11 @@ widths_done:;
         uint32_t ctr = *(const uint32_t *)(d + 0xc0); uint64_t base = pale_buf_address(*(const uint8_t *const *)(cr + 8));
         for (uint32_t k = 0; k < inst; k++) {
             uint32_t idx = list[k];
-            GR_GFN(PS_RESET_COUNTER, void (*)(void *, uint32_t))(cb, ctr);
+            NVNCALL(PS_RESET_COUNTER, nvnCommandBufferResetCounter, void (*)(void *, uint32_t))(cb, ctr);
             grc_draw_indexed *g = gr_nvn_put(cb, GRC_DRAW_INDEXED, sizeof *g);
             if (g) *g = (grc_draw_indexed){ (int32_t)prim, (int32_t)t, (int32_t)count, 0, 1, (int32_t)idx, ia };
             else GR_GFN(PS_DRAW_ELEM_INST, void (*)(void *, uint32_t, uint32_t, uint32_t, uint64_t, int32_t, uint32_t, uint32_t))(cb, prim, t, count, ia, 0, idx, 1);
-            GR_GFN(PS_REPORT_COUNTER, void (*)(void *, uint32_t, uint64_t))(cb, ctr, base + 16 * (uint64_t)idx);
+            NVNCALL(PS_REPORT_COUNTER, nvnCommandBufferReportCounter, void (*)(void *, uint32_t, uint64_t))(cb, ctr, base + 16 * (uint64_t)idx);
         }
         return;
     }
@@ -285,7 +286,7 @@ widths_done:;
 static uint32_t pale_stage(uint32_t bit) {
     switch (bit) { case 1: return 0; case 4: return 2; case 8: return 3; case 0x10: return 4; case 0x20: return 5; default: return 1; }
 }
-static uint64_t pale_buf_size(const uint8_t *obj) { return GR_GFN(PS_BUF_SIZE, uint64_t (*)(void *))(*(void *const *)(obj + 0x20)); }   // nvnBufferGetSize (a query)
+static uint64_t pale_buf_size(const uint8_t *obj) { return NVNCALL(PS_BUF_SIZE, nvnBufferGetSize, uint64_t (*)(void *))(*(void *const *)(obj + 0x20)); }   // nvnBufferGetSize (a query)
 static void pale_put_buf(uint8_t *ctx, int storage, uint32_t st, int32_t slot, uint64_t a, uint64_t n) {
     void *cb = PALE_CB(ctx); grc_buf *g = gr_nvn_put(cb, storage ? GRC_STORAGE_BUFFER : GRC_CONSTANT_BUFFER, sizeof *g);
     if (g) *g = (grc_buf){ slot, (int32_t)st, a, n };
@@ -322,7 +323,7 @@ void pale_bind_texture(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t 
         if (*sid < 0 && smp[0] && *(const void *const *)(smp + 8)) *sid = *(const int32_t *)(*(const uint8_t *const *)(smp + 8) + 0x68);
     }
     uint64_t h = 0;
-    if (*tid >= 0 && *sid >= 0) h = GR_GFN(PS_TEX_HANDLE, uint64_t (*)(const void *, int32_t, int32_t))(*(const uint8_t *const *)ctx + 0x10, *tid, *sid);
+    if (*tid >= 0 && *sid >= 0) h = NVNCALL(PS_TEX_HANDLE, nvnDeviceGetTextureHandle, uint64_t (*)(const void *, int32_t, int32_t))(*(const uint8_t *const *)ctx + 0x10, *tid, *sid);
     for (uint32_t bit = 1; bit && bit <= bits; bit <<= 1) if (bits & bit) pale_put_handle(ctx, 0, pale_stage(bit), slot, h);
 }
 // main+0xb50644: the material's textures (mat+0xd8..+0xe0, 32 bytes {bits; slot; reference; sampler entry at +0x10 when its byte is set, else the context's default at
@@ -340,7 +341,7 @@ void pale_bind_textures(const uint8_t *mat, uint8_t *ctx) {
 // main+0xb578d0: an image (entry e: its ID at obj+0x8c; nvnDeviceGetImageHandle on *ctx + 0x10) for each stage bit
 void pale_bind_image(uint8_t *ctx, uint32_t bits, int32_t slot, const uint8_t *e) {
     if (!e[0]) return;
-    uint64_t h = GR_GFN(PS_IMG_HANDLE, uint64_t (*)(const void *, int32_t))(*(const uint8_t *const *)ctx + 0x10, *(const int32_t *)(*(const uint8_t *const *)(e + 8) + 0x8c));
+    uint64_t h = NVNCALL(PS_IMG_HANDLE, nvnDeviceGetImageHandle, uint64_t (*)(const void *, int32_t))(*(const uint8_t *const *)ctx + 0x10, *(const int32_t *)(*(const uint8_t *const *)(e + 8) + 0x8c));
     for (uint32_t bit = 1; bit && bit <= bits; bit <<= 1) if (bits & bit) pale_put_handle(ctx, 1, pale_stage(bit), slot, h);
 }
 // main+0xb51920: the vertex input. vd = mat+0x1a0: +0x00 the attribute states' reference {u8 valid; key} cached in ctx+0x358 (main+0xb53224(*ctx, vd): 4 bytes each);

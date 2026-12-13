@@ -445,6 +445,9 @@ __attribute__((weak)) void dm_longframe_note(const char *what) { LOG("[longframe
 extern void mtl_create_ns(uint64_t *lib_ns, uint64_t *pso_ns); extern uint64_t mtl_upload_bytes(void); extern void mtl_pkg_stats(uint64_t *uploads, uint64_t *reuploads);
 static const char *const g_tname[6] = {"frame time", "frame work", "NVN submit+present", "GPU", "translation layer recording", "translation layer submit"};
 static void tpush(int k, double v) { g_tw[k][g_tn[k]++ % TWIN] = v; }
+// The calibration's CPU figure (dm_calib_window): the fps guard's frame work, the game thread's own work without its sync and acquire waits or the replay thread's,
+//   whichever is longer. "frame work" (kind 1) still holds the pacer's wait, so on a phone capped at 30 or 40 it equals the frame time (S25+ 12-12: 25.0 of 25.0 ms at 40)
+static double g_cw[TWIN]; static unsigned g_cwn;
 // Thermal attribution (iOS DM_HEAT): per-frame GPU milliseconds are kept in a separate ring, taking the mean / p95 "since the last read" (at most the last HRN frames), without interfering with the timing summary's 300-frame window
 #define HRN 1024
 static double g_hr[HRN]; static uint64_t g_hn, g_hn_read;
@@ -502,6 +505,12 @@ static void tsummary(uint64_t frame) {
     }
     { extern int dm_ab_side(void) __attribute__((weak)); int ab = dm_ab_side ? dm_ab_side() : -1;   // (DM_AB: which side this window ran on; use a multiple of 300 frames)
       if (ab >= 0) LOG("[nvn] timing up to frame %llu (ab %d):%s", frame, ab, line); else LOG("[nvn] timing up to frame %llu:%s", frame, line); }
+    {   // the performance calibration (android_main.c dm_calib_window, calib.h): this window's 90th percentiles of the CPU work, the GPU (-1: none) and the frame
+        extern void dm_calib_window(double cpu, double gpu, double frame) __attribute__((weak));
+        if (dm_calib_window) { double p90[4] = { -1, -1, -1, -1 };
+            for (int k = 0; k < 4; k++) { unsigned n = g_tn[k] < TWIN ? g_tn[k] : TWIN; if (!n) continue; double v[TWIN]; memcpy(v, g_tw[k], n * sizeof *v); qsort(v, n, sizeof *v, dcmp); p90[k] = v[(n * 9) / 10 < n ? (n * 9) / 10 : n - 1]; }
+            { unsigned n = g_cwn < TWIN ? g_cwn : TWIN; if (n) { double v[TWIN]; memcpy(v, g_cw, n * sizeof *v); qsort(v, n, sizeof *v, dcmp); p90[1] = v[(n * 9) / 10 < n ? (n * 9) / 10 : n - 1]; } }   // (the work without waits, g_cw)
+            dm_calib_window(p90[1], p90[3], p90[0]); } }
     double tgt = 1000.0 / mtl_fps_target();   // milliseconds one frame should take: 16.7 at 60 fps, 33.3 when the game itself asks for 30 (the over-time / dropped-frame counts below use it)
     { unsigned n = g_tn[0] < TWIN ? g_tn[0] : TWIN, over = 0; double v[TWIN];   // frame interval gets its own line (M1 baseline): number of frames longer than one frame period in this window and p99
       if (n) { memcpy(v, g_tw[0], n * sizeof *v); qsort(v, n, sizeof *v, dcmp); for (unsigned i = 0; i < n; i++) over += v[i] > tgt;
@@ -869,8 +878,16 @@ static uint64_t present_hold(uint64_t period, uint64_t *grid) {
     if (grid) *grid = g;
     return load_pace_period(load_pace_mode(), atomic_load(&g_ld_on), g, one);
 }
+// The present runs on the thread's own pthread stack, not the game's (hle_thread.c dm_on_thread_stack: vkAcquireNextImageKHR can attach the thread to Java; Arceus #194)
+static void present_texture(NVNqueue *q, NVNwindow *w, int idx);
+struct present_args { NVNqueue *q; NVNwindow *w; int idx; };
+static void *present_texture_on(void *p) { struct present_args *a = p; present_texture(a->q, a->w, a->idx); return NULL; }
 NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     NVN_WHERE();
+    void *dm_on_thread_stack(void *(*fn)(void *), void *a);   // hle_thread.c
+    struct present_args a = {q, w, idx}; dm_on_thread_stack(present_texture_on, &a);
+}
+static void present_texture(NVNqueue *q, NVNwindow *w, int idx) {
     (void)q; win_t *o = (win_t *)w; o->presents++;
     dm_fps_lock_tick(); dm_res_scale_tick(); dm_step_trace_present(t_sync_ns, t_acq_ns);
     if (dm_fps_state) { static int was; int c = fps_step_cap(); if (c != was) { LOG("[nvn] frame step cap %d → %d fps at present %llu%s", was, c, (unsigned long long)o->presents, c == 30 && was == 60 ? " (prerendered movie)" : ""); was = c; } }
@@ -891,7 +908,7 @@ NVN(nvnQueuePresentTexture, void, NVNqueue *q, NVNwindow *w, int idx) {
     { extern _Atomic uint64_t g_nvn_game_work_ns, g_nvn_game_work_avg_ns; static __thread nvn_work_snap snap;
       own = nvn_work_own(&snap, prev_out ? t0 - prev_out : 0, t_sync_ns, t_acq_ns);
       if (prev_out) { uint64_t w = nvn_work_frame(nvn_hint_wall(), t0 - prev_out, own, rq_on() ? atomic_load(&g_nvn_replay_work_ns) : 0), a = atomic_load(&g_nvn_game_work_avg_ns);
-          atomic_store(&g_nvn_game_work_ns, w);
+          atomic_store(&g_nvn_game_work_ns, w); g_cw[g_cwn++ % TWIN] = w / 1e6;
           if (w > 500000000ull) w = 500000000ull;   // (a load or a pause: counted as half a second, so one stall does not swamp the average)
           atomic_store(&g_nvn_game_work_avg_ns, a ? a + (uint64_t)(((int64_t)w - (int64_t)a) / 16) : w); } }   // (the average over about 16 frames: the fps guard's CPU test)
     if (idx >= 0 && idx < o->ntex && idx < 4) {

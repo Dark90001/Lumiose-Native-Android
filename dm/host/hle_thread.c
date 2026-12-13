@@ -314,6 +314,35 @@ uintptr_t gate_host_stack(uintptr_t sp) {
     if (sp <= h && sp > h - GATE_HOST_SPAN) return 0;   // already on it: a gate inside guest code that host code called
     return h;
 }
+// Host code the game calls straight through a function pointer (the NVN table: no gate in between) runs on the game's stack, which is guest memory, not the
+//   thread's pthread stack. Android's runtime aborts a thread it attaches whose stack pointer is outside its pthread stack, and vkAcquireNextImageKHR can attach
+//   the presenting thread: while it waits for a free buffer, BLASTBufferQueue's release callback calls into Java (Arceus #194, Pixel 11 Pro Fold: RenderWorker,
+//   art::Thread::InitStack "FindStackTop() > GetStackEnd()"). dm_on_thread_stack runs fn(a) on the gates' span of the pthread stack instead when the caller is on
+//   the game's stack; the span is free then, as the only switch onto the game's stack is dm_thread_enter. Otherwise (a host thread, already on the span, the main
+//   thread) fn runs where it is. DM_PRESENT_HOST_STACK=0: always where it is
+void *dm_call_on_stack(void *(*fn)(void *), void *a, uintptr_t top);
+__asm__(
+    ".text\n"
+    ".p2align 2\n"
+    ".globl " DM_ASYM("dm_call_on_stack") "\n"
+    DM_AHIDDEN("dm_call_on_stack")
+    DM_ASYM("dm_call_on_stack") ":\n"
+    "    stp x29, x30, [sp, #-16]!\n"
+    "    mov x29, sp\n"
+    "    mov sp, x2\n"
+    "    mov x16, x0\n"
+    "    mov x0, x1\n"
+    "    blr x16\n"
+    "    mov sp, x29\n"
+    "    ldp x29, x30, [sp], #16\n"
+    "    ret\n");
+int dm_guest_as_contains(uintptr_t a);   // hle_svc.c
+void *dm_on_thread_stack(void *(*fn)(void *), void *a) {
+    static int on = -1; if (on < 0) { const char *e = getenv("DM_PRESENT_HOST_STACK"); on = !(e && !strcmp(e, "0")); }
+    uintptr_t sp = (uintptr_t)__builtin_frame_address(0), h = g_gate_host_sp;
+    if (!on || !h || (sp <= h && sp > h - GATE_HOST_SPAN) || !dm_guest_as_contains(sp)) return fn(a);
+    return dm_call_on_stack(fn, a, h);
+}
 // Game threads named by the game (fable-loads.md I5): nn::os::SetThreadName puts the name where thr_name reads it (ThreadType+0x1a0 → the name), so the thread's
 //   kernel name becomes its first 15 characters once the game has named it (FsDecodeThread, JobThread1 ...) instead of "s+350180", the sdk's thread trampoline
 //   every thread shares. No hook is needed: SetThreadName only writes the ThreadType, which the host already reads. Names set after the thread started are

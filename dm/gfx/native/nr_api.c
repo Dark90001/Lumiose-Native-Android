@@ -47,6 +47,7 @@ static void swap_destroy_now(void) {
     if (!N.dev) return;
     nr_queue_idle_all();
     pa_drop();
+    nr_scale_sc_drop(); nr_ovl_sc_drop();   // (their kept views of this swapchain's images: a new one may get the same image handles, Arm's driver does)
     if (W.pool) {   // (a present dropped with its swapchain leaves its semaphore signalled: fresh ones, so the next submit never signals a signalled one)
         VkSemaphoreCreateInfo sci = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
         for (int i = 0; i < SC_MAX; i++) { nrv.vkDestroySemaphore(N.dev, W.done[i], NULL); nrv.vkCreateSemaphore(N.dev, &sci, NULL, &W.done[i]); } }
@@ -181,6 +182,9 @@ static void pace_phase_note(int busy, uint64_t iv, uint64_t r) {
     else if (clean) probing = 0;
     n = nb = 0;
 }
+// The vsync link (nr_link_active) off for the rest of the run once the gate's rescue has stood aside (12-10, S25+ Shield lobby: with the link the game thread
+//   slept to each vsync, the CPU and the GPU never overlapped, the GPU sat at 160 MHz and frames came 66.7 ms apart; DM_NR_LINK=0 there: 301 of 301 at 33.4 ms, 419 MHz)
+static _Atomic int g_link_rescued;
 static uint64_t vsync_gate(uint64_t *iv_out) {
     uint64_t now = mono(), vs = 0, r = 0;
     if (!nr_vsync_get(&vs, &r) || !r) { r = 16666667ull; vs = 0; }
@@ -192,6 +196,15 @@ static uint64_t vsync_gate(uint64_t *iv_out) {
         NLOG("frame pacing (vsync): hand-over %.1f ms after the vsync before the frame's place", geps / 1e6); }
     uint64_t iv = k * r, eps = (uint64_t)geps + 500000ull < r ? (uint64_t)geps : r - 500000ull; *iv_out = iv; g_gate_r = r;
     if (k < 2) return 0;   // (the display's own rate: FIFO paces it)
+    // Rescue (12-10): when the GPU can not fit the interval, the gate's hold starves it: the render thread waits for a swapchain image behind the held present,
+    //   the GPU idles, the governor lowers its clock and frames grow later still. S25+ Shield, Wyndon stadium lobby, native: 150 of 150 frames late, 66.7 ms
+    //   apart, the GPU at 160-222 MHz; the same scene without the gate (DM_NR_PACE=0): 30 fps, 33.2 ms p50, GPU 24 ms at 67 % busy. So: half or more of 30 frames
+    //   late, the gate stands aside (present at once, FIFO paces) for 10 s, then tries again; each failed try doubles the wait (to 160 s). DM_NR_PACE_RESCUE=0: off
+    static int rescue_on = -1; static uint64_t rescue_until, rescue_len = 10000000000ull; static int rw_n, rw_late, rescue_tries;
+    if (rescue_on < 0) { const char *e = getenv("DM_NR_PACE_RESCUE"); rescue_on = !(e && !strcmp(e, "0")); }
+    if (rescue_on && rescue_until) {
+        if (now < rescue_until) { VG.tgt = 0; return 0; }
+        rescue_until = 0; rw_n = rw_late = 0; NLOG("frame pacing (vsync): the grid tried again after %.0f s at once", rescue_len / 1e9); }
     uint64_t t = VG.tgt ? VG.tgt + iv : 0;
     if (t && vs) { int64_t m = ((int64_t)(t - vs) + (int64_t)r / 2) / (int64_t)r; t = vs + (uint64_t)(m * (int64_t)r); }   // (on a vsync the display reported: no drift)
     // The lead, as the display-timing route asks (vkp_want_grid with a lead of one interval): a frame (re)starting the grid takes the place an interval after the
@@ -204,6 +217,7 @@ static uint64_t vsync_gate(uint64_t *iv_out) {
     //   the phase by chance: one with the GPU done at the gate (even, an interval of extra delay) or one where it was still busy (30-65 % of the frames a
     //   refresh late), flipping at 100-150 ms hitches either way (S25+ Shield, 12-08). The phase is the controller's. DM_NR_PACE_KEEPPHASE=0: as before
     static int keep = -1; if (keep < 0) { const char *e = getenv("DM_NR_PACE_KEEPPHASE"); keep = !(e && !strcmp(e, "0")); }
+    uint64_t late0 = VG.late;
     if (t && keep && t - r + eps < now) { VG.late++; while (t - r + eps < now) t += iv; }
     else if (!t || t - r + eps < now) {   // late (or the first): the first place it can still make, plus the lead
         if (t) VG.late++;
@@ -212,6 +226,16 @@ static uint64_t vsync_gate(uint64_t *iv_out) {
                                                          //   with ~15 ms at the gate instead of ~30, and a 19-21 ms GPU frame then missed its refresh 5-13 % of the time)
         // (the lead once, when the grid starts: after a late frame the first place it can make, no lead again: a restart then shows a 3-4 refresh gap, not 5 (scratchpad sim/gate2.c))
     VG.tgt = t;
+    // (a late frame counts only with the GPU busy for most of the interval: a load's late frames, the game's own work with 2-6 ms of GPU, tripped it at the
+    //   first area load on the S25+, 12-10)
+    if (rescue_on) { extern double nr_gpu_last_ms(void); double gms = nr_gpu_last_ms(); rw_n++; rw_late += VG.late != late0 && gms > iv / 1e6 * 0.6;
+        if (rw_n >= 30) {
+            if (rw_late * 2 >= rw_n) { if (rescue_tries++) rescue_len = rescue_len * 2 > 160000000000ull ? 160000000000ull : rescue_len * 2;
+                rescue_until = now + rescue_len; VG.tgt = 0;
+                if (!atomic_exchange(&g_link_rescued, 1)) NLOG("game pacing: the game's own clock from now on (frames could not fit the vsync link's interval: its wait idled the GPU and kept its clock low)");
+                NLOG("frame pacing (vsync): %d of %d frames late, the GPU can not fit %.1f ms: the gate stands aside for %.0f s (presents at once, FIFO paces)", rw_late, rw_n, iv / 1e6, rescue_len / 1e9); }
+            else if (rw_late == 0 && rescue_tries) { rescue_tries = 0; rescue_len = 10000000000ull; }
+            rw_n = rw_late = 0; } }
     uint64_t g = t - r + eps;
     if (VG.prev) { uint64_t d = g - VG.prev; VG.sum += d; VG.nsum++; } VG.prev = g; VG.n++;
     if (now - VG.last_log >= 10000000000ull) {
@@ -326,6 +350,12 @@ static VkResult acquire(VkSemaphore sem, uint64_t timeout_ns, uint32_t *idx) {
         struct timespec ts = { 0, 500000 }; nanosleep(&ts, NULL);
     }
 }
+// the swapchain found out of date and made again: the first few said, then a count every 10 s while it keeps happening (#439: hundreds of remakes, none said why)
+static void sc_lost_note(const char *by) {
+    static int n; static uint64_t last, cnt; cnt++; uint64_t t = mono();
+    if (n < 6) { n++; NLOG("window: out of date (found by %s): swapchain made again", by); last = t; cnt = 0; }
+    else if (t - last >= 10000000000ull) { NLOG("window: out of date %llu times in %.0f s: swapchain made again each time", (unsigned long long)cnt, (t - last) / 1e9); last = t; cnt = 0; }
+}
 static void sc_drop(void) { present_drain(); present_lost_take(); swap_job(0, NULL, 0); VG.tgt = 0; }   // (a new swapchain starts its grid again, with its lead)   // (every present handed over has run or been dropped first)
 
 static int nr_pace(VkSwapchainKHR sc, VkPresentTimeGOOGLE *pt) {
@@ -388,6 +418,7 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
     nr_img *x = nr_img_for(t); if (!x || !x->img || !(x->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) { nr_exec_frame_end(); return nr_last_fence(); }
     nr_img_read(x); nr_exec_frame_end();   // (shown: its pass keeps its store; the next frame's passes are numbered from 0)
     nr_mw_frame(x, crop);   // (nr_mali.c: the white-screen check, Q_MALI_WHITE_CHECK; off unless asked)
+    { void nr_debug_img_stats_at(uint64_t present); nr_debug_img_stats_at(g_presents); }   // (nr_golden.c: DM_NR_IMGSTATS_AT, diagnosis)
     {   // debug (DM_NR_SHOT=N): the presented texture as a PNG every N presents, six at most, next to the pipeline cache (what the phone really draws)
         static long every = -1; static int taken; if (every < 0) { const char *e = getenv("DM_NR_SHOT"); every = e ? atol(e) : 0; }
         const char *pc = getenv("DM_VK_PCACHE");
@@ -397,7 +428,7 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
     }
     int srgb =x->fmt == VK_FORMAT_R8G8B8A8_SRGB || x->fmt == VK_FORMAT_B8G8R8A8_SRGB;
     pthread_mutex_lock(&g_wmu);
-    if (present_thread_on() && present_lost_take()) sc_drop();   // (a present found the swapchain out of date: remade below)
+    if (present_thread_on() && present_lost_take()) { sc_lost_note("a present"); sc_drop(); }   // (a present found the swapchain out of date: remade below)
     if (W.sc && (W.win != win || W.srgb != srgb)) sc_drop();
 #ifdef __ANDROID__
     // The window changed size under the same swapchain: back from a portrait home screen, the window is made portrait and then turns landscape. Android scales
@@ -413,7 +444,7 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
     uint64_t ta = pl_on() ? mono() : 0;
     uint32_t idx; VkResult r = pa ? pa_take(s, 1000000000ull, &idx, &asem) : acquire(W.acq[s], 1000000000ull, &idx);
     if (ta) pl_add(0, (mono() - ta) / 1e6);
-    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) { sc_drop(); pthread_mutex_unlock(&g_wmu); return nr_last_fence(); }
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR) { sc_lost_note(r == VK_ERROR_SURFACE_LOST_KHR ? "acquire (surface lost)" : "acquire"); sc_drop(); pthread_mutex_unlock(&g_wmu); return nr_last_fence(); }
     if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) { pthread_mutex_unlock(&g_wmu); return nr_last_fence(); }
     int32_t cx = 0, cy = 0, cw = (int32_t)x->w, ch = (int32_t)x->h; if (crop && crop[2] > 0 && crop[3] > 0) { cx = crop[0]; cy = crop[1]; cw = crop[2]; ch = crop[3];
         if (x->scaled) { float fx = nr_img_sx(x), fy = nr_img_sy(x); cx = (int32_t)(cx * fx + 0.5f); cy = (int32_t)(cy * fy + 0.5f); cw = (int32_t)(cw * fx + 0.5f); ch = (int32_t)(ch * fy + 0.5f); if (cw < 1) cw = 1; if (ch < 1) ch = 1; } }   // (resolution scale: the game's crop in the image's pixels)
@@ -481,7 +512,8 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
 }
 
 // ---------- The rest of the backend API the game layer (hle_nvn.c) calls ----------
-void nr_pool_add_ex(const void *mem, uint64_t size, int flags) { (void)flags; nr_pool_add(mem, size); }   // (every pool is GPU-visible here)
+int nr_pool_bare(const void *mem, uint64_t size, int flags);
+void nr_pool_add_ex(const void *mem, uint64_t size, int flags) { if (nr_pool_bare(mem, size, flags)) return; nr_pool_add(mem, size); }   // (every pool is GPU-visible here, but a render-target one: nr_core.c)
 void nr_pool_flags(const void *mem, int flags) { (void)mem; (void)flags; }
 void nr_alias_drop_pool(const void *pool) { (void)pool; }
 int nr_addr(uint64_t addr, uint64_t len, void **buf, uint64_t *off) { (void)len; VkBuffer b; VkDeviceSize o; if (!nr_pool_buf(addr, &b, &o, NULL)) return 0; if (buf) *buf = NULL; if (off) *off = o; return 1; }
@@ -496,7 +528,7 @@ int nr_has_window(void) { return front_metal_layer && front_metal_layer() != NUL
 int nr_vsync_wait_ticks(uint64_t ticks, uint64_t timeout_ns);
 int nr_link_active(void) {
     static int on = -1; if (on < 0) { const char *e = getenv("DM_NR_LINK"); on = !(e && !strcmp(e, "0")); }
-    if (!on || pace_mode() != 2) return 0;
+    if (!on || pace_mode() != 2 || atomic_load(&g_link_rescued)) return 0;
     uint64_t vs, r; int a = nr_vsync_get(&vs, &r) && r;
     static int said = -1; if (said != a) { said = a; NLOG("game pacing: %s", a ? "on the display's vsyncs (Choreographer)" : "the game's own clock (no vsyncs yet)"); }
     return a;
@@ -521,7 +553,8 @@ void nr_xv_window_tex(uint64_t serial) { (void)serial; }
 
    // (the GPU time is only logged: DM_NR_GPUTIME, nr_core.c gpu_time; the game layer would steer the render scale by it)
 void nr_early_init(void) { nr_init(); }
-const char *nr_gpu_name(void) { return N.dev ? N.props.deviceName : "?"; }
+// the GPU's name once the device is made, else NULL (android_main.c boot_guard_main: "device" in boot_state and gpu.txt only then, as nvn_vk_gpu_name; safe_start.h)
+const char *nr_gpu_name(void) { return N.dev ? N.props.deviceName : NULL; }
 // a texture's texels read by the CPU (nvnTextureReadTexels): copied out once the GPU has finished what it was doing
 void nr_read_texels(const tex_t *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst, size_t row, size_t img) {
     int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh); if (!bpb || !N.dev) return;

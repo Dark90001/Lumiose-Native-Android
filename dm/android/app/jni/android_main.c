@@ -15,6 +15,7 @@
 #include <pthread.h>
 #include <sched.h>
 #include "../../../host/cpu_roles.h"   // (thread roles by the phone's cores: pin_update)
+#include "../../../host/cpu_topo.h"   // (topo_speed: pin_update)
 #include <errno.h>
 #include <jni.h>
 #include <sys/resource.h>
@@ -146,6 +147,23 @@ static void *open_menu_main(void *p) {
     (*vm)->DetachCurrentThread(vm);
     return NULL;
 }
+// The app closed and opened again (GameMenu.restartNow) when a start finds the native renderer cannot run here and the older engine is set for the next start
+//   (#452: a PowerVR BXM-8-256 kept drawing after the no-pool note and crashed in Android's own present code a minute later, before the notice could show)
+static void *restart_main(void *p) {
+    (void)p; JavaVM *vm = g_app->activity->vm; JNIEnv *e;
+    if ((*vm)->AttachCurrentThread(vm, &e, NULL)) return NULL;
+    fprintf(stderr, "boot: restarting now, so the older engine draws\n"); fflush(stderr);
+    jobject act = g_app->activity->clazz; jclass ac = (*e)->GetObjectClass(e, act);
+    jobject cl = (*e)->CallObjectMethod(e, act, (*e)->GetMethodID(e, ac, "getClassLoader", "()Ljava/lang/ClassLoader;"));
+    jclass clc = (*e)->FindClass(e, "java/lang/ClassLoader");
+    jclass gm = (jclass)(*e)->CallObjectMethod(e, cl, (*e)->GetMethodID(e, clc, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), (*e)->NewStringUTF(e, "com.nxnative.GameMenu"));
+    if ((*e)->ExceptionCheck(e) || !gm) { (*e)->ExceptionClear(e); fprintf(stderr, "[RED] restart: GameMenu class missing\n"); }
+    else { jmethodID m = (*e)->GetStaticMethodID(e, gm, "restartNow", "(Landroid/app/Activity;)V");
+           if ((*e)->ExceptionCheck(e) || !m) { (*e)->ExceptionClear(e); fprintf(stderr, "[RED] restart: GameMenu.restartNow missing\n"); }
+           else { (*e)->CallStaticVoidMethod(e, gm, m, act); if ((*e)->ExceptionCheck(e)) { (*e)->ExceptionDescribe(e); (*e)->ExceptionClear(e); } } }
+    (*vm)->DetachCurrentThread(vm);
+    return NULL;
+}
 // A one-line note over the game, by its key (nvn_vk.c's Mali white-screen check: front_note): com.nxnative.MaliLadder.note shows it, translated, as a toast. Called
 //   from the replay's thread; the Java call runs on a thread of its own (as open_menu_main) and front_note returns at once
 static void *note_main(void *p) {
@@ -274,12 +292,16 @@ static int power_saver(void) { int v = atomic_load(&g_power_saver); if (v < 0) {
 void dm_set_opmode(int m);   // (host/hle_oe.c)
 static int display_galar(void) { return !strcmp(DM_GAME_ID, "01008DB008C2C000") || !strcmp(DM_GAME_ID, "0100ABF008968000"); }
 static int display_mode(void) { const char *m = getenv("DM_DISPLAY_MODE"); return m && !strcmp(m, "quality") ? 1 : m && !strcmp(m, "performance") ? 2 : 0; }   // 0 Auto
+static int g_res_auto_now = -1;   // the automatic resolution on now (nr_auto_res; -1: as env.txt / the tier left DM_NR_RES_SCALE)
+static int g_res_auto_ok;   // the quality tier gives this run the native renderer's automatic resolution when the 3D render scale slider is on Auto (quality_tier)
 static float g_user_cap = -1;   // the player's 3D render scale (the slider or the Graphics level's; -1 none), which Performance only ever goes under (Sword / Shield)
 // The budget tier (graphics_auto): the cap Graphics Low / Lowest set at start when the app picked that level for the phone and nobody set a cap of their own (0: none).
 //   The guard then steps the scale under it, down to 35 %. A cap set in the menu ends it; Auto there brings it back (g_lvl_gen: the guard starts its ladder again)
 static float g_lvl_cap, g_lvl_cap0; static _Atomic int g_lvl_gen;
 static float display_cap(float c) { return display_mode() == 2 && display_galar() && c > 0.667f ? 0.667f : c; }
 static int g_fps_guard;   // (the fps guard's target: defined below with fps_guard_init; changed here when the frame rate is)
+static int g_fps60_lost;   // loader.c paldea_fps_patch: the 60 fps patch could not go in (a mod rewrote its code): the guard defends 30, the menu's 60 is held at 30
+void dm_fps60_lost(void) { g_fps60_lost = 1; if (g_fps_guard > 30) { g_fps_guard = 30; fprintf(stderr, "fps guard: now defends 30 fps (the 60 fps patch is not in)\n"); } }
 // the cheats the engine loaded (cheats.c dm_cheats_info), as bytes: names in a player's file need not be valid UTF-8, which NewStringUTF would abort on
 JNIEXPORT jbyteArray JNICALL Java_com_nxnative_GameMenu_nativeCheatInfo(JNIEnv *env, jclass c) {
     (void)c; char *dm_cheats_info(void); char *s = dm_cheats_info(); jsize n = s ? (jsize)strlen(s) : 0;
@@ -297,6 +319,7 @@ JNIEXPORT jboolean JNICALL Java_com_nxnative_GameMenu_nativeSetting(JNIEnv *env,
         int dyn = v && !strcmp(v, "dyn");
         { extern _Atomic int dm_fps_dyn __attribute__((weak)); if (&dm_fps_dyn) atomic_store(&dm_fps_dyn, dyn); }   // (the game step follows the hold: hle_nvn.c vstep_tick)
         int t = dyn ? 60 : v ? atoi(v) : 0; if (!v) { const char *a = getenv("DM_AUTO_FPS"); t = a && atoi(a) >= 60 ? 60 : 30; }   // (Auto: the phone profile's)
+        if (g_fps60_lost && t >= 60) t = 30;   // (the 60 fps patch is not in: the game runs at 30 whatever the menu says)
         if (g_fps_guard > 0 && (t == 30 || t == 60)) { g_fps_guard = dyn || t == 30 ? 30 : 60; fprintf(stderr, "fps guard: now defends %d fps%s\n", g_fps_guard, dyn ? " (Dynamic: 60 where the phone can, the picture kept)" : ""); }
         if (&dm_fps_live && __atomic_load_n(&dm_fps_live, __ATOMIC_RELAXED) && (t == 30 || t == 60)) {
             __atomic_store_n(&dm_fps_live, t, __ATOMIC_RELAXED); window_rate(atomic_load(&g_window));
@@ -342,7 +365,9 @@ JNIEXPORT jboolean JNICALL Java_com_nxnative_GameMenu_nativeSetting(JNIEnv *env,
         g_user_cap = c; c = display_cap(c);   // (Mode: Performance keeps it at the 720p step at most)
         if (display_cap(1.0f) < 1.0f) { char b[16]; snprintf(b, sizeof b, "%.3f", c); setenv("DM_RES_CAP", b, 1); }   // (held: Auto's guard leaves it alone)
         extern int rsel_native(void) __attribute__((weak));   // (native renderer: any game, every scene, through hle_resscale.c's tick)
-        if (&dm_res_cap_set && (dm_res_scale_ready() || (rsel_native && rsel_native()))) { dm_res_cap_set(c); fprintf(stderr, "3D render scale: %.0f %% (%s), set while playing\n", c * 100, v ? "chosen" : "Auto"); } else now = 0; }
+        if (&dm_res_cap_set && (dm_res_scale_ready() || (rsel_native && rsel_native()))) { dm_res_cap_set(c); fprintf(stderr, "3D render scale: %.0f %% (%s), set while playing\n", c * 100, v ? "chosen" : "Auto"); } else now = 0;
+        extern void nr_res_auto(int) __attribute__((weak));   // (native renderer: a percentage held exactly, Auto the automatic scale again; quality_tier)
+        if (now && g_res_auto_ok && nr_res_auto && rsel_native && rsel_native()) { int on = !(v && *v && atof(v) >= 0.35 && atof(v) <= 1.0); nr_res_auto(on); g_res_auto_now = on; } }
 #endif
     else if (!strcmp(k, "DM_RSTICK_SENS")) { extern _Atomic int dm_rstick_pct __attribute__((weak)); int p = v ? atoi(v) : 100; if (p < 25 || p > 400) p = 100; if (&dm_rstick_pct) atomic_store(&dm_rstick_pct, p); else now = 0; }   // (the touch click follows it at once; the game's motors are GameActivity's, GameMenu decides)
     else if (!strcmp(k, "DM_LSTICK_SENS")) { extern _Atomic int dm_lstick_pct __attribute__((weak)); int p = v ? atoi(v) : 100; if (p < 50 || p > 300) p = 100; if (&dm_lstick_pct) atomic_store(&dm_lstick_pct, p); else now = 0; }   // (hle_hid.c lsens)
@@ -464,6 +489,7 @@ static int g_started;
 //   · crashed with mods on: the mods are switched off (each folder renamed with a leading "-", loose .pchtxt files to .pchtxt.off), and the player is told
 // A run Android ends (swiped away, low memory) writes no "crashed": nothing is changed then
 static char g_boot_path[1100]; static int g_boot_fd = -1;
+#include "nr_fallback.h"   // the older engine after the native renderer lost the GPU on Arm's Mali driver (#146; tests/t_nr_fallback.c)
 static _Atomic int g_dev_noted;   // "device" written to boot_state (nvn_vk.c right after the device is made, else boot_guard_main within a second)
 static int g_safe_advanced;       // this start is one safe_start level up (no driver dialog then: the safer settings are tried first)
 void dm_boot_device_up(void) { if (!atomic_exchange(&g_dev_noted, 1) && g_boot_fd >= 0) { static const char m[] = "device\n"; (void)!write(g_boot_fd, m, sizeof m - 1); } }
@@ -498,6 +524,13 @@ void dm_driver_note(const char *text) {
              pk[0] ? pk : nm ? nm + 1 : "you chose");
     notice("driver_pkg", t);
 }
+// the native renderer lost the GPU (nr_core.c nr_device_lost, before the run ends): counted for the older-engine fallback; the player told when it switches
+void dm_nr_lost_note(void) { if (nr_fallback_lost(g_files)) notice("renderer", "The new renderer lost the GPU twice on this phone's own Mali driver, so the older engine is used from now on. An update, a driver package or DM_RENDERER=native in env.txt brings the new renderer back."); }
+// the native renderer could not back the game's memory pools on this driver (nr_core.c nr_pool_add): the next start uses the older engine (nr_fallback.h)
+// the native renderer could not make its device on this driver (nr_core.c init_once): the same marker as the no-pool case, so the next start uses the older engine
+//   for this driver and app version; restarted into it at once, once (a player's DM_RENDERER=native keeps the native renderer, and the marker is not written twice)
+void dm_nr_nodev_note(void) { if (nr_fallback_nopool(g_files)) { fprintf(stderr, "boot: the native renderer could not start on this GPU driver: the older engine from now on\n"); pthread_t rt; if (!pthread_create(&rt, NULL, restart_main, NULL)) pthread_detach(rt); notice("renderer", "The new renderer couldn't start on this phone's GPU driver, so the game restarted into the older engine. An update or another driver tries the new renderer again."); } }
+void dm_nr_nopool_note(void) { if (nr_fallback_nopool(g_files)) { pthread_t rt; if (!pthread_create(&rt, NULL, restart_main, NULL)) pthread_detach(rt); notice("renderer", "The new renderer can't share the game's memory with this phone's GPU driver, so the older engine is used from the next start. Please close the game and open it again. An update or a driver package tries the new renderer again."); } }
 static int mods_off(const char *mods) {   // every mod switched off; returns how many
     struct dirent **ents = NULL; int n = scandir(mods, &ents, NULL, alphasort), off = 0; if (n < 0) return 0;
     for (int i = 0; i < n; i++) { const char *nm = ents[i]->d_name; char a[1200], b[1200]; struct stat st; size_t l = strlen(nm);
@@ -542,8 +575,12 @@ static void *boot_guard_main(void *p) {
         uint64_t fr = dm_nvn_frame_count ? dm_nvn_frame_count() : 0;
         if (dev && fr >= 300 && time(NULL) - t0 >= 30) {   // played: the run is known good
             if (g_boot_fd >= 0) { static const char m[] = "playing\n"; (void)!write(g_boot_fd, m, sizeof m - 1); }
-            unlink(g_boot_path); fprintf(stderr, "boot: 30 s of play: this start is good\n"); return NULL; }
+            unlink(g_boot_path); fprintf(stderr, "boot: 30 s of play: this start is good\n"); break; }
     }
+    // 10 minutes in without a lost GPU: the older-engine fallback's count starts over (nr_fallback.h; a run that lost it ended before this)
+    while (time(NULL) - t0 < 600) sleep(5);
+    nr_fallback_good(g_files);
+    return NULL;
 }
 // The game's frame rate told to Android (30, or DM_FPS_TARGET with the 60 fps patch), as a fixed source: a 90 / 120 Hz phone then runs the display at a rate the
 // frames divide evenly (60 fps on a 90 Hz screen would otherwise show frames for 1 and 2 refreshes in turn, an uneven judder). Presentation never tears (FIFO /
@@ -722,12 +759,29 @@ static void device_profile(void) {
     if (gb > 0 && gb < 5.5) graphics = "low";
     if (graphics) setenv("DM_GRAPHICS", graphics, 0);
     if (aniso) setenv("DM_VK_MAX_ANISO", aniso, 0);
-    if (tex && !getenv("DM_VK_TEX_QUALITY")) { setenv("DM_VK_TEX_QUALITY", tex, 1); if (!strcmp(tex, "half")) setenv("DM_VK_TEX_QUALITY_AUTO", "1", 1); }
+    if (tex && !getenv("DM_VK_TEX_QUALITY")) { setenv("DM_VK_TEX_QUALITY", tex, 1); setenv("DM_VK_TEX_QUALITY_AUTO", "1", 1); }   // (_AUTO: the profile's, full too: nr_tex.c keeps the quality tier's lighter textures under the profile's full, not under the player's)
     const char *g = getenv("DM_GRAPHICS"), *tq = getenv("DM_VK_TEX_QUALITY"), *an = getenv("DM_VK_MAX_ANISO");
     fprintf(stderr, "boot: device profile %s, %s (chip %s %s%s, %.1f GB memory): graphics %s, anisotropic filtering %sx, textures %s\n", p ? p->name : "none", p ? p->what : "chip not in the table",
             *maker ? maker : "?", *model ? model : "unknown", force ? ", DM_PROFILE" : "", gb, g ? g : "default", an ? an : "default", tq ? tq : "full");
 }
 #include "quality_tier.h"   // the game-side quality settings by the phone's tier (tests/t_quality_tier.c)
+#include "calib.h"   // the performance calibration (menu: Calibrate performance; tests/t_calib.c)
+static int g_qt_tier = -1;   // the quality tier this run has (quality_tier below): what a calibration steps from
+static _Atomic int g_load_seen;   // a loading screen showed since the calibration's last window (nativeLoading)
+static void cal_key(char *k, size_t n) {   // what a calibration was measured on: the chip and the graphics driver (an update keeps it)
+    char model[PROP_VALUE_MAX] = ""; __system_property_get("ro.soc.model", model); const char *drv = getenv("DM_VK_DRIVER");
+    snprintf(k, n, "%s|%s", *model ? model : "?", drv && *drv ? drv : "stock");
+}
+// At start, before the chip's profile: a calibration for this chip and driver sets the quality tier, unless the player chose a Graphics level or a tier
+static void calib_apply(void) {
+    char p[1200], key[512]; snprintf(p, sizeof p, "%s/calibration.txt", g_files); cal_key(key, sizeof key);
+    int t = cal_load(p, key); if (t < 0) return;
+    const char *g = getenv("DM_GRAPHICS"), *q = getenv("DM_QUALITY_TIER");
+    if (q && *q) { fprintf(stderr, "boot: calibration says tier %s, but env.txt sets DM_QUALITY_TIER=%s: kept\n", qt_names[t], q); return; }
+    if (g && *g && strcmp(g, "auto")) { fprintf(stderr, "boot: calibration says tier %s, but the Graphics level is the player's (%s): kept\n", qt_names[t], g); return; }
+    setenv("DM_QUALITY_TIER", qt_names[t], 1);
+    fprintf(stderr, "boot: calibration: quality tier %s, as measured on this phone (calibration.txt)\n", qt_names[t]);
+}
 // After device_profile (DM_GRAPHICS is set by then): the chip's profile again (DM_PROFILE honoured), the memory and the Graphics level give the tier; its settings
 //   go in where the player left them unset (quality_tier.h). Read by the loader's start-up patches (loader.c galar_shadow_patch / galar_draw_patch, arc_quality,
 //   pal_quality)
@@ -740,16 +794,20 @@ static void quality_tier(void) {
     int f = qt_force(getenv("DM_QUALITY_TIER"));
     if (f == -1) { fprintf(stderr, "boot: quality tier off (DM_QUALITY_TIER=0): the game-side quality settings as chosen\n"); return; }
     int tier = f >= 0 ? f : qt_tier(p ? p->name : NULL, gb, getenv("DM_GRAPHICS"));
+    g_qt_tier = tier;
     int game = DM_PORT_ARCEUS ? QT_ARCEUS : DM_PORT_PALDEA ? QT_PALDEA : DM_PORT_LUMIOSE ? QT_LUMIOSE : QT_GALAR;
     const char *la = getenv("DM_LITE_AUTO"); int lite = la && !strcmp(la, "1");
     struct qt_set q[24]; int n = qt_settings(game, tier, p && !strcmp(p->name, "sd8"), q); n += qt_engine_settings(tier, q + n); char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
-    // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, or DM_RES_FIXED=1). The 3D render scale slider
-    //   (DM_RES_CAP) is the highest it goes (nr_tex.c: the settings' scale is the ceiling under auto): it drops below only while the GPU is over the frame's
-    //   budget (a hot phone), after the shadow maps go to every other frame (12-06; before, any slider value turned the automatic scale off)
-    const char *rc = getenv("DM_RES_CAP"), *rs = getenv("DM_NR_RES_SCALE"), *rf = getenv("DM_RES_FIXED"); int res_own = (rs && *rs) || (rf && !strcmp(rf, "1"));
+    // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, DM_RES_FIXED=1, or a percentage on the 3D render
+    //   scale slider, DM_RES_CAP: held exactly). From 12-06 to 12-12 the slider was only auto's ceiling, and players found it did nothing (a phone with room
+    //   already ran at 100 %, so lowering it was the only change it could make, and that only at the next drop). Its Auto position keeps the automatic scale;
+    //   the heat guard's steps still apply to a held percentage (graphics_auto)
+    const char *rc = getenv("DM_RES_CAP"), *rs = getenv("DM_NR_RES_SCALE"), *rf = getenv("DM_RES_FIXED"); int res_env = (rs && *rs) || (rf && !strcmp(rf, "1"));
+    int slider = rc && *rc && !DM_PORT_ARCEUS, res_own = res_env || slider;
     // Not on Legends: Arceus (phone 12-05, int14 on the S25+): auto plus SGSR left the 3D picture black (the HUD drew), and auto without SGSR cost the pacing
     //   (247 frames in 10 s, 106 uneven, against a locked 300 with the tier off). Arceus keeps its fixed scale (heat_boot's nr_res_host 0.67) until both are found
-    if (!res_own && !DM_PORT_ARCEUS) n += qt_res_settings(tier, q + n);
+    if (!res_env && !DM_PORT_ARCEUS) { struct qt_set r[4]; int k = qt_res_settings(tier, r); g_res_auto_ok = 1;   // (the slider back on Auto while playing: auto again)
+        for (int i = 0; i < k; i++) if (!slider || strcmp(r[i].env, "DM_NR_RES_SCALE")) q[n++] = r[i]; }   // (a held percentage: the tier's floor only, for Auto later)
     for (int i = 0; i < n; i++) {
         const char *cur = getenv(q[i].env); int lt = lite && (!strcmp(q[i].env, "DM_SHADOWS") || !strcmp(q[i].env, "DM_DRAW_DIST"));
         if (qt_may_set(cur, lt, tier)) { setenv(q[i].env, q[i].val, 1); if (!strcmp(q[i].env, "DM_NR_TEX_LOD")) setenv("DM_NR_TEX_LOD_AUTO", "1", 1);   // (the tier's, not the player's: nr_tex.c Q_TEX_HALF_UNSAFE)
@@ -760,19 +818,18 @@ static void quality_tier(void) {
             getenv("DM_GRAPHICS") ? getenv("DM_GRAPHICS") : "default", a ? " set" : n ? " nothing set" : " nothing changed", set);
     if (b) fprintf(stderr, "boot: quality tier: the player's own kept:%s\n", kept);
     if (DM_PORT_ARCEUS && !res_own) fprintf(stderr, "boot: quality tier: automatic resolution left out on Legends: Arceus (black picture / uneven pacing under auto)\n");
-    if (res_own) fprintf(stderr, "boot: quality tier: automatic resolution left out, the player fixed one (%s)\n", rs && *rs ? "DM_NR_RES_SCALE" : "DM_RES_FIXED=1");
-    else if (rc && *rc && !DM_PORT_ARCEUS) fprintf(stderr, "boot: quality tier: the 3D render scale %s is the automatic resolution's ceiling (DM_RES_FIXED=1: held exactly)\n", rc);
+    if (res_own) fprintf(stderr, "boot: quality tier: automatic resolution left out, the player fixed one (%s)\n", rs && *rs ? "DM_NR_RES_SCALE" : res_env ? "DM_RES_FIXED=1" : "the 3D render scale slider");
 }
 // 1 while the native renderer's automatic resolution runs (DM_NR_RES_SCALE=auto under DM_RENDERER=native: nr_tex.c nr_res_frame steps the scale by the GPU's time).
 //   The fps guard (graphics_auto) then takes no resolution steps for a short frame rate: both would lower the same scale (the guard's through nr_res_host, the
 //   ceiling of auto's), each judging the other's step as its own. The guard keeps what auto does not do: heat (a hot phone's 720p step), battery saver, the
 //   lighter shadows / draw distance when even the floor falls short (lock30_lite / lock30_draw). Said once
-static int nr_auto_res(void) {
-    static int v = -1;
-    if (v < 0) { extern int rsel_native(void) __attribute__((weak)); const char *e = getenv("DM_NR_RES_SCALE");
-        v = e && !strcmp(e, "auto") && rsel_native && rsel_native();
-        if (v) fprintf(stderr, "fps guard: the native renderer's automatic resolution steps the 3D render scale by the GPU's time; the guard keeps heat, battery saver and the lighter settings, and takes no steps for the frame rate\n"); }
-    return v;
+static int nr_auto_res(void) {   // (g_res_auto_now: the slider moved while playing turns auto off or on again)
+    static int nat = -1;
+    if (nat < 0) { extern int rsel_native(void) __attribute__((weak)); const char *e = getenv("DM_NR_RES_SCALE");
+        nat = rsel_native && rsel_native(); if (g_res_auto_now < 0) g_res_auto_now = e && !strcmp(e, "auto");
+        if (nat && g_res_auto_now > 0) fprintf(stderr, "fps guard: the native renderer's automatic resolution steps the 3D render scale by the GPU's time; the guard keeps heat, battery saver and the lighter settings, and takes no steps for the frame rate\n"); }
+    return nat && g_res_auto_now > 0;
 }
 // 1 when automatic resolution is at its floor (nr_res_scale, DM_NR_RES_MIN): the guard's "lightest scale and still short" for the lighter settings
 static int nr_auto_floor(void) {
@@ -1111,6 +1168,30 @@ static const char *thermal_text(char *buf, size_t n) {
     if (h10 == h10) snprintf(buf, n, "%s, headroom %.2f", v >= 0 && v <= 6 ? names[v] : "?", h10);
     else snprintf(buf, n, "%s, headroom now %.2f", v >= 0 && v <= 6 ? names[v] : "?", g_hr_v);
     return buf;
+}
+// The performance calibration's windows (nvn_frame.c tsummary, every 300 frames): calibrate.req (the menu) starts one; after calib.h's windows of play it writes
+//   calibration.txt (the next start's tier) and calibrate.done ("<tier before> <tier> <fps> <cpu> <gpu> <frame> <gpu known> <cpu bound>", GameActivity shows it)
+static struct calib g_cal; static int g_cal_on;
+void dm_calib_window(double cpu, double gpu, double frame) {
+    char req[1200]; snprintf(req, sizeof req, "%s/calibrate.req", g_files);
+    if (!g_cal_on) {
+        if (access(req, F_OK)) return;
+        unlink(req); memset(&g_cal, 0, sizeof g_cal); g_cal.warm = 1; g_cal_on = 1; atomic_store(&g_load_seen, 0);
+        fprintf(stderr, "[calib] started: about %d windows of play (300 frames each) from the next one, loads and heat left out\n", CAL_NEED); return; }
+    int loading = atomic_exchange(&g_load_seen, 0), th = -1;
+    { char tb[96]; if (!g_th_st) thermal_text(tb, sizeof tb); if (g_th_mgr && g_th_st) th = g_th_st(g_th_mgr); }
+    extern float nr_res_scale(void) __attribute__((weak)); double sc = nr_res_scale ? nr_res_scale() : 1;
+    int done = cal_add(&g_cal, cpu, gpu, frame, sc, loading, th);
+    fprintf(stderr, "[calib] window: CPU %.1f / GPU %.1f / frame %.1f ms (90th percentiles), scale %.2f%s%s: %d of %d\n", cpu, gpu, frame, sc,
+            loading ? ", a load: left out" : "", th >= 3 ? ", hot: left out" : "", g_cal.n, CAL_NEED);
+    if (!done) return;
+    int cur = g_qt_tier >= 0 ? g_qt_tier : QT_TOP; struct cal_res r = cal_decide(&g_cal, cur); g_cal_on = 0;
+    char p[1200], key[512]; snprintf(p, sizeof p, "%s/calibration.txt", g_files); cal_key(key, sizeof key);
+    int ok = cal_save(p, key, &r);
+    fprintf(stderr, "[calib] done: CPU %.1f / GPU %.1f%s / frame %.1f ms: tier %s -> %s, %d fps would hold%s (%s)\n", r.cpu, r.gpu, r.gpu_known ? "" : " (no GPU times)", r.frame,
+            qt_names[cur], qt_names[r.tier], r.fps, r.cpu_bound ? ", CPU-bound" : "", ok ? "saved" : "[RED] not saved");
+    snprintf(p, sizeof p, "%s/calibrate.done", g_files); FILE *f = fopen(p, "w");
+    if (f) { fprintf(f, "%d %d %d %.1f %.1f %.1f %d %d\n", cur, r.tier, r.fps, r.cpu, r.gpu, r.frame, r.gpu_known, r.cpu_bound); fclose(f); }
 }
 // When the phone counts as hot (heat_trig.h heat_check, one check every 5 s from graphics_auto / heat_guard): since 2026-11-24 three checks in a row of thermal
 //   status moderate or worse, or of the headroom now at 0.95 with the status raised, or of Adreno's GPU clock held under 60 %: one reading of the 10 s forecast
@@ -1733,6 +1814,8 @@ static void host_start(void) {
     { pthread_t lt; if (!pthread_create(&lt, NULL, log_mirror, NULL)) pthread_detach(lt); }
     { pthread_t it; if (!pthread_create(&it, NULL, inspector_main, NULL)) pthread_detach(it); }   // the memory inspector (scan.req / peek.req)
     snprintf(p, sizeof p, "%s/env.txt", g_files); mali_env_migrate(p); env_file(p, "env", NULL, 0);
+    if (nr_fallback_compiler(g_files)) notice("renderer", "The new renderer crashed this phone's own Mali driver at two starts, so the older engine is used from now on. An update, a driver package or DM_RENDERER=native in env.txt brings the new renderer back.");
+    nr_fallback(g_files);   // (after env.txt: a player's DM_RENDERER wins; before the native renderer becomes the default below)
     // The native renderer is the default (the owner's call, 2026-12-08): the game renderer (dm/gfx/gr, the game's own drawing functions recorded as Vulkan, no NVN)
     //   on the native renderer's device (dm/gfx/native). After env.txt, so a player's DM_RENDERER=old (or any value but native) keeps the NVN->Vulkan engine
     //   and DM_GR=0 keeps the native renderer without the game renderer
@@ -1780,6 +1863,7 @@ static void host_start(void) {
 #if !DM_PORT_ARCEUS   // (Sword / Shield's fps guard; Legends: Arceus has its own guard above and no such switches)
     lite_boot();   // (lighter shadows and draw distance, when the fps guard remembered this phone needs them)
 #endif
+    calib_apply();   // a calibration measured on this phone sets the tier (calib.h), unless the player chose one
     device_profile();   // the chip tier's defaults, under env.txt
     quality_tier();   // the game-side quality settings by that tier, under env.txt (quality_tier.h)
 #if DM_PORT_ARCEUS
@@ -1920,9 +2004,16 @@ static void pin_update(void) {
       int w[8], k = thr_frame_tids ? thr_frame_tids(w, 8) : 0;
       for (int i = 0; i < k; i++) { int seen = 0; for (int j = 0; j < nd; j++) seen |= done[j] == w[i];
           if (!seen && nd < 8) { done[nd++] = w[i]; DM_CPU_ROLE_TID(w[i], DM_ROLE_WORKER, 0); } } }
-    long top = 0, low = 0, f[32]; cpu_set_t set; CPU_ZERO(&set); int n = 0;
-    for (int c = 0; c < 32; c++) { char p[96]; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", c); FILE *fp = fopen(p, "r"); f[c] = 0;
-        if (fp) { if (fscanf(fp, "%ld", &f[c]) != 1) f[c] = 0; fclose(fp); } if (f[c] > top) top = f[c]; if (f[c] && (!low || f[c] < low)) low = f[c]; }
+    long top = 0, low = 0, f[32], cur[32]; cpu_set_t set; CPU_ZERO(&set); int n = 0;
+    static long cap[32], fmax[32]; static int capd;   // (fixed for the phone: read once)
+    if (!capd) { capd = 1; for (int c = 0; c < 32; c++) { char p[96]; FILE *fp;
+        snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpu_capacity", c); if ((fp = fopen(p, "r"))) { if (fscanf(fp, "%ld", &cap[c]) != 1) cap[c] = 0; fclose(fp); }
+        snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", c); if ((fp = fopen(p, "r"))) { if (fscanf(fp, "%ld", &fmax[c]) != 1) fmax[c] = 0; fclose(fp); } } }
+    for (int c = 0; c < 32; c++) { char p[96]; snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", c); FILE *fp = fopen(p, "r"); cur[c] = 0;
+        if (fp) { if (fscanf(fp, "%ld", &cur[c]) != 1) cur[c] = 0; fclose(fp); } }
+    // each core by its speed now (cpu_topo.h topo_speed: capacity times the clock it may run at; Galar #442 / #453), not by its clock alone
+    topo_speed(cap, cur, fmax, f, 32);
+    for (int c = 0; c < 32; c++) { if (f[c] > top) top = f[c]; if (f[c] && (!low || f[c] < low)) low = f[c]; }
     if (!top) return;
     if (eco_want() && top != low) {   // (eco: the next cluster's clock as the top, when it has a core for each thread)
         long next = 0; int k = 0; for (int c = 0; c < 32; c++) if (f[c] && f[c] < top && f[c] > next) next = f[c];
@@ -1946,8 +2037,10 @@ static void pin_update(void) {
     //   after they started, so not always placed by hle_thread.c thread_main) on the worker cores, once each
     { uint32_t m = 0; for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &set)) m |= 1u << c;
       if (dm_cpu_roles_frame) dm_cpu_roles_frame(m); }
-    if (floor_ < top) fprintf(stderr, "[cpu] main threads on %d cores limited to %.2f-%.2f GHz (the fastest alone was fewer cores than threads)\n", n, floor_ / 1e6, top / 1e6);
-    else fprintf(stderr, "[cpu] main threads on %d core%s limited to %.2f GHz\n", n, n == 1 ? "" : "s", top / 1e6);
+    { long lo = 0, hi = 0; char cs[100]; size_t a = 0; cs[0] = 0;
+      for (int c = 0; c < 32; c++) if (CPU_ISSET(c, &set)) { if (cur[c] > hi) hi = cur[c]; if (cur[c] && (!lo || cur[c] < lo)) lo = cur[c]; if (a + 4 < sizeof cs) a += (size_t)snprintf(cs + a, sizeof cs - a, a ? ",%d" : "%d", c); }
+      if (floor_ < top) fprintf(stderr, "[cpu] main threads on %d cores (%s) limited to %.2f-%.2f GHz (the fastest alone was fewer cores than threads)\n", n, cs, lo / 1e6, hi / 1e6);
+      else fprintf(stderr, "[cpu] main threads on %d core%s (%s) limited to %.2f GHz\n", n, n == 1 ? "" : "s", cs, hi / 1e6); }
 }
 // ---------- Performance hints (Android 13+): one session for the game's main thread and the presenting thread, told every frame how long the presenting thread
 // worked against the frame's period (nvn_vk.c mtl_present). That is what brings the fastest cores and higher clocks when the game needs them, and lower ones
@@ -2330,6 +2423,7 @@ JNIEXPORT jint JNICALL Java_com_nxnative_GameActivity_nativeLoading(JNIEnv *env,
             load_report(ls, nls, le, nle, e_t - l_t0, e_b - l_b0, e_r - l_r0); load_prof(0); wait_prof(0); quiet_since = 0; }
         load_boost(loading, t);
     }
+    if (loading) atomic_store(&g_load_seen, 1);   // (the calibration leaves out windows with a load)
     last_b = b; last_t = t; return loading;
 }
 // The host's front_run (main.c): the guest already runs on our big-stack host thread
@@ -2366,16 +2460,31 @@ static void swapin_start(void) { if (kb_of("/proc/self/status", "VmSwap:") < 32 
 __attribute__((weak)) void nvn_vk_cache_save(void);
 __attribute__((weak)) void nvn_vk_heap_alive(void);   // nvn_vk.c: the dma-buf heap route lived to the background, so its crash marker goes
 __attribute__((weak)) void nvn_vk_window_term(void);   // releases the swapchain while the window still exists (nvn_vk.c)   // the pipeline cache file (nvn_vk.c), written when the app goes to the background
+static _Atomic int g_call_paused;
+JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeCallPause(JNIEnv *env, jclass c, jboolean on) {   // GameActivity.java callPoll: a call pauses the game and its sound
+    (void)env; (void)c;
+    { static int keep = -1; if (keep < 0) { const char *e = getenv("DM_CALL_PAUSE"); keep = e && !strcmp(e, "0"); }   // DM_CALL_PAUSE=0: a call leaves the game running (tests on a phone in a voice chat)
+      if (keep) { static int said; if (on && !said++) fprintf(stderr, "call: on, the game goes on (DM_CALL_PAUSE=0)\n"); return; } }
+    if (!g_started || atomic_exchange(&g_call_paused, on ? 1 : 0) == (on ? 1 : 0)) return;
+    fprintf(stderr, "call: %s\n", on ? "the game paused" : "the game goes on");
+    if (on) { dm_focus_set(3); dm_audio_suspend(1); } else if (atomic_load(&g_window)) { dm_focus_set(1); dm_audio_suspend(0); }
+}
+void dm_audio_gain(float g);   // (aaudio_unit.c)
+JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeAudioGain(JNIEnv *env, jclass c, jfloat g) {   // GameActivity.java audioOthers: another app speaks or listens
+    (void)env; (void)c; static float was = 1;
+    if (g != was) fprintf(stderr, "audio: game sound at %d %% (%s)\n", (int)(g * 100 + .5f), g <= 0 ? "another app is listening" : g < 1 ? "another app is speaking" : "back");
+    was = g; dm_audio_gain(g);
+}
 static void on_cmd(struct android_app *app, int32_t cmd) {
     switch (cmd) {
         case APP_CMD_INIT_WINDOW: atomic_store(&g_window, app->window); immersive(); host_start(); window_rate(app->window); break;   // (after host_start: env.txt and the Auto settings decide the rate)
         case APP_CMD_TERM_WINDOW: atomic_store(&g_window, NULL); if (g_started && nvn_vk_window_term) nvn_vk_window_term(); break;
-        case APP_CMD_GAINED_FOCUS: immersive(); if (g_started) { dm_focus_set(1); dm_audio_suspend(0); } break;
+        case APP_CMD_GAINED_FOCUS: immersive(); if (g_started && !atomic_load(&g_call_paused)) { dm_focus_set(1); dm_audio_suspend(0); } break;
         // In the background (recents, home, another app) the game keeps running with its sound, as a Switch game does under the HOME menu with a suspend-free
         //   setting: it is not told it lost focus (it would pause itself), and frames are simply not shown while there is no window. DM_BACKGROUND=off pauses it as before
         case APP_CMD_LOST_FOCUS: touch_ui_release(); if (g_started && !bg_play()) { dm_focus_set(2); } break;
         case APP_CMD_PAUSE: touch_ui_release(); if (g_started && nvn_vk_heap_alive) nvn_vk_heap_alive(); if (g_started) { if (!bg_play()) { dm_focus_set(3); dm_audio_suspend(1); } if (nvn_vk_cache_save) nvn_vk_cache_save(); } break;
-        case APP_CMD_RESUME: if (g_started) { dm_focus_set(1); dm_audio_suspend(0); swapin_start(); } break;
+        case APP_CMD_RESUME: if (g_started) { if (!atomic_load(&g_call_paused)) { dm_focus_set(1); dm_audio_suspend(0); } swapin_start(); } break;
     }
 }
 void android_main(struct android_app *app) {

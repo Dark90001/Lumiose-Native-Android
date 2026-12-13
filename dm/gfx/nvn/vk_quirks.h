@@ -122,6 +122,9 @@ enum {
     //   creation. Mesa Turnip by driver ID: the image goes into a host-visible staging buffer of the submission's arena instead, and the CPU copies it into the game's
     //   memory when the submission is done (wb_apply). Not confirmed on the phone yet; DM_VK_NO_LINEAR_WB=1 (no write-back at all) stays the player's isolation test
     Q_LINEAR_WB_STAGED,
+    Q_POOL_MIRROR,       // pools mirrored where the driver's memory cannot be exported and mapped, instead of moving the driver's mappings onto them (mremap): PowerVR
+                         //   (Galar #462, BXM-8-256 on MediaTek's driver: every start crashed within seconds inside the driver and Android's libraries, the texture
+                         //   uploads freeing a buffer in libsrv_um among them, on the mremap route its kernel ran without MREMAP_DONTUNMAP)
     Q_N
 };
 // (env: the switches that decide the rule at its site, named in its [quirk] line when one of them is set)
@@ -161,6 +164,7 @@ static const struct { const char *env, *what; } Q_INFO[Q_N] VKQ_UNUSED = {
     [Q_FRAME_HOLD] = { "DM_VK_FRAME_HOLD", "frames held whole, stores decided at the present (mode)" },
     [Q_RENDER_AREA_FULL] = { "DM_VK_RENDER_AREA", "passes keep the whole target as their render area" },
     [Q_LINEAR_WB_STAGED] = { "DM_VK_LINEAR_WB_STAGED", "linear texture write-back through a staging buffer and the CPU" },
+    [Q_POOL_MIRROR] = { "DM_VK_POOL_SHADOW", "pools mirrored, the driver's mappings not moved" },
 };
 // Arm's own driver: by driver ID where the driver gives one, else by vendor (PanVK reports Arm's vendor ID with its own driver ID)
 VKQ_UNUSED static int gpu_is_arm_driver(const gpu_id *g) { return g->driver_id >= 0 ? g->driver_id == 9 /* VK_DRIVER_ID_ARM_PROPRIETARY */ : g->vendor == VEN_ARM; }
@@ -206,7 +210,7 @@ VKQ_UNUSED static int quirk_default(int q, const gpu_id *g) {
 #endif
     case Q_B10_STANDIN: case Q_MALI_WHITE_CHECK: return MALI_LIT_DEFAULT && (g->eng & ENG_MALI_LIT_STANDIN) && g->arm_rel != 0;
     // PowerVR, every game: BC textures converted on the CPU, not by the BC layer, and decoded, not transcoded (Tensor G5, Arceus #32: objects purple, meshes lavender)
-    case Q_BC_GPU_OFF: case Q_BC_DECODE: case Q_PCACHE_GAPS_OFF: return g->vendor == VEN_IMG;
+    case Q_BC_GPU_OFF: case Q_BC_DECODE: case Q_PCACHE_GAPS_OFF: case Q_POOL_MIRROR: return g->vendor == VEN_IMG;
     case Q_GPU_TIME_OFF: return g->vendor == VEN_ARM || g->vendor == VEN_IMG;
     case Q_HOST_IMPORT_OFF: case Q_CLEAR_BY_PASS: return g->vendor == VEN_SAMSUNG;
     case Q_DMAHEAP: return g->vendor == VEN_ARM || g->vendor == VEN_SAMSUNG;

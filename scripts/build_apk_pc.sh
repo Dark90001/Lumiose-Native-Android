@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the installable app (PokemonShield.apk) from this repository on a PC: Linux, or Windows through WSL (Ubuntu). No game files or keys are involved:
-# the app sets the game up on the phone from the player's own extracted game files (ExeFS and RomFS).
+# the app sets the game up on the phone from the player's own dump.
 #
 #   bash scripts/build_apk_pc.sh            the app, with libadrenotools so players can pick a custom Vulkan driver (Mesa Turnip / PanVK) on the setup screen
 #   TURNIP=0 bash scripts/build_apk_pc.sh   without it: the phone's own Vulkan driver only
@@ -61,8 +61,8 @@ step "2/8 the engine (libnxnative.so)"
 make -C "$A" -f Makefile.host GAME=$GAME NDK="$NDK" API=$API NATIVE_ONLY=${NATIVE_ONLY:-0} -j"$(nproc)" lib | tail -1   # (NATIVE_ONLY=1: no NVN->Vulkan engine)
 cp "$A/out/host-$GAME-vulkan$([ "${NATIVE_ONLY:-0}" = 1 ] && echo -nat)/lib/libnxnative.so" "$A/out/host-$GAME-vulkan$([ "${NATIVE_ONLY:-0}" = 1 ] && echo -nat)/lib/libdmprobe.so" "$LIBS/"   # (the driver check too: without it $LIBS kept a 12-03 copy)
 
-step "3/8 the shader translator (.NET NativeAOT for Android)"
-rm -f "$LIBS/libnx_extract.so"   # (the NSP / XCI unpacker: no longer in the app, setup takes extracted ExeFS / RomFS folders)
+step "3/8 the NSP / XCI unpacker and the shader translator (.NET NativeAOT for Android)"
+bash "$A/extract_aot/build_extract_aot.sh" | tail -1; cp "$A/extract_aot/out/libnx_extract.so" "$LIBS/"
 GAME=$GAME bash "$A/xlate_aot/build_xlate_aot.sh" | tail -1; cp "$A/xlate_aot/out/libdmsh_xlate.so" "$LIBS/"
 
 step "4/8 spirv-cross"
@@ -88,6 +88,10 @@ step "6/8 capstone $CAPV and lz4 $LZ4V for Android (the code rewriter's disassem
 "$CC" -O2 -shared -fPIC $P16 "lz4-$LZ4V/lib/lz4.c" -o "$LIBS/liblz4.so"
 [ -d capstone-py ] || { python3 -m venv venv && venv/bin/pip install -q --target capstone-py capstone==$CAPV; }   # the Python binding (pure Python; its own library is not used)
 
+# An official release without libadrenotools leaves every Turnip / PanVK player on the phone's own driver (v1.1 shipped so; Arceus #173-#175):
+#   refused unless NO_TURNIP_OK=1 says it is meant
+if [ "${OFFICIAL:-0}" = 1 ] && [ "${TURNIP:-${CUSTOM_DRIVER:-1}}" != 1 ] && [ "${NO_TURNIP_OK:-0}" != 1 ]; then
+    echo "An official build needs libadrenotools (players pick Turnip / PanVK): leave TURNIP unset or 1 (NO_TURNIP_OK=1 to build one without it anyway)" >&2; exit 1; fi
 step "7/8 libadrenotools (custom Vulkan drivers)"
 if [ "${TURNIP:-${CUSTOM_DRIVER:-1}}" = 1 ]; then   # on by default: every release so far shipped it, and players on Turnip need it
     need cmake ninja
@@ -103,5 +107,5 @@ else   # an earlier build's copies in $LIBS would otherwise still go into the AP
 step "8/8 the APK"
 OUT="$WORK/$(python3 "$REPO/dm/games/game.py" $GAME app_name | tr -d ' ').apk"   # GalarNative.apk / PaldeaNative.apk
 python3 "$A/tools/build_apk.py" --game $GAME --libs "$LIBS" --pylib "$PY/prefix/lib/python3.14" --capstone-py "$WORK/capstone-py/capstone" --bt "$BT" --jar "$JAR" \
-    --ks "${KS:-$WORK/debug.keystore}" --out "$OUT" $([ "${OFFICIAL:-0}" = 1 ] && echo --official) $([ -n "${VERSION:-}" ] && echo --version "$VERSION")
-echo; echo "done: $OUT (install it, open it, choose your ExeFS and RomFS folders)"
+    --ks "${KS:-$WORK/debug.keystore}" --out "$OUT" $([ "${OFFICIAL:-0}" = 1 ] && echo --official) $([ -n "${VERSION:-}" ] && echo --version "$VERSION") $([ -n "${VERSION_NAME:-}" ] && echo --version-name "$VERSION_NAME")
+echo; echo "done: $OUT (install it, open it, choose your game files and keys)"
