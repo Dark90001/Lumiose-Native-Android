@@ -262,7 +262,15 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         }, "live shaders");
         t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); t.start();
     }
-    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); }
+    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); osSaver(); }
+    // The phone's own battery saver (Android's, not the menu's Power setting): makers cap the CPU and GPU clocks under it, and nothing told the player (Galar #458:
+    //   a Dimensity 8300's three Cortex-A715s held under the little cores' clock, 15 fps). Said once a session, when the game comes to the front with it on
+    private boolean osSaverSaid;
+    private void osSaver() {
+        if (osSaverSaid) return; android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm == null || !pm.isPowerSaveMode()) return; osSaverSaid = true;
+        android.widget.Toast.makeText(this, T.t(this, "The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed"), android.widget.Toast.LENGTH_LONG).show();
+    }
     @Override protected void onPause() { gyroOff(); super.onPause(); }
     // Android short of memory, or the game off the screen: the engine gives back what it keeps only as a cache (nvn_vk.c mp_serve), so Android is less likely to end
     //   the game to get memory (4 / 6 GB phones). Since Android 14 only TRIM_MEMORY_UI_HIDDEN and _BACKGROUND reach an app; the engine also watches the phone's

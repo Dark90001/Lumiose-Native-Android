@@ -801,7 +801,9 @@ public final class GameMenu {
         // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
         heading(a, t(a, "Calibration"));
         action(a, t(a, "Calibrate performance"), t(a, "Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto."),
-               () -> { File d = GameSettings.dir(a); new File(d, "calibrate.done").delete();
+               () -> { android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);   // (the phone's battery saver caps the clocks: measured under it, the phone would look slower than it is, Galar #458)
+                       if (pm != null && pm.isPowerSaveMode()) { android.widget.Toast.makeText(a, t(a, "Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs."), android.widget.Toast.LENGTH_LONG).show(); return; }
+                       File d = GameSettings.dir(a); new File(d, "calibrate.done").delete();
                        try (java.io.FileWriter w = new java.io.FileWriter(new File(d, "calibrate.req"))) { w.write("1"); } catch (IOException e) { }
                        android.widget.Toast.makeText(a, t(a, "Calibrating: close the menu and play normally for about two minutes. The result shows when it's done."), android.widget.Toast.LENGTH_LONG).show(); });
         heading(a, t(a, "Bug reports"));
