@@ -102,6 +102,16 @@ void nr_res_host(float s) {
     if (old != b) NLOG("resolution scale: %d %% asked by the game's settings", (int)(s * 100 + 0.5f));
 }
 static float res_host(void) { uint32_t b = __atomic_load_n(&g_res_host_bits, __ATOMIC_RELAXED); float f; memcpy(&f, &b, 4); return b ? f : -1; }
+static int g_shadow_half;
+// The 3D render scale slider moved while playing (android_main.c, DM_RES_CAP): a percentage is held exactly, so the automatic scale stops (the settings' scale is
+//   then applied as it is, at the next frame's end); Auto starts it again from the current scale, under the settings' ceiling. Players found a percentage did
+//   nothing while it was only auto's ceiling (12-12: "the graphics slider doesn't work"). Read by nr_res_frame on the render thread
+void nr_res_auto(int on) {
+    if (g_res_cur < 0) res_init();
+    int was = __atomic_exchange_n(&g_res_auto, on ? 1 : 0, __ATOMIC_RELAXED);
+    if (!on) g_shadow_half = 0;   // (the automatic scale's first step: a held scale draws the shadows every frame)
+    if (was != !!on) NLOG("resolution scale: %s (the 3D render scale slider)", on ? "automatic again" : "held at the slider's percentage, automatic off");
+}
 // ---------- One target at half the 3D targets' scale (nr_img_half; gr_vk.c DM_GR_HALF: a costly full-screen pass's own target, Legends: Arceus's R8 shadow mask):
 //   marked by the draw, made again at the frame's end (res_remake: its content blitted over) and kept so through every later change of scale (res_apply_with).
 //   The passes reading it get its scale through the render-scale support, as any scaled target ----------
@@ -988,7 +998,6 @@ static void res_request(float f) {   // (a new scale wanted: made ahead, swapped
 // The first step down is the shadow maps drawn every other frame (gr_exec.c shadow_skip: Sword / Shield's 1024 x 1024 map was 4.2 ms of a 25 ms frame on a hot
 // S25+, 12-06), before any pixels go; on the way up, the last step is the shadows every frame again. DM_NR_SHADOW_HALF=0: never; =1: always (a test)
 static const float RES_STEPS[] = { 1.0f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f, 0.4f, 0.33f, 0.25f };
-static int g_shadow_half;
 static int shadow_half_mode(void) { static int m = -2; if (m == -2) { const char *e = getenv("DM_NR_SHADOW_HALF"); m = !e || !*e || !strcmp(e, "auto") ? -1 : atoi(e) ? 1 : 0; } return m; }
 int nr_shadow_half(void) { int m = shadow_half_mode(); return m >= 0 ? m : g_shadow_half; }   // (gr_exec.c: the shadow maps every other frame now)
 double nr_gpu_last_ms(void);
@@ -1007,8 +1016,8 @@ void nr_res_frame(void) {
     if (atomic_load(&g_rp.state) == 2) { res_apply_with(g_rp.f, 1); return; }   // (the helper's images ready: swapped in now)
     float hs = res_host();
     if (hs > 0) { float want = (float)(int)(hs * 20 + 0.5f) / 20; if (want > 0.99f) want = 1; if (want < 0.25f) want = 0.25f;   // (the settings' scale: the ceiling under auto)
-        if (!g_res_auto ? want != g_res_cur : g_res_cur > want + 0.001f) { res_request(want); return; } }
-    if (!g_res_auto) return;
+        if (!__atomic_load_n(&g_res_auto, __ATOMIC_RELAXED) ? want != g_res_cur : g_res_cur > want + 0.001f) { res_request(want); return; } }
+    if (!__atomic_load_n(&g_res_auto, __ATOMIC_RELAXED)) return;
     static double sum; static int n, up_ok, cool; static double budget0 = -1;
     if (budget0 < 0) { double budget; const char *b = getenv("DM_NR_RES_BUDGET"), *t = getenv("DM_FPS_TARGET"); const char *cp = getenv("DM_FPS_CAP"); budget = b ? atof(b) : 1000.0 / (cp && atoi(cp) == 40 ? 40 : t && atoi(t) == 60 ? 60 : 30); if (budget < 4) budget = 33.3; budget0 = budget; }
     double g = nr_gpu_last_ms(); if (g > 0 && g < 1000) { sum += g; n++; }

@@ -292,6 +292,8 @@ static int power_saver(void) { int v = atomic_load(&g_power_saver); if (v < 0) {
 void dm_set_opmode(int m);   // (host/hle_oe.c)
 static int display_galar(void) { return !strcmp(DM_GAME_ID, "01008DB008C2C000") || !strcmp(DM_GAME_ID, "0100ABF008968000"); }
 static int display_mode(void) { const char *m = getenv("DM_DISPLAY_MODE"); return m && !strcmp(m, "quality") ? 1 : m && !strcmp(m, "performance") ? 2 : 0; }   // 0 Auto
+static int g_res_auto_now = -1;   // the automatic resolution on now (nr_auto_res; -1: as env.txt / the tier left DM_NR_RES_SCALE)
+static int g_res_auto_ok;   // the quality tier gives this run the native renderer's automatic resolution when the 3D render scale slider is on Auto (quality_tier)
 static float g_user_cap = -1;   // the player's 3D render scale (the slider or the Graphics level's; -1 none), which Performance only ever goes under (Sword / Shield)
 // The budget tier (graphics_auto): the cap Graphics Low / Lowest set at start when the app picked that level for the phone and nobody set a cap of their own (0: none).
 //   The guard then steps the scale under it, down to 35 %. A cap set in the menu ends it; Auto there brings it back (g_lvl_gen: the guard starts its ladder again)
@@ -360,7 +362,9 @@ JNIEXPORT jboolean JNICALL Java_com_nxnative_GameMenu_nativeSetting(JNIEnv *env,
         g_user_cap = c; c = display_cap(c);   // (Mode: Performance keeps it at the 720p step at most)
         if (display_cap(1.0f) < 1.0f) { char b[16]; snprintf(b, sizeof b, "%.3f", c); setenv("DM_RES_CAP", b, 1); }   // (held: Auto's guard leaves it alone)
         extern int rsel_native(void) __attribute__((weak));   // (native renderer: any game, every scene, through hle_resscale.c's tick)
-        if (&dm_res_cap_set && (dm_res_scale_ready() || (rsel_native && rsel_native()))) { dm_res_cap_set(c); fprintf(stderr, "3D render scale: %.0f %% (%s), set while playing\n", c * 100, v ? "chosen" : "Auto"); } else now = 0; }
+        if (&dm_res_cap_set && (dm_res_scale_ready() || (rsel_native && rsel_native()))) { dm_res_cap_set(c); fprintf(stderr, "3D render scale: %.0f %% (%s), set while playing\n", c * 100, v ? "chosen" : "Auto"); } else now = 0;
+        extern void nr_res_auto(int) __attribute__((weak));   // (native renderer: a percentage held exactly, Auto the automatic scale again; quality_tier)
+        if (now && g_res_auto_ok && nr_res_auto && rsel_native && rsel_native()) { int on = !(v && *v && atof(v) >= 0.35 && atof(v) <= 1.0); nr_res_auto(on); g_res_auto_now = on; } }
 #endif
     else if (!strcmp(k, "DM_RSTICK_SENS")) { extern _Atomic int dm_rstick_pct __attribute__((weak)); int p = v ? atoi(v) : 100; if (p < 25 || p > 400) p = 100; if (&dm_rstick_pct) atomic_store(&dm_rstick_pct, p); else now = 0; }   // (the touch click follows it at once; the game's motors are GameActivity's, GameMenu decides)
     else if (!strcmp(k, "DM_LSTICK_SENS")) { extern _Atomic int dm_lstick_pct __attribute__((weak)); int p = v ? atoi(v) : 100; if (p < 50 || p > 300) p = 100; if (&dm_lstick_pct) atomic_store(&dm_lstick_pct, p); else now = 0; }   // (hle_hid.c lsens)
@@ -791,13 +795,16 @@ static void quality_tier(void) {
     int game = DM_PORT_ARCEUS ? QT_ARCEUS : DM_PORT_PALDEA ? QT_PALDEA : QT_GALAR;
     const char *la = getenv("DM_LITE_AUTO"); int lite = la && !strcmp(la, "1");
     struct qt_set q[24]; int n = qt_settings(game, tier, p && !strcmp(p->name, "sd8"), q); n += qt_engine_settings(tier, q + n); char set[640] = "", kept[640] = ""; size_t a = 0, b = 0;
-    // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, or DM_RES_FIXED=1). The 3D render scale slider
-    //   (DM_RES_CAP) is the highest it goes (nr_tex.c: the settings' scale is the ceiling under auto): it drops below only while the GPU is over the frame's
-    //   budget (a hot phone), after the shadow maps go to every other frame (12-06; before, any slider value turned the automatic scale off)
-    const char *rc = getenv("DM_RES_CAP"), *rs = getenv("DM_NR_RES_SCALE"), *rf = getenv("DM_RES_FIXED"); int res_own = (rs && *rs) || (rf && !strcmp(rf, "1"));
+    // the native renderer's automatic resolution, unless the player fixed one (DM_NR_RES_SCALE in env.txt, DM_RES_FIXED=1, or a percentage on the 3D render
+    //   scale slider, DM_RES_CAP: held exactly). From 12-06 to 12-12 the slider was only auto's ceiling, and players found it did nothing (a phone with room
+    //   already ran at 100 %, so lowering it was the only change it could make, and that only at the next drop). Its Auto position keeps the automatic scale;
+    //   the heat guard's steps still apply to a held percentage (graphics_auto)
+    const char *rc = getenv("DM_RES_CAP"), *rs = getenv("DM_NR_RES_SCALE"), *rf = getenv("DM_RES_FIXED"); int res_env = (rs && *rs) || (rf && !strcmp(rf, "1"));
+    int slider = rc && *rc && !DM_PORT_ARCEUS, res_own = res_env || slider;
     // Not on Legends: Arceus (phone 12-05, int14 on the S25+): auto plus SGSR left the 3D picture black (the HUD drew), and auto without SGSR cost the pacing
     //   (247 frames in 10 s, 106 uneven, against a locked 300 with the tier off). Arceus keeps its fixed scale (heat_boot's nr_res_host 0.67) until both are found
-    if (!res_own && !DM_PORT_ARCEUS) n += qt_res_settings(tier, q + n);
+    if (!res_env && !DM_PORT_ARCEUS) { struct qt_set r[4]; int k = qt_res_settings(tier, r); g_res_auto_ok = 1;   // (the slider back on Auto while playing: auto again)
+        for (int i = 0; i < k; i++) if (!slider || strcmp(r[i].env, "DM_NR_RES_SCALE")) q[n++] = r[i]; }   // (a held percentage: the tier's floor only, for Auto later)
     for (int i = 0; i < n; i++) {
         const char *cur = getenv(q[i].env); int lt = lite && (!strcmp(q[i].env, "DM_SHADOWS") || !strcmp(q[i].env, "DM_DRAW_DIST"));
         if (qt_may_set(cur, lt, tier)) { setenv(q[i].env, q[i].val, 1); if (!strcmp(q[i].env, "DM_NR_TEX_LOD")) setenv("DM_NR_TEX_LOD_AUTO", "1", 1);   // (the tier's, not the player's: nr_tex.c Q_TEX_HALF_UNSAFE)
@@ -808,19 +815,18 @@ static void quality_tier(void) {
             getenv("DM_GRAPHICS") ? getenv("DM_GRAPHICS") : "default", a ? " set" : n ? " nothing set" : " nothing changed", set);
     if (b) fprintf(stderr, "boot: quality tier: the player's own kept:%s\n", kept);
     if (DM_PORT_ARCEUS && !res_own) fprintf(stderr, "boot: quality tier: automatic resolution left out on Legends: Arceus (black picture / uneven pacing under auto)\n");
-    if (res_own) fprintf(stderr, "boot: quality tier: automatic resolution left out, the player fixed one (%s)\n", rs && *rs ? "DM_NR_RES_SCALE" : "DM_RES_FIXED=1");
-    else if (rc && *rc && !DM_PORT_ARCEUS) fprintf(stderr, "boot: quality tier: the 3D render scale %s is the automatic resolution's ceiling (DM_RES_FIXED=1: held exactly)\n", rc);
+    if (res_own) fprintf(stderr, "boot: quality tier: automatic resolution left out, the player fixed one (%s)\n", rs && *rs ? "DM_NR_RES_SCALE" : res_env ? "DM_RES_FIXED=1" : "the 3D render scale slider");
 }
 // 1 while the native renderer's automatic resolution runs (DM_NR_RES_SCALE=auto under DM_RENDERER=native: nr_tex.c nr_res_frame steps the scale by the GPU's time).
 //   The fps guard (graphics_auto) then takes no resolution steps for a short frame rate: both would lower the same scale (the guard's through nr_res_host, the
 //   ceiling of auto's), each judging the other's step as its own. The guard keeps what auto does not do: heat (a hot phone's 720p step), battery saver, the
 //   lighter shadows / draw distance when even the floor falls short (lock30_lite / lock30_draw). Said once
-static int nr_auto_res(void) {
-    static int v = -1;
-    if (v < 0) { extern int rsel_native(void) __attribute__((weak)); const char *e = getenv("DM_NR_RES_SCALE");
-        v = e && !strcmp(e, "auto") && rsel_native && rsel_native();
-        if (v) fprintf(stderr, "fps guard: the native renderer's automatic resolution steps the 3D render scale by the GPU's time; the guard keeps heat, battery saver and the lighter settings, and takes no steps for the frame rate\n"); }
-    return v;
+static int nr_auto_res(void) {   // (g_res_auto_now: the slider moved while playing turns auto off or on again)
+    static int nat = -1;
+    if (nat < 0) { extern int rsel_native(void) __attribute__((weak)); const char *e = getenv("DM_NR_RES_SCALE");
+        nat = rsel_native && rsel_native(); if (g_res_auto_now < 0) g_res_auto_now = e && !strcmp(e, "auto");
+        if (nat && g_res_auto_now > 0) fprintf(stderr, "fps guard: the native renderer's automatic resolution steps the 3D render scale by the GPU's time; the guard keeps heat, battery saver and the lighter settings, and takes no steps for the frame rate\n"); }
+    return nat && g_res_auto_now > 0;
 }
 // 1 when automatic resolution is at its floor (nr_res_scale, DM_NR_RES_MIN): the guard's "lightest scale and still short" for the lighter settings
 static int nr_auto_floor(void) {
