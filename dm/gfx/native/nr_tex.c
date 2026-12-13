@@ -528,6 +528,29 @@ static int range_mapped(const void *p, size_t n) {
         if (mincore((void *)c, len, v)) return 0; c += len; }
     return 1;
 }
+// A GPU without BC (Mali, Xclipse, PowerVR) converts the worker's BC textures in a compute shader (img_upload, the BC layer), in the worker's command buffer, on the one
+// queue the frames use. Batches of up to 16 MB (DM_NR_UPLOAD_SPLIT_MB) held that queue for 1.0-1.6 s at a time on a Mali-G720 (Arm r49p1: 79-159 ms of the worker a MB,
+// Arceus #204 / #197 / #203), and the frame submitted behind such a batch waited for it in GPU sync: loading screens and play stuttered. The BC textures of a batch are
+// now limited to about DM_NR_PREUPLOAD_GPU_MS (8) of the GPU, by the rate measured on the worker's own batches (the least time a byte over the last 64 batches: a
+// batch also waits for the frame queued ahead of it), so a frame queued behind one waits for a few ms. A texture larger than that still goes in a batch of its own.
+// =0: batches of BC textures as large as the others, as before
+static double g_pre_bc_ns[2] = { 0, 0 }; static int g_pre_bc_n;   // (ns a GPU-converted byte: the least of this window of 32 batches and of the one before)
+static int pre_gpu_conv(const tex_t *t) { return nr_bc_gpu_on() && nvn_fmt_vk_decode(t->d.format) != 0; }
+static uint64_t pre_gpu_lim(uint64_t pre_lim) {
+    static long ms = -1; if (ms < 0) { const char *e = getenv("DM_NR_PREUPLOAD_GPU_MS"); ms = e ? atol(e) : 8; if (ms < 0) ms = 0;
+        if (nr_bc_gpu_on()) NLOG("packaged textures: BC textures the GPU converts sent in batches of %s%ld ms of the GPU (DM_NR_PREUPLOAD_GPU_MS)", ms ? "about " : "any length, ", ms); }
+    if (!ms) return pre_lim;
+    double a = g_pre_bc_ns[0], b = g_pre_bc_ns[1], r = a > 0 && (b <= 0 || a < b) ? a : b;
+    uint64_t lim = r > 0 ? (uint64_t)((double)ms * 1e6 / r) : (256u << 10);   // (before the first measure: 256 KB, ~20 ms on the G720)
+    if (lim < (64u << 10)) lim = 64u << 10;
+    return lim < pre_lim ? lim : pre_lim;
+}
+static void pre_gpu_measure(uint64_t gbytes, uint64_t ns) {
+    if (gbytes < (32u << 10) || !ns) return;   // (a few KB: the submission's own cost, not the conversion's)
+    double r = (double)ns / (double)gbytes;
+    if (g_pre_bc_ns[0] <= 0 || r < g_pre_bc_ns[0]) g_pre_bc_ns[0] = r;
+    if (++g_pre_bc_n >= 32) { g_pre_bc_n = 0; g_pre_bc_ns[1] = g_pre_bc_ns[0]; g_pre_bc_ns[0] = 0; }   // (a new window: a GPU that slows down as it heats is followed)
+}
 static void *pre_main(void *a) {
     (void)a;
 #ifdef __ANDROID__
@@ -543,14 +566,19 @@ static void *pre_main(void *a) {
     static tex_t got[PRE_BATCH]; nr_img *xs[PRE_BATCH]; uint64_t xs_n[PRE_BATCH];
     for (;;) {
         int ng = 0; size_t bytes = 0; uint64_t pre_lim = nr_upload_split_bytes(); if (!pre_lim || pre_lim > (24u << 20)) pre_lim = 24u << 20;   // (DM_NR_UPLOAD_SPLIT_MB, nr_core.c)
+        uint64_t gbytes = 0, glim = pre_gpu_lim(pre_lim);   // (the BC textures the GPU converts: pre_gpu_lim above)
         pthread_mutex_lock(&g_pre_mu);
         while (g_pre_tail == g_pre_head) pthread_cond_wait(&g_pre_qcv, &g_pre_mu);
-        while (g_pre_tail != g_pre_head && ng < PRE_BATCH && (ng == 0 || bytes + g_preq[g_pre_tail % PRE_N].L.size <= pre_lim)) { got[ng] = g_preq[g_pre_tail++ % PRE_N]; bytes += got[ng].L.size; ng++; }
+        while (g_pre_tail != g_pre_head && ng < PRE_BATCH) {
+            const tex_t *n = &g_preq[g_pre_tail % PRE_N]; int gc = pre_gpu_conv(n);
+            if (ng && (bytes + n->L.size > pre_lim || (gc && gbytes + n->L.size > glim))) break;
+            got[ng] = *n; g_pre_tail++; bytes += n->L.size; if (gc) gbytes += n->L.size; ng++;
+        }
         pthread_mutex_unlock(&g_pre_mu);
         struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
         VkCommandBufferBeginInfo bi = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
         nrv.vkResetCommandPool(N.dev, pool, 0); nrv.vkBeginCommandBuffer(cb, &bi); nr_barrier_all(cb);   // (after everything submitted before it: an image drawn earlier and re-initialized is not written under a draw)
-        int nx = 0;
+        int nx = 0; uint64_t gdone = 0;   // (gdone: the BC textures of the batch the GPU converts, as recorded)
         for (int i = 0; i < ng; i++) {
             tex_t *t = &got[i];
             if (__atomic_load_n(&g_pre_unused, __ATOMIC_RELAXED) + t->L.size > pre_budget()) { __atomic_add_fetch(&g_pre_full, 1, __ATOMIC_RELAXED); continue; }   // (over the budget: its first draw uploads it)
@@ -567,15 +595,18 @@ static void *pre_main(void *a) {
             if (!take) { __atomic_add_fetch(&g_pre_skip, 1, __ATOMIC_RELAXED); continue; }   // (drawn already, or the GPU's: its first use took it)
             if (reup_on() && t->L.size) { nvn_dirty_protect(t->mem, t->L.size); x->stamp = x->seen = nvn_dirty_now(); x->span = nvn_dirty_span(t->mem, t->L.size); }   // (before the read, as nr_img_ready)
             img_upload(x, t, 0, cb, pre_stage_get, &st);
+            if (pre_gpu_conv(t)) gdone += t->L.size;
             xs_n[nx] = t->L.size; xs[nx++] = x;
         }
         nr_barrier_all(cb); nrv.vkEndCommandBuffer(cb);
         if (nx) {
             VkSubmitInfo si = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb };
             nrv.vkResetFences(N.dev, 1, &fence);
+            struct timespec s0, s1; clock_gettime(CLOCK_MONOTONIC, &s0);
             pthread_mutex_lock(&g_nr_qmu); VkResult r = nrv.vkQueueSubmit(N.q, 1, &si, fence); pthread_mutex_unlock(&g_nr_qmu);
             if (r) NRED_ONCE(161, "upload-ahead batch not submitted (%d)", r);
-            else nrv.vkWaitForFences(N.dev, 1, &fence, VK_TRUE, UINT64_MAX);
+            else { nrv.vkWaitForFences(N.dev, 1, &fence, VK_TRUE, UINT64_MAX); clock_gettime(CLOCK_MONOTONIC, &s1);
+                   if (gdone) pre_gpu_measure(gdone, (uint64_t)((s1.tv_sec - s0.tv_sec) * 1000000000ll + (s1.tv_nsec - s0.tv_nsec))); }
         }
         uint64_t up = 0; for (int i = 0; i < nx; i++) up += xs_n[i];
         __atomic_add_fetch(&g_pre_unused, up, __ATOMIC_RELAXED);   // (counted before a draw can see pre_bytes and take it off: never below 0)
@@ -587,9 +618,11 @@ static void *pre_main(void *a) {
         clock_gettime(CLOCK_MONOTONIC, &t1); __atomic_add_fetch(&g_pre_ns, (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)), __ATOMIC_RELAXED);
         static uint64_t last; uint64_t now = (uint64_t)t1.tv_sec * 1000000000ull + (uint64_t)t1.tv_nsec;
         if (now - last >= 10000000000ull) { last = now;
-            NLOG("packaged textures uploaded ahead: %llu (%.1f MB, %.0f ms of the worker), %llu left to their first draw (drawn first or the GPU's), %llu outside every pool, %llu over the budget, %llu with the queue full; %.1f MB not drawn yet",
+            char gpu_note[96] = ""; { double ga = g_pre_bc_ns[0], gb = g_pre_bc_ns[1], gr = ga > 0 && (gb <= 0 || ga < gb) ? ga : gb;   // (pre_gpu_lim)
+                if (gr > 0) snprintf(gpu_note, sizeof gpu_note, "; BC textures converted by the GPU at %.1f MB/s, up to %.2f MB a batch", 1e9 / gr / 1048576.0, pre_gpu_lim(24u << 20) / 1048576.0); }
+            NLOG("packaged textures uploaded ahead: %llu (%.1f MB, %.0f ms of the worker), %llu left to their first draw (drawn first or the GPU's), %llu outside every pool, %llu over the budget, %llu with the queue full; %.1f MB not drawn yet%s",
                  (unsigned long long)__atomic_load_n(&g_pre_done, __ATOMIC_RELAXED), __atomic_load_n(&g_pre_bytes_all, __ATOMIC_RELAXED) / 1048576.0, __atomic_load_n(&g_pre_ns, __ATOMIC_RELAXED) / 1e6,
-                 (unsigned long long)__atomic_load_n(&g_pre_skip, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_gone, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_full, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_qfull, __ATOMIC_RELAXED), __atomic_load_n(&g_pre_unused, __ATOMIC_RELAXED) / 1048576.0); }
+                 (unsigned long long)__atomic_load_n(&g_pre_skip, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_gone, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_full, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_qfull, __ATOMIC_RELAXED), __atomic_load_n(&g_pre_unused, __ATOMIC_RELAXED) / 1048576.0, gpu_note); }
     }
     return NULL;
 }
