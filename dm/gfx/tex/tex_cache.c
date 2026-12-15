@@ -15,9 +15,9 @@ static const char *g_dir; static long long g_used, g_cap; static int g_ready, g_
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 typedef struct { char magic[4]; uint32_t version; uint64_t key, size; } tc_head;
 
-static long long dir_size(const char *d) {
+static long long dir_size(const char *d) {   // (the setup's pack, prefill.*, is not counted: it is not this cache's, and 4-5 GB of it read as a full cache)
     long long n = 0; DIR *dp = opendir(d); if (!dp) return 0; struct dirent *e; char p[1200]; struct stat st;
-    while ((e = readdir(dp))) { if (e->d_name[0] == '.') continue; snprintf(p, sizeof p, "%s/%s", d, e->d_name); if (!stat(p, &st)) n += S_ISDIR(st.st_mode) ? dir_size(p) : st.st_size; }
+    while ((e = readdir(dp))) { if (e->d_name[0] == '.' || !strncmp(e->d_name, "prefill.", 8)) continue; snprintf(p, sizeof p, "%s/%s", d, e->d_name); if (!stat(p, &st)) n += S_ISDIR(st.st_mode) ? dir_size(p) : st.st_size; }
     closedir(dp); return n;
 }
 static void pack_open(void);
