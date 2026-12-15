@@ -384,3 +384,9 @@ void nr_window_term(void);   // the window went away (Android's main thread): th
 extern pthread_mutex_t g_nr_qmu;   // the queue: submissions and presents from different threads
 VkResult nr_queue_present(const VkPresentInfoKHR *pi);   // nr_core.c: on N.qpres under its own lock (a present blocked in the window system never holds up submits)
 void nr_queue_idle_all(void);
+// Frame capture (nr_exec.c; the in-game menu's "Capture a frame" writes capture.req in the game's folder, holding how many frames to wait first): one frame, pass by
+//   pass, each pass's colour targets as small pictures and notes on the pass, written as frame-capture.zip in the game's folder and in Download, as the older engine
+//   (nvn_vk.c) does. g_nr_cap 2: the frame being recorded (both renderers' pass ends call nr_cap_pass then)
+extern int g_nr_cap;
+void nr_cap_pass(VkCommandBuffer cb, nr_img *const ax[9], const uint32_t cfmt[8], uint32_t dfmt, const uint32_t aw[9], uint32_t w, uint32_t h, uint32_t draws, const char *who);
+void nr_cap_present(uint64_t present);   // nr_api.c, at each present: arms, starts, ends and writes the capture

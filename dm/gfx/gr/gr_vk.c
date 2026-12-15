@@ -664,6 +664,7 @@ void gr_vk_pass_end(void) { if (!P.open) return; dc_forget();
     if (gnarrow_on() && !P.stw) { g_gbar = 2; for (int k = 0; k < 9; k++) if (P.ax[k]) P.ax[k]->att_gen = g_gfull; } else gbar_full(PRI());
     fw_flush(PRI());   // (DM_GR_CBFWD: the copies taken while it was open)
     P.open = 0;
+    if (g_nr_cap == 2) nr_cap_pass(PRI(), P.ax, P.cfmt, P.dfmt, P.aw, P.w, P.h, (uint32_t)(g_gr_draws - g_pass_draws0), "gr");   // (frame capture: this pass's pictures, nr_exec.c)
     if (P.pidx >= 0 && P.pidx < TL_P && (store_none_on() || area_on() || hoist_on())) { __typeof__(g_tl[0]) *t = &g_tl[P.pidx];   // (the tile levers' table: what this place drew)
         if (t->w != P.w || t->h != P.h || memcmp(t->mem, P.rtmem, sizeof t->mem)) { memset(t, 0, sizeof *t); memcpy(t->mem, P.rtmem, sizeof t->mem); t->w = P.w; t->h = P.h; }
         else if (!P.again && t->seen < 60000) t->seen++;

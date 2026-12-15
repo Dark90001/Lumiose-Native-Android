@@ -123,6 +123,7 @@ static uint64_t g_st_abs0, g_st_held; static int g_st_calm;
 static int st_warm(void) { return g_st_calm < 1 || nr_pso_absent() != g_st_abs0; }
 static int g_end_line;   // (DM_NR_LOGPASS: the line that ended the pass)
 static void pass_end_(void);
+void nr_cap_pass_nr(void);   // (frame capture, at the end of this file)
 #define pass_end() (g_end_line = __LINE__, pass_end_())
 // ---------- Clears carried to the next pass (DM_NR_CARRY_CLEAR=0: off): clears of whole targets that no draw follows (the game sets a depth target, clears it,
 // then sets the targets it draws with) were a pass of their own, which on a tiler writes the whole target to memory for the next pass to load it again (Scarlet:
@@ -177,6 +178,7 @@ static void pass_end_(void) {
     if (P.rp) nr_rp_end(CB()); else nrv.vkCmdEndRendering(CB()); nr_report_flush(CB()); nr_pass_ts_end(CB(), (uint32_t)(g_draws - P.draws0));
     if (narrow_on() && !P.stw) { g_bar_pend = 2; for (int s = 0; s < 9; s++) if (P.sx[s]) P.sx[s]->att_gen = g_full_gen; } else bar_full(CB());
     P.open = 0; nr_mw_pass_end(P.sx, P.cfmt, (uint32_t)(g_draws - P.draws0));   // (nr_mali.c: the white-screen check, Q_MALI_WHITE_CHECK)
+    if (g_nr_cap == 2) nr_cap_pass_nr();   // (frame capture: this pass's pictures, at the end of this file)
     for (int s = 0; s < 9; s++) { nr_img *x = P.sx[s]; if (!x) continue;   // (this pass drew them: their writer now, and what is known about its place)
         x->wr_p = P.pidx + 1; x->wr_s = (uint8_t)s; x->wr_skipped = P.skip[s]; x->wr_k = (uint8_t)st_k(x, P.pidx);
         st_count(x, s, x->wr_k, s == 8 ? P.dfmt : P.cfmt[s]); }
@@ -1308,3 +1310,111 @@ void nr_exec_copy_b2t(const p_copy_b2t *c, int64_t row, int64_t img, int to_buff
 }
 void nr_exec_copy_t2t(const p_copy_t2t *c) { copy_t2t(c); }
 void nr_exec_clear_tex(const p_clear_tex *c) { clear_tex(c); }
+
+// ---------- Frame capture (nr.h): the older engine's (nvn_vk.c) pictures and notes for this renderer and the game renderer (gr_vk.c). Before 12-15 the menu's
+//   "Capture a frame" did nothing on games drawn here (Legends: Z-A): only the older engine read capture.req ----------
+#include "../nvn/framecap_zip.h"
+#include <stdio.h>
+#include <stdarg.h>
+#include <unistd.h>
+enum { NCAP_N = 160 };
+int g_nr_cap;   // 0 off, 1 armed (waiting), 2 recording this frame, 3 / 4 the frame's work on its way, then written
+static uint32_t NCAP_W = 320, NCAP_H = 180;
+static int g_ncap_wait, g_ncap_n, g_ncap_layout, g_ncap_pass; static uint64_t g_ncap_frame;
+static VkImage g_ncap_img; static VkDeviceMemory g_ncap_im; static VkBuffer g_ncap_buf; static VkDeviceMemory g_ncap_bm; static uint8_t *g_ncap_map;
+static char *g_ncap_meta; static size_t g_ncap_len, g_ncap_size;
+static void ncap_printf(const char *f, ...) {
+    va_list a; va_start(a, f); char tmp[512]; int n = vsnprintf(tmp, sizeof tmp, f, a); va_end(a); if (n <= 0) return; if (n >= (int)sizeof tmp) n = sizeof tmp - 1;
+    if (g_ncap_len + (size_t)n + 1 > g_ncap_size) { size_t ns = (g_ncap_size + (size_t)n + 1) * 2; char *m = realloc(g_ncap_meta, ns); if (!m) return; g_ncap_meta = m; g_ncap_size = ns; }
+    memcpy(g_ncap_meta + g_ncap_len, tmp, (size_t)n); g_ncap_len += (size_t)n; g_ncap_meta[g_ncap_len] = 0;
+}
+static void ncap_free(void) {
+    if (g_ncap_img) nrv.vkDestroyImage(N.dev, g_ncap_img, NULL); if (g_ncap_im) nrv.vkFreeMemory(N.dev, g_ncap_im, NULL);
+    if (g_ncap_buf) nrv.vkDestroyBuffer(N.dev, g_ncap_buf, NULL); if (g_ncap_bm) nrv.vkFreeMemory(N.dev, g_ncap_bm, NULL);
+    g_ncap_img = VK_NULL_HANDLE; g_ncap_im = VK_NULL_HANDLE; g_ncap_buf = VK_NULL_HANDLE; g_ncap_bm = VK_NULL_HANDLE; g_ncap_map = NULL;
+}
+static int ncap_start(void) {
+    { const char *e = getenv("DM_VK_CAPTURE_SIZE"); unsigned w, h; if (e && sscanf(e, "%ux%u", &w, &h) == 2 && w >= 64 && h >= 36 && w <= 960 && h <= 540) { NCAP_W = w; NCAP_H = h; } }
+    VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_R8G8B8A8_UNORM, .extent = { NCAP_W, NCAP_H, 1 }, .mipLevels = 1,
+        .arrayLayers = NCAP_N, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT };
+    if (nrv.vkCreateImage(N.dev, &ci, NULL, &g_ncap_img)) { g_ncap_img = VK_NULL_HANDLE; return 0; }
+    VkMemoryRequirements mr; nrv.vkGetImageMemoryRequirements(N.dev, g_ncap_img, &mr);
+    VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = nr_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) };
+    if (nrv.vkAllocateMemory(N.dev, &ai, NULL, &g_ncap_im)) { g_ncap_im = VK_NULL_HANDLE; ncap_free(); return 0; }
+    nrv.vkBindImageMemory(N.dev, g_ncap_img, g_ncap_im, 0);
+    void *map = NULL; g_ncap_buf = nr_buf_make((VkDeviceSize)NCAP_N * NCAP_W * NCAP_H * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &map, &g_ncap_bm);
+    if (!g_ncap_buf || !map) { ncap_free(); return 0; }
+    g_ncap_map = map; g_ncap_n = 0; g_ncap_layout = 0; g_ncap_pass = 0; g_ncap_len = 0;
+    ncap_printf("Frame capture, present %llu (native renderer). GPU %s (vendor %#x, driver %#x, Vulkan %u.%u).\n", (unsigned long long)g_ncap_frame, N.props.deviceName, N.props.vendorID,
+                N.props.driverVersion, VK_API_VERSION_MAJOR(N.props.apiVersion), VK_API_VERSION_MINOR(N.props.apiVersion));
+    ncap_printf("Formats are Vulkan VkFormat numbers (vk). Pictures: NNN.png, %ux%u, each a pass's colour target as the pass left it, values above 1.0 shown as white.\n"
+                "Passes are the game renderer's (gr) or this renderer's own (nr), in the order the GPU runs them.\n\n", NCAP_W, NCAP_H);
+    return 1;
+}
+void nr_cap_pass(VkCommandBuffer cb, nr_img *const ax[9], const uint32_t cfmt[8], uint32_t dfmt, const uint32_t aw[9], uint32_t w, uint32_t h, uint32_t draws, const char *who) {
+    if (g_nr_cap != 2 || !g_ncap_img || !cb) return;
+    ncap_printf("pass %d (%s): %ux%u, %u draws, depth vk %u\n", g_ncap_pass++, who, w, h, draws, ax[8] ? dfmt : 0);
+    for (int i = 0; i < 8; i++) {
+        nr_img *x = ax[i]; if (!x || !x->img) continue;
+        uint32_t lv = 0; if (aw && aw[i]) for (uint32_t l = 0; l < x->levels; l++) if ((x->w >> l ? x->w >> l : 1) == aw[i]) { lv = l; break; }
+        const char *skip = x->samples > 1 ? "multisampled" : nr_fmt_is_int(x->fmt) ? "integer format" : x->is3d ? "3D" : !(fmt_feat_t(x->fmt) & VK_FORMAT_FEATURE_BLIT_SRC_BIT) ? "format cannot be blitted"
+                         : g_ncap_n >= NCAP_N ? "no room left" : NULL;
+        ncap_printf("  colour %d: vk %u (image vk %d) %ux%u level %u%s", i, cfmt ? cfmt[i] : 0, x->fmt, x->w, x->h, lv, x->scaled ? " (resolution-scaled)" : "");
+        if (skip) { ncap_printf(", no picture (%s)\n", skip); continue; }
+        nr_barrier_all(cb);
+        if (!g_ncap_layout) { g_ncap_layout = 1;
+            VkImageMemoryBarrier ib = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .image = g_ncap_img, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, NCAP_N } };
+            nrv.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &ib); }
+        int32_t sw = (int32_t)(x->w >> lv ? x->w >> lv : 1), sh = (int32_t)(x->h >> lv ? x->h >> lv : 1);
+        VkImageBlit r = { { VK_IMAGE_ASPECT_COLOR_BIT, lv, 0, 1 }, { { 0, 0, 0 }, { sw, sh, 1 } }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)g_ncap_n, 1 }, { { 0, 0, 0 }, { (int32_t)NCAP_W, (int32_t)NCAP_H, 1 } } };
+        if (N.origin_ll) { r.dstOffsets[0].y = (int32_t)NCAP_H; r.dstOffsets[1].y = 0; }   // (row 0 of a lower-left target is the bottom of the picture)
+        nrv.vkCmdBlitImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, g_ncap_img, VK_IMAGE_LAYOUT_GENERAL, 1, &r, VK_FILTER_NEAREST);
+        nr_barrier_all(cb);
+        VkBufferImageCopy bc = { .bufferOffset = (VkDeviceSize)g_ncap_n * NCAP_W * NCAP_H * 4, .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, (uint32_t)g_ncap_n, 1 }, .imageExtent = { NCAP_W, NCAP_H, 1 } };
+        nrv.vkCmdCopyImageToBuffer(cb, g_ncap_img, VK_IMAGE_LAYOUT_GENERAL, g_ncap_buf, 1, &bc);
+        nr_barrier_all(cb);
+        ncap_printf(" -> %03d.png\n", g_ncap_n); g_ncap_n++;
+    }
+}
+void nr_cap_pass_nr(void) {   // (this renderer's own pass, at its end)
+    nr_cap_pass(CB(), P.sx, P.cfmt, P.dfmt, P.aw, P.w, P.h, (uint32_t)(g_draws - P.draws0), "nr");
+}
+static void ncap_write(void) {
+    const char *pc = getenv("DM_VK_PCACHE"); char dir[1024] = "."; if (pc) { snprintf(dir, sizeof dir, "%s", pc); char *sl = strrchr(dir, '/'); if (sl) *sl = 0; }
+    char path[1200]; snprintf(path, sizeof path, "%s/frame-capture.zip", dir);
+    fczip *z = fczip_open(path); int ok = z != NULL;
+    if (z) {
+        for (int i = 0; i < g_ncap_n; i++) { char nm[32]; snprintf(nm, sizeof nm, "%03d.png", i);
+            uint8_t *px = g_ncap_map + (size_t)i * NCAP_W * NCAP_H * 4; for (size_t k = 3; k < (size_t)NCAP_W * NCAP_H * 4; k += 4) px[k] = 255;   // (opaque: a target's alpha is not coverage)
+            ok &= fczip_add_png(z, nm, px, (int)NCAP_W, (int)NCAP_H); }
+        ok &= fczip_add(z, "passes.txt", g_ncap_meta ? g_ncap_meta : "", g_ncap_len);
+        ok &= fczip_close(z);
+    }
+    NLOG("frame capture: %d passes, %d pictures%s %s", g_ncap_pass, g_ncap_n, ok ? ", written to" : ", could NOT be written to", path);
+    if (ok) {   // a copy in Download/, where a player finds it (when the app may write there)
+        const char *id = getenv("DM_PROGRAM_ID"); char dl[256]; snprintf(dl, sizeof dl, "/storage/emulated/0/Download/%s-frame-capture.zip", id ? id : "game");
+        FILE *in = fopen(path, "rb"), *out = in ? fopen(dl, "wb") : NULL; char b[65536]; size_t n;
+        if (in && out) { while ((n = fread(b, 1, sizeof b, in)) > 0) fwrite(b, 1, n, out); NLOG("frame capture: copied to %s", dl); }
+        if (in) fclose(in); if (out) fclose(out);
+    }
+}
+void nr_cap_present(uint64_t n) {
+    int st = g_nr_cap;
+    if (st == 0) {
+        static long at = -2; if (at == -2) { const char *e = getenv("DM_VK_CAPTURE_AT"); at = e ? atol(e) : -1; }
+        int wait = -1;
+        if (at > 0 && (long)n == at) wait = 0;
+        else if (n % 30 == 0) {
+            const char *pc = getenv("DM_VK_PCACHE"); char req[1100]; if (!pc) return; snprintf(req, sizeof req, "%s", pc); char *sl = strrchr(req, '/'); if (!sl) return;
+            snprintf(sl + 1, sizeof req - (size_t)(sl + 1 - req), "capture.req");
+            FILE *f = fopen(req, "r"); if (f) { if (fscanf(f, "%d", &wait) != 1 || wait < 0) wait = 90; fclose(f); unlink(req); }
+        }
+        if (wait >= 0) { g_ncap_wait = wait; g_nr_cap = 1; NLOG("frame capture: asked for, in %d frames", wait); }
+        return;
+    }
+    if (st == 1) { if (g_ncap_wait-- > 0) return; g_ncap_frame = n; if (ncap_start()) g_nr_cap = 2; else { NLOG("[RED] frame capture: no memory for it"); g_nr_cap = 0; } return; }
+    if (st == 2 || st == 3) { g_nr_cap = st + 1; return; }   // (two presents on: every submission of the recorded frame is in)
+    nr_wait(nr_last_fence(), 3000000000ull);
+    ncap_write(); ncap_free(); g_nr_cap = 0;
+}

@@ -417,6 +417,7 @@ static uint64_t present_body(const tex_t *t, double period_s, const int crop[4])
     void *win = front_metal_layer(); if (!win) { headless_pace(); return nr_last_fence(); }
     nr_img *x = nr_img_for(t); if (!x || !x->img || !(x->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) { nr_exec_frame_end(); return nr_last_fence(); }
     nr_img_read(x); nr_exec_frame_end();   // (shown: its pass keeps its store; the next frame's passes are numbered from 0)
+    nr_cap_present(g_presents);   // (frame capture: capture.req from the in-game menu, nr_exec.c)
     nr_mw_frame(x, crop);   // (nr_mali.c: the white-screen check, Q_MALI_WHITE_CHECK; off unless asked)
     { void nr_debug_img_stats_at(uint64_t present); nr_debug_img_stats_at(g_presents); }   // (nr_golden.c: DM_NR_IMGSTATS_AT, diagnosis)
     {   // debug (DM_NR_SHOT=N): the presented texture as a PNG every N presents, six at most, next to the pipeline cache (what the phone really draws)
