@@ -222,6 +222,7 @@ typedef struct nr_img {
     uint8_t drop, nodrop;   // (DM_NR_TEX_LOD: the game's top level left out, the image a level smaller (scaled, w / lw = 0.5); nodrop: made whole again by a copy, never dropped again)
     uint32_t att_gen;   // (nr_exec.c narrow barriers: drawn into as an attachment since full barrier number att_gen)   // (elig: the rules let it be scaled; DM_NR_RES_SCALE=auto remakes these)
     uint8_t half;       // (nr_img_half: kept at half the scale the other targets have, gr_vk.c DM_GR_HALF)
+    struct nr_img *cube_img; uint32_t cube_nup;   // (nr_tex.c DM_NR_CUBE_2D: a 1-layer texture a shader reads as a cube, its 6 faces copies of it; copied at upload number cube_nup)
 } nr_img;
 void nr_tex_pool_gone(const void *base, uint64_t size);   // nr_tex.c: the game's pool at base went (nr_pool_del, the GPU idle): its plain textures' images freed
 void nr_img_undrop(nr_img *x);               // DM_NR_TEX_LOD: a dropped texture made whole (its top level back), before a copy or clear touches it

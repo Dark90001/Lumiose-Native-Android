@@ -307,6 +307,7 @@ nr_img *nr_img_for(const tex_t *t) {
 //   memory only growing (#422: a 4 GB phone closed by Android after a while). Only plain textures: never a render target, an image the GPU wrote, a
 //   resolution-scaled one or its twin (other parts keep pointers to those); their memory goes to the grave (freed some frames later)
 void nr_grave_add(int kind, uint64_t h, uint64_t h2);   // (below: freed some frames later)
+static void cube_twin_free(nr_img *c);   // (below: a texture's cube copy, DM_NR_CUBE_2D)
 static void pre_used(nr_img *x);   // (below: an image uploaded ahead and never drawn gives its bytes back to the worker's budget)
 void nr_tex_pool_gone(const void *base, uint64_t size) {
     if (!N.dev || !size) return;
@@ -321,6 +322,7 @@ void nr_tex_pool_gone(const void *base, uint64_t size) {
         *pp = x->next;
         if (x->img) nr_grave_add(0, (uint64_t)(uintptr_t)x->img, (uint64_t)(uintptr_t)x->dmem);
         for (int i = 0; i < x->nviews; i++) if (x->views[i].v) nr_grave_add(1, (uint64_t)(uintptr_t)x->views[i].v, 0);
+        if (x->cube_img) { freed += x->cube_img->bytes; cube_twin_free(x->cube_img); x->cube_img = NULL; }   // (DM_NR_CUBE_2D: its cube copy with it)
         atomic_fetch_sub(&g_img_bytes, x->bytes); freed += x->bytes; n++;
         free(x->views); free(x); }
     pthread_mutex_unlock(&g_tmu);
@@ -825,7 +827,9 @@ VkSampler nr_samp(int id, int nearest) {
     VkSampler s = VK_NULL_HANDLE; pthread_mutex_lock(&g_tmu);
     if (id >= 0 && id < g_nsreg && g_sreg[id].ok) { sreg_t *e = &g_sreg[id]; float sb = samp_scale_bias();
         if (sb != e->sb) { e->s = e->sn = VK_NULL_HANDLE; e->sb = sb; }   // (the scale moved: made again; the old ones are kept, a pending draw may hold them)
-        VkSampler *p = nearest ? &e->sn : &e->s; if (!*p) *p = samp_make(&e->p, nearest); s = *p; }
+        VkSampler *p = nearest ? &e->sn : &e->s;
+        if (!*p && e->p.cmp_mode) { static int said; if (said++ < 8) NLOG("shadow sampler %d: compare %d, mag %d min %d%s", id, e->p.cmp_func, e->p.magf, e->p.minf, nearest ? ", made nearest (the texture's format)" : ""); }
+        if (!*p) *p = samp_make(&e->p, nearest); s = *p; }
     pthread_mutex_unlock(&g_tmu); return s;
 }
 
@@ -870,6 +874,56 @@ VkImageView nr_dummy_view(const spv_res *r, int storage) {
     return nr_view_get(x, VT[k], x->fmt, 0, 1, 0, x->layers, NULL, 0);
 }
 
+// A cube read of a texture with one layer (Legends: Z-A binds 32x32 BC7 2D textures where its materials read a cube, 12-15): Maxwell clamps the face's layer to the
+//   texture's layers, so every face reads layer 0; Vulkan can not view such an image as a cube (reads 0 before this: those reflections went dark). A 6-layer cube
+//   image whose faces are copies of it is made beside it (cube_img), copied again when the texture is uploaded again. Only the game's packaged textures (never one
+//   the GPU draws into: its content would need copying every frame) and colour formats. DM_NR_CUBE_2D=0: reads 0 as before
+static void cube_twin_free(nr_img *c) {   // (its GPU objects to the grave: frames in flight may still read it)
+    if (!c) return;
+    if (c->img) nr_grave_add(0, (uint64_t)(uintptr_t)c->img, (uint64_t)(uintptr_t)c->dmem);
+    for (int i = 0; i < c->nviews; i++) if (c->views[i].v) nr_grave_add(1, (uint64_t)(uintptr_t)c->views[i].v, 0);
+    atomic_fetch_sub(&g_img_bytes, c->bytes); free(c->views); free(c);
+}
+static int cube2d_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_NR_CUBE_2D"); v = !(e && *e == '0'); } return v; }
+static nr_img *cube_twin(nr_img *x) {
+    if (x->cube_img && x->cube_nup == x->nup) return x->cube_img;
+    if (!g_nr_sub) return x->cube_img;   // (no submission to copy in: the last copy, or reads 0 this once)
+    nr_img *c = x->cube_img; int fresh = 0;
+    if (c && (c->w != x->w || c->h != x->h || c->levels != x->levels || c->fmt != x->fmt)) { cube_twin_free(c); x->cube_img = c = NULL; }   // (the texture made again at another size: DM_NR_TEX_LOD undone)
+    if (!c) {
+        VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT | (x->cflags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT),
+            .imageType = VK_IMAGE_TYPE_2D, .format = x->fmt, .extent = { x->w, x->h, 1 }, .mipLevels = x->levels, .arrayLayers = 6, .samples = VK_SAMPLE_COUNT_1_BIT,
+            .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED };
+        VkImageFormatProperties ip;
+        if (nrv.vkGetPhysicalDeviceImageFormatProperties(N.pd, ci.format, ci.imageType, ci.tiling, ci.usage, ci.flags, &ip)) { NRED_ONCE(151, "format %d: no cube images of it on this GPU (a 2D texture read as a cube reads 0)", x->fmt); return NULL; }
+        c = calloc(1, sizeof *c); if (!c) return NULL;
+        c->mem = x->mem; c->d = x->d; c->fmt = x->fmt; c->aspect = x->aspect; c->w = x->w; c->h = x->h; c->depth = 1; c->layers = 6; c->levels = x->levels; c->samples = 1;
+        c->cube_ok = 1; c->gpu = c->uploaded = 1; c->usage = ci.usage; c->cflags = ci.flags; c->fixed = (ci.flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) ? 0 : 1; c->twin = c->fmt;
+        c->lw = c->w; c->lh = c->h;
+        if (nrv.vkCreateImage(N.dev, &ci, NULL, &c->img)) { free(c); NRED_ONCE(152, "a cube copy of a 2D texture not made (format %d)", x->fmt); return NULL; }
+        VkMemoryRequirements mr; nrv.vkGetImageMemoryRequirements(N.dev, c->img, &mr);
+        VkMemoryAllocateInfo ai = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = mr.size, .memoryTypeIndex = nr_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) };
+        if (nrv.vkAllocateMemory(N.dev, &ai, NULL, &c->dmem)) { nrv.vkDestroyImage(N.dev, c->img, NULL); free(c); return NULL; }
+        nrv.vkBindImageMemory(N.dev, c->img, c->dmem, 0);
+        c->bytes = mr.size; atomic_fetch_add(&g_img_bytes, mr.size); fresh = 1;
+    }
+    VkCommandBuffer cb = nr_pre_cb();
+    nr_barrier_all(cb);   // (after the texture's own upload, recorded just before in this buffer or submitted earlier)
+    if (fresh) { VkImageMemoryBarrier ib = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+            .newLayout = VK_IMAGE_LAYOUT_GENERAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = c->img,
+            .subresourceRange = { c->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS } };
+        nrv.vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &ib); }
+    VkImageCopy rg[6 * 16]; uint32_t n = 0;
+    for (uint32_t l = 0; l < c->levels && l < 16; l++) for (uint32_t f = 0; f < 6; f++) {
+        uint32_t w = c->w >> l, h = c->h >> l;
+        rg[n++] = (VkImageCopy){ .srcSubresource = { c->aspect, l, 0, 1 }, .dstSubresource = { c->aspect, l, f, 1 }, .extent = { w ? w : 1, h ? h : 1, 1 } }; }
+    nrv.vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, c->img, VK_IMAGE_LAYOUT_GENERAL, n, rg);
+    nr_barrier_all(cb);
+    x->cube_img = c; x->cube_nup = x->nup;
+    { static int said; if (said++ < 4) NLOG("textures: a %ux%u texture (format %d, %u levels) a shader reads as a cube: its 6 faces copies of it (DM_NR_CUBE_2D=0: reads 0)", c->w, c->h, c->fmt, c->levels); }
+    return c;
+}
+
 // a shader binding's view of registered texture tid: the shader's view kind, the registration's format / levels / layers / swizzle, the format's own swizzle
 VkImageView nr_tex_view(int tid, const spv_res *r, int storage, VkSampler *smp, int sid) {
     tex_t t; view_t v; int hv = 0;
@@ -894,7 +948,14 @@ VkImageView nr_tex_view(int tid, const spv_res *r, int storage, VkSampler *smp, 
     if (k == 0 || k == 5) nlay = 1;
     if (k == 2 || k == 3) {   // a cube view's layer count may be in cubes (Shield registers its environment cubes as 1 layer of a 6-face texture)
         if (nlay < 6 && L - lay >= 6) { uint32_t nc = nlay ? nlay : 1; nlay = nc * 6 <= L - lay ? nc * 6 : (L - lay) / 6 * 6; }
-        if (!x->cube_ok || nlay < 6) { NRED_ONCE(28, "a shader reads a cube, texture ID %d has %u layers: reads 0", tid, nlay); return VK_NULL_HANDLE; }
+        nr_img *cx = !x->cube_ok && L == 1 && !storage && cube2d_on() && x->w == x->h && x->samples == 1 && !x->gpu && x->uploaded && !x->pre
+                     && x->aspect == VK_IMAGE_ASPECT_COLOR_BIT ? cube_twin(x) : NULL;
+        if (cx) { x = cx; lay = 0; nlay = 6; }
+        else if (!x->cube_ok || nlay < 6) {
+            static _Atomic int said; if (atomic_fetch_add(&said, 1) < 6)
+                NLOG("[RED] a shader reads a cube, texture ID %d has %u layers: reads 0 (%ux%u, %u layers, %u levels, target %d, format %d; view: layers %d %u+%u, target %d %d)",
+                     tid, nlay, x->w, x->h, x->layers, x->levels, (int)t.d.target, (int)x->fmt, hv && v.set_layers, (unsigned)v.min_layer, (unsigned)v.nlayers, hv && v.set_target, (int)v.target);
+            return VK_NULL_HANDLE; }
         nlay = k == 2 ? 6 : nlay / 6 * 6;
     }
     // swizzle: the view's (or the texture's) on top of the format's own
@@ -911,7 +972,9 @@ VkImageView nr_tex_view(int tid, const spv_res *r, int storage, VkSampler *smp, 
     if (asp == VK_IMAGE_ASPECT_STENCIL_BIT && !storage) for (int i = 0; i < 4; i++) if (sw[i] >= 2 && sw[i] <= 5) sw[i] = 2;
     if (storage) for (int i = 0; i < 4; i++) sw[i] = (uint8_t)(2 + i);   // (storage views take no swizzle)
     VkImageView view = nr_view_get(x, VT[vkind(r)], f, lvl, nl, lay, nlay, sw, asp);
-    if (smp && !storage) *smp = nr_samp(sid, nr_fmt_is_int(f) || (asp & VK_IMAGE_ASPECT_STENCIL_BIT) || !fmt_linear(f));
+    if (smp && !storage) { int nearest = nr_fmt_is_int(f) || (asp & VK_IMAGE_ASPECT_STENCIL_BIT) || !fmt_linear(f);
+        if (nearest && (asp & VK_IMAGE_ASPECT_DEPTH_BIT)) { static int said; if (said++ < 4) NLOG("textures: a depth texture (format %d, %ux%u) read nearest: no linear filtering for its format", (int)f, x->w, x->h); }
+        *smp = nr_samp(sid, nearest); }
     return view;
 }
 VkBufferView nr_tex_bview(int tid, int sclass) {
