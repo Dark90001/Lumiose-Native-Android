@@ -737,7 +737,7 @@ def hires(a, undo=False, log=None):
     except FileNotFoundError: pass
     print('DONE', flush=True) if own else None
 
-TEX_PREFILL_VERSION = '3'   # (2: Scarlet / Violet without the top levels of 1024 and up; 3: arrays, cube maps and BNTX past a file's start; keep SetupActivity.TEX_PREFILL_VERSION the same)   # (prefill.done holds it: a new one converts again at the next start, SetupActivity)
+TEX_PREFILL_VERSION = '4'   # (2: Scarlet / Violet without the top levels of 1024 and up; 3: arrays, cube maps and BNTX past a file's start; 4: a 12 GB cap with room; keep SetupActivity.TEX_PREFILL_VERSION the same)   # (prefill.done holds it: a new one converts again at the next start, SetupActivity)
 def tex_prefill(a, log=None, announce=None):
     """The game's BC textures converted once for a GPU without BC (Mali, Xclipse) into <out>/texcache/prefill.pak (gfx/tex/tex_prefill.c), which the engine's texture
     cache reads first (tex_cache.c): without it each texture is converted as the game first loads it, which stopped the picture for seconds on a Mali-G57. The tool
@@ -756,7 +756,15 @@ def tex_prefill(a, log=None, announce=None):
     trinity = PROFILE.get('shader_oodle', 'off') == 'on'
     # (Scarlet / Violet's whole set is about twice the 8 GB cap: a phone without BC, Mali or Xclipse, is mid or low tier and never loads the top level of a texture
     #   1024 or more on a side (DM_NR_TEX_LOD, quality_tier.h), so that level is left to be converted when a top-tier phone loads it, and kept on disk then)
-    opts = ['--max-mb', str(min(8192, free - 3072))] + (['--top-skip', '1024'] if free < 12288 or trinity else [])
+    # the cap: 12 GB where 32 GB or more are free (Scarlet's set with its arrays came to more than 8 GB on a phone), else 8 GB leaving 3 GB free; DM_TEX_PREFILL_MB in
+    #   the game's env.txt sets it. What does not fit is converted when the game first loads it, as before, and kept on disk
+    cap = min(12288, free - 8192) if free >= 32768 else min(8192, free - 3072)
+    try:
+        for l in open(os.path.join(a.out, 'env.txt')):
+            k, _, v = l.strip().partition('=')
+            if k == 'DM_TEX_PREFILL_MB' and v.isdigit() and int(v) >= 256: cap = min(int(v), free - 3072)
+    except OSError: pass
+    opts = ['--max-mb', str(cap)] + (['--top-skip', '1024'] if free < 12288 or trinity else [])
     if PROFILE.get('shader_oodle', 'off') == 'on':   # (Trinity: Scarlet / Violet's packs are Oodle-compressed; the game's own decoder unpacks them for the tool)
         dmo = os.path.join(a.bin, 'dmoodle')
         if not os.path.isfile(dmo): log.write('textures: no dmoodle in this app build\n'); done('notool'); return

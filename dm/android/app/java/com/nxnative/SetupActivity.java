@@ -803,7 +803,7 @@ public final class SetupActivity extends Activity {
         try (BufferedReader r = new BufferedReader(new FileReader(new File(new File(gameDir, "texcache"), "prefill.done")))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
         return !was.equals(TEX_PREFILL_VERSION);
     }
-    static final String TEX_PREFILL_VERSION = "3";   // (setup_game.py TEX_PREFILL_VERSION: a new one converts again at the next start)
+    static final String TEX_PREFILL_VERSION = "4";   // (setup_game.py TEX_PREFILL_VERSION: a new one converts again at the next start)
     static String envOf(File gameDir, String key) {
         try (BufferedReader r = new BufferedReader(new FileReader(new File(gameDir, "env.txt")))) { String l; while ((l = r.readLine()) != null) if (l.startsWith(key + "=")) return l.substring(key.length() + 1); } catch (IOException e) { }
         return "";
