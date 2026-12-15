@@ -455,9 +455,34 @@ static void mod_pages_open(const module_t *m, uint64_t rx) {
         else n++; }
     if (n) LOG("%s: %d page(s) a mod patched stay writable and executable, for mods that keep their variables or code there (DM_MODS_RWX=0 seals them)", m->name, n);
 }
+// What became of each .pchtxt across all modules, for the Mods page (GameMenu.java pchtxtStatus): one taken by no module is for another game version (or names
+//   none), one with lines skipped went in only partly. Written to <mods>/.pchtxt_status once every module is mapped (pchtxt_status_write)
+static struct { char path[640]; int bid, matched, applied, skipped; } g_pt[128]; static int g_npt;
+static int pt_slot(const char *path) {
+    for (int i = 0; i < g_npt; i++) if (!strcmp(g_pt[i].path, path)) return i;
+    if (g_npt >= (int)(sizeof g_pt / sizeof g_pt[0])) return -1;
+    strlcpy(g_pt[g_npt].path, path, sizeof g_pt[0].path); return g_npt++;
+}
+static void pchtxt_status_write(void) {
+    const char *d = getenv("DM_MODS_DIR"); if (!d || !*d) return;
+    char fn[1024]; snprintf(fn, sizeof fn, "%s/.pchtxt_status", d);
+    if (!g_npt) { unlink(fn); return; }
+    FILE *f = fopen(fn, "w"); if (!f) return;
+    size_t dl = strlen(d);
+    for (int i = 0; i < g_npt; i++) {
+        const char *rel = !strncmp(g_pt[i].path, d, dl) && g_pt[i].path[dl] == '/' ? g_pt[i].path + dl + 1 : g_pt[i].path;
+        const char *st = !g_pt[i].bid ? "nobid" : !g_pt[i].matched ? "version" : g_pt[i].skipped ? "partly" : "ok";
+        fprintf(f, "%s\t%s\t%d\t%d\n", rel, st, g_pt[i].applied, g_pt[i].skipped);
+        if (strcmp(st, "ok")) LOG("[RED] mod patch %s: %s (%d applied, %d skipped)", rel,
+            !strcmp(st, "nobid") ? "no @nsobid line, not applied" : !strcmp(st, "version") ? "made for another game version (no module has its build ID), not applied" : "applied only partly",
+            g_pt[i].applied, g_pt[i].skipped);
+    }
+    fclose(f);
+}
 static int pchtxt_apply(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const char *path) {
     if (!m->build_id[0]) return 0;
     FILE *f = fopen(path, "r"); if (!f) return 0;
+    int ps = pt_slot(path);
     char ln[1024]; int bid_ok = 0, en = 0, applied = 0, line_no = 0; int64_t shift = 0;
     while (fgets(ln, sizeof ln, f)) {
         char *t = ln; if (!line_no++ && (uint8_t)t[0] == 0xef && (uint8_t)t[1] == 0xbb && (uint8_t)t[2] == 0xbf) t += 3;
@@ -467,8 +492,9 @@ static int pchtxt_apply(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const
         if (!*t) continue;
         if (*t == '@') {
             if (!strncasecmp(t, "@nsobid-", 8)) { const char *b = t + 8; size_t bl = 0; while (hex_nib(b[bl]) >= 0) bl++;
+                if (ps >= 0) g_pt[ps].bid = 1;
                 if (bl < 16 || strncasecmp(b, m->build_id, bl < 32 ? bl : 32)) { fclose(f); return 0; }   // another module or version
-                bid_ok = 1; }
+                bid_ok = 1; if (ps >= 0) g_pt[ps].matched = 1; }
             else if (!strncasecmp(t, "@flag", 5) && isspace((unsigned char)t[5])) { char *q = t + 5; while (isspace((unsigned char)*q)) q++;
                 if (!strncasecmp(q, "offset_shift", 12) && isspace((unsigned char)q[12])) shift = strtoll(q + 12, NULL, 0); }
             else if (!strcasecmp(t, "@enabled")) en = 1;
@@ -484,13 +510,14 @@ static int pchtxt_apply(module_t *m, uint64_t lim, int64_t p0, int64_t p1, const
         if (*v == '"') { for (v++; *v && *v != '"'; v++) { if (*v == '\\' && v[1]) v++; if (nb >= sizeof buf) { bad = 1; break; } buf[nb++] = (uint8_t)*v; } if (*v != '"') bad = 1; }
         else while (*v) { if (isspace((unsigned char)*v)) { v++; continue; } int hi = hex_nib(v[0]), lo = v[1] ? hex_nib(v[1]) : -1;
             if (hi < 0 || lo < 0 || nb >= sizeof buf) { bad = 1; break; } buf[nb++] = (uint8_t)(hi << 4 | lo); v += 2; }
-        if (bad || !nb) { LOG("[RED] %s:%d: not a valid value, skipped", path, line_no); continue; }
+        if (bad || !nb) { LOG("[RED] %s:%d: not a valid value, skipped", path, line_no); if (ps >= 0) g_pt[ps].skipped++; continue; }
         int64_t off = (int64_t)addr + shift - 0x100;
-        if (off < 0 || (uint64_t)off + nb > lim) { LOG("[RED] %s:%d: +%#llx (%zu bytes) is outside %s, skipped", path, line_no, (unsigned long long)off, nb, m->name); continue; }
-        if (overlaps_rewrite(m, (uint64_t)off, nb, p0, p1)) { LOG("[RED] %s:%d: +%#llx is code the host rewrote, skipped", path, line_no, (unsigned long long)off); continue; }
+        if (off < 0 || (uint64_t)off + nb > lim) { LOG("[RED] %s:%d: +%#llx (%zu bytes) is outside %s, skipped", path, line_no, (unsigned long long)off, nb, m->name); if (ps >= 0) g_pt[ps].skipped++; continue; }
+        if (overlaps_rewrite(m, (uint64_t)off, nb, p0, p1)) { LOG("[RED] %s:%d: +%#llx is code the host rewrote, skipped", path, line_no, (unsigned long long)off); if (ps >= 0) g_pt[ps].skipped++; continue; }
         memcpy(m->base + off, buf, nb); applied++; mod_page_note(m, (uint64_t)off, nb);
     }
     fclose(f);
+    if (ps >= 0) g_pt[ps].applied += applied;
     if (applied) LOG("%s: %d patch(es) from %s", m->name, applied, path);
     return applied;
 }
@@ -1431,6 +1458,7 @@ void load_modules(const char *dir, const char **names, int n) {
         LOG("%s: base %p size %#zx", names[i], m->base, m->size);
         g_nmod++;
     }
+    pchtxt_status_write();
     force_init();
     t = now_ns(); for (int i = 0; i < g_nmod; i++) relocate(&g_mod[i]); tr = now_ns() - t;
     force_check();

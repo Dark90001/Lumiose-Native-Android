@@ -534,8 +534,18 @@ public final class GameMenu {
         }
         return out;
     }
+    // the loader's word on each mod's .pchtxt code patches at the last start (loader.c pchtxt_status_write): <mod>/... path, ok / version / nobid / partly,
+    //   patches applied, lines skipped. A patch for another game version used to be left out without a word
+    private static Map<String, List<String[]>> pchtxtStatus(Activity a) {
+        Map<String, List<String[]>> out = new HashMap<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(modsDir(a), ".pchtxt_status")))) { String l;
+            while ((l = r.readLine()) != null) { String[] f = l.split("\t"); if (f.length < 4 || f[1].equals("ok")) continue;
+                int sl = f[0].indexOf('/'); if (sl <= 0) continue;
+                out.computeIfAbsent(f[0].substring(0, sl), k -> new ArrayList<>()).add(f); } } catch (IOException e) { }
+        return out;
+    }
     private static void mods(Activity a) {
-        List<File> ms = modList(a); Map<File, Map<File, Integer>> cf = conflicts(ms);
+        List<File> ms = modList(a); Map<File, Map<File, Integer>> cf = conflicts(ms); Map<String, List<String[]>> ps = pchtxtStatus(a);
         heading(a, t(a, "Mods (%d)", ms.size()));
         if (RESTART.contains("mods")) note(a, t(a, "Mods change from the next start."));
         LinearLayout top = new LinearLayout(a); body.addView(top);
@@ -546,6 +556,12 @@ public final class GameMenu {
             boolean on = !m.getName().startsWith("-");
             LinearLayout c = card(a); LinearLayout row = titleRow(a, c, plain(m), null); row.addView(pill(a, on ? t(a, "On") : t(a, "Off"), on));
             if (cf.containsKey(m)) { TextView w = text(a, "⚠ " + t(a, "shares files with %d other mod(s)", cf.get(m).size()), 13, WARN, false); w.setPadding(0, dp(a, 4), 0, 0); c.addView(w); }
+            if (on && ps.containsKey(plain(m))) for (String[] f : ps.get(plain(m))) {
+                String fn = new File(f[0]).getName();
+                String msg = f[1].equals("version") ? t(a, "its code patch %s is made for another game version: not applied", fn)
+                           : f[1].equals("nobid") ? t(a, "its code patch %s names no game version (@nsobid): not applied", fn)
+                           : t(a, "its code patch %s went in only partly (%s lines skipped): the mod may not work, or may crash the game", fn, f[3]);
+                TextView w = text(a, "⚠ " + msg, 13, WARN, false); w.setPadding(0, dp(a, 4), 0, 0); c.addView(w); }
             c.setOnClickListener(v -> { if (m.renameTo(new File(m.getParentFile(), on ? "-" + plain(m) : plain(m)))) RESTART.add("mods"); redraw(); });
         }
         note(a, where(a));
