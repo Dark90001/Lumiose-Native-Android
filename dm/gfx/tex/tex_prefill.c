@@ -214,6 +214,7 @@ static int gpu_check(int *astc) {
     uint32_t n = 1; VkPhysicalDevice pd; int r = -1;
     if (ep && gf && gp && ep(in, &n, &pd) >= 0 && n >= 1) {
         VkPhysicalDeviceFeatures f; gf(pd, &f); VkPhysicalDeviceProperties pr; gp(pd, &pr);
+        const char *nb = getenv("DM_VK_NO_BC"); if ((nb && atoi(nb)) || getenv("DM_NR_NO_BC")) f.textureCompressionBC = VK_FALSE;   // (the engine's test switches: the path of GPUs without BC on any GPU, nr_core.c)
         *astc = f.textureCompressionASTC_LDR != 0; r = f.textureCompressionBC ? 4 : 0;
         printf("GPU %s: BC textures %s, ETC2 %s, ASTC %s\n", pr.deviceName, f.textureCompressionBC ? "yes" : "no", f.textureCompressionETC2 ? "yes" : "no", f.textureCompressionASTC_LDR ? "yes" : "no");
         if (!r && !f.textureCompressionETC2) r = 4;   // (no ETC2 either: the engine decodes, nothing it would read from here)

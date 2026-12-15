@@ -760,7 +760,13 @@ def tex_prefill(a, log=None, announce=None):
     if announce: announce()
     elif own: print('STEP 1/1 converting the textures for this phone', flush=True)
     log.write('$ ' + ' '.join(cmd) + '\n')
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, PYTHONUNBUFFERED='1'))
+    env = dict(os.environ, PYTHONUNBUFFERED='1')
+    try:   # (the engine's test switches in the game's env.txt, DM_VK_NO_BC=1 / DM_NR_NO_BC: the textures converted as for a GPU without BC on any GPU, as the game will take them)
+        for l in open(os.path.join(a.out, 'env.txt')):
+            k, _, v = l.strip().partition('=')
+            if k in ('DM_VK_NO_BC', 'DM_NR_NO_BC') and v: env[k] = v
+    except OSError: pass
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     for line in p.stdout:
         if line.startswith('PROGRESS '): print(line.strip(), flush=True)
         else: log.write('textures: ' + line)

@@ -838,7 +838,8 @@ public final class SetupActivity extends Activity {
         String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER : "";
         File mark = new File(new File(gameDir(), "texcache"), "prefill.done"); String was = "";
         try (BufferedReader r = new BufferedReader(new FileReader(mark))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
-        if ("QTI".equalsIgnoreCase(soc) || "0".equals(GameSettings.get(this, "DM_TEX_PREFILL")) || was.equals("1")) { startGame(); return; }
+        boolean noBcTest = "1".equals(GameSettings.get(this, "DM_VK_NO_BC")) || !GameSettings.get(this, "DM_NR_NO_BC").isEmpty();   // (testing the path of GPUs without BC on a Snapdragon)
+        if (("QTI".equalsIgnoreCase(soc) && !noBcTest) || "0".equals(GameSettings.get(this, "DM_TEX_PREFILL")) || was.equals("1")) { startGame(); return; }
         bar.setMax(100); bar.setProgress(0); status.setText(T.t(this, "Converting the textures for this phone's graphics chip (once, a few minutes)..."));
         runSetup(new ArrayList<>(Arrays.asList("--tex-prefill")), err -> {
             if (err != null) Toast.makeText(this, T.t(this, "Could not convert the textures ahead (%s); the game converts them as they load.", err), Toast.LENGTH_LONG).show();
