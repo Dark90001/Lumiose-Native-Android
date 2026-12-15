@@ -51,8 +51,32 @@ int main(void) {
       go(p, 10); for (int i = 0; i < 4; i++) CHECK(u32(g_heap_t + 0x400 + 4 * i) == 0xAA); CHECK(u32(g_heap_t + 0x410) == 0); }
     // 9: reg3 = reg2 (0xAA) xor 0xFF; C0 compare reg3 against a value
     { uint32_t p[] = { 0x40020000, 0, 0xAA, 0x94832100, 0xFF, 0xC0453400, 0x55, 0x04100000, 0x500, 1, 0x20000000 }; go(p, 11); CHECK(u32(g_heap_t + 0x500) == 1); }
-    // a code write: main+0x10 (read + execute page) is opened, written, closed again
-    { uint32_t p[] = { 0x04000000, 0x10, 0xD503201F }; go(p, 3); CHECK(u32(m + 0x10) == 0xD503201F); }
+    // a code write: main+0x10 (read + execute page) is written, and the page keeps execute (a game thread running there must not fault)
+    { uint32_t p[] = { 0x04000000, 0x10, 0xD503201F }; go(p, 3); CHECK(u32(m + 0x10) == 0xD503201F);
+      go(p, 3); CHECK(u32(m + 0x10) == 0xD503201F);   // (the same bytes again: nothing to do)
+      uint32_t q[] = { 0x04000000, 0x14, 0xD65F03C0 }; go(q, 3); CHECK(u32(m + 0x14) == 0xD65F03C0);
+      FILE *mp = fopen("/proc/self/maps", "r"); char l[512]; int x = -1; unsigned long pa = (unsigned long)(uintptr_t)m;
+      while (mp && fgets(l, sizeof l, mp)) { unsigned long lo, hi; char pr[8]; if (sscanf(l, "%lx-%lx %7s", &lo, &hi, pr) == 3 && pa >= lo && pa < hi) x = pr[2] == 'x'; }
+      if (mp) { fclose(mp); } CHECK(x == 1); }
+#define HI(o) (uint32_t)(((uint64_t)(uintptr_t)g_heap_t + (o)) >> 32)
+#define LO(o) (uint32_t)((uint64_t)(uintptr_t)g_heap_t + (o))
+    // 1 with operand type 1 (1TMCXrAA: T 4, M heap, C ==, X 1, r 5): [heap + reg5 (0x20) + 0x700] == 0x42
+    { uint32_t v = 0x42; memcpy(g_heap_t + 0x720, &v, 4);
+      uint32_t p[] = { 0x40050000, 0, 0x20, 0x14151500, 0x700, 0x42, 0x04100000, 0x704, 3, 0x20000000 }; go(p, 10); CHECK(u32(g_heap_t + 0x704) == 3); }
+    // 5 with I 2 (5T0R2SAA): reg1 = [reg6 + 8]; stored with A at reg8
+    { uint32_t v = 0x1111; memcpy(g_heap_t + 0x808, &v, 4);
+      uint32_t p[] = { 0x40060000, HI(0x800), LO(0x800), 0x54012600, 8, 0x40080000, HI(0x904), LO(0x904), 0xA4180000 }; go(p, 9); CHECK(u32(g_heap_t + 0x904) == 0x1111); }
+    // 5 with I 3 (5TMR3SAA): reg2 = [heap + reg7 (0x800) + 0xC]
+    { uint32_t v = 0x2222; memcpy(g_heap_t + 0x80C, &v, 4);
+      uint32_t p[] = { 0x40070000, 0, 0x800, 0x54123700, 0xC, 0x40080000, HI(0x908), LO(0x908), 0xA4280000 }; go(p, 9); CHECK(u32(g_heap_t + 0x908) == 0x2222); }
+    // A with O 1 (ATSRIOxa, x = 9): reg2 (0x77) stored at reg8 + reg9 (0x10)
+    { uint32_t p[] = { 0x40020000, 0, 0x77, 0x40080000, HI(0xA00), LO(0xA00), 0x40090000, 0, 0x10, 0xA4280190 }; go(p, 10); CHECK(u32(g_heap_t + 0xA10) == 0x77); }
+    // 9 float (C 12, single): reg3 = 1.5f * 2.0f; (C 10, double): reg4 = 0.25 + 0.5
+    { float f15 = 1.5f, f2 = 2.0f, r3; uint32_t u15, u2; memcpy(&u15, &f15, 4); memcpy(&u2, &f2, 4);
+      uint32_t p[] = { 0x40020000, 0, u15, 0x94C32100, u2, 0x40080000, HI(0xB00), LO(0xB00), 0xA4380000 }; go(p, 9); memcpy(&r3, g_heap_t + 0xB00, 4); CHECK(r3 == 3.0f);
+      double d1 = 0.25, d2 = 0.5, r4; uint64_t a, b; memcpy(&a, &d1, 8); memcpy(&b, &d2, 8);
+      uint32_t q[] = { 0x40020000, (uint32_t)(a >> 32), (uint32_t)a, 0x98A42100, (uint32_t)(b >> 32), (uint32_t)b, 0x40080000, HI(0xB10), LO(0xB10), 0xA8480000 };
+      go(q, 10); memcpy(&r4, g_heap_t + 0xB10, 8); CHECK(r4 == 0.75); }
     // a bad pointer: no crash, the write fails
     { uint32_t p[] = { 0x40010000, 0, 0x1234, 0x64010000, 0, 1 }; cheat c = { .name = "bad" }; cheat *own[2] = { &c, NULL }; int st[2] = { 0 };
       run(p, 6, own, st); CHECK(atomic_load(&c.fails) == 1); }

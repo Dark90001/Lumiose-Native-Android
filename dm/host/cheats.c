@@ -71,10 +71,13 @@ static int wr(uint64_t a, const void *v, size_t n) {
     uint64_t b = (uint64_t)(uintptr_t)m->base, off = a - b; if (off >= m->data_off) return 0;
     int code = off < m->text_end;
     long pg = sysconf(_SC_PAGESIZE); uintptr_t p0 = (uintptr_t)a & ~(uintptr_t)(pg - 1), p1 = ((uintptr_t)a + n + pg - 1) & ~(uintptr_t)(pg - 1);
-    if (mprotect((void *)p0, p1 - p0, PROT_READ | PROT_WRITE)) return 0;
+    if (!memcmp((const void *)(uintptr_t)a, v, n)) return 1;   // (already there: no protection change, the usual case for a code cheat after its first tick)
+    // Code: the pages stay read + write + execute from here on (as loader.c mod_pages_open keeps a mod's), so a game thread running there never meets a page
+    //   without execute (the earlier write took execute away 12 times a second, and a thread on that page crashed); read-only data gets its protection back
+    if (mprotect((void *)p0, p1 - p0, code ? PROT_READ | PROT_WRITE | PROT_EXEC : PROT_READ | PROT_WRITE)) return 0;
     memcpy((void *)(uintptr_t)a, v, n);
-    mprotect((void *)p0, p1 - p0, code ? PROT_READ | PROT_EXEC : PROT_READ);
-    if (code) __builtin___clear_cache((char *)(uintptr_t)a, (char *)(uintptr_t)a + n);
+    if (!code) mprotect((void *)p0, p1 - p0, PROT_READ);
+    else __builtin___clear_cache((char *)(uintptr_t)a, (char *)(uintptr_t)a + n);
     return 1;
 #else
     (void)a; (void)v; (void)n; return 0;
@@ -141,7 +144,16 @@ static int skip_block(const uint32_t *p, int n, int ip, int else_ok) {
 }
 static uint64_t rdv(uint64_t a, int t, int *ok) { uint64_t v = 0; *ok = rd(a, &v, (size_t)t); return v & mask(t); }
 static int wrv(uint64_t a, uint64_t v, int t) { return wr(a, &v, (size_t)t); }   // (little-endian: the low t bytes)
-static uint64_t alu(int c, uint64_t a, uint64_t b) {
+// 10-13: float add / subtract / multiply / divide, single for T 4 and double for T 8 (Atmosphère cheats.md); other widths keep a, as before
+static uint64_t alu_f(int c, uint64_t a, uint64_t b, int t) {
+    if (t == 4) { float x, y, z; uint32_t ua = (uint32_t)a, ub = (uint32_t)b, uz; memcpy(&x, &ua, 4); memcpy(&y, &ub, 4);
+        z = c == 10 ? x + y : c == 11 ? x - y : c == 12 ? x * y : x / y; memcpy(&uz, &z, 4); return uz; }
+    if (t == 8) { double x, y, z; uint64_t uz; memcpy(&x, &a, 8); memcpy(&y, &b, 8);
+        z = c == 10 ? x + y : c == 11 ? x - y : c == 12 ? x * y : x / y; memcpy(&uz, &z, 8); return uz; }
+    return a;
+}
+static uint64_t alu(int c, uint64_t a, uint64_t b, int t) {
+    if (c >= 10 && c <= 13) return alu_f(c, a, b, t);
     switch (c) { case 0: return a + b; case 1: return a - b; case 2: return a * b; case 3: return a << (b & 63); case 4: return a >> (b & 63);
                  case 5: return a & b; case 6: return a | b; case 7: return ~a; case 8: return a ^ b; case 9: return a; }
     return a;
@@ -156,7 +168,7 @@ static void run(const uint32_t *p, int n, cheat **owner, int *start) {
         switch (N(w, 0)) {
             case 0x0: { uint64_t a = region(N(w, 2)) + r[N(w, 3)] + ((uint64_t)(w & 0xFF) << 32 | o[1]);
                         uint64_t v = t == 8 ? (uint64_t)o[2] << 32 | o[3] : o[2]; wok = wrv(a, v, t); break; }
-            case 0x1: { uint64_t a = region(N(w, 2)) + ((uint64_t)(w & 0xFF) << 32 | o[1]);
+            case 0x1: { uint64_t a = region(N(w, 2)) + (N(w, 4) == 1 ? r[N(w, 5)] : 0) + ((uint64_t)(w & 0xFF) << 32 | o[1]);   // (1TMCXrAA: X 1 adds the offset register r)
                         uint64_t v = t == 8 ? (uint64_t)o[2] << 32 | o[3] : o[2];
                         uint64_t m = rdv(a, t, &ok); if (!cond(N(w, 3), m, v & mask(t))) next = skip_block(p, n, next, 1); break; }
             case 0x2: if (t == 1) next = skip_block(p, n, next, 0); break;   // else reached from the taken branch: past the end
@@ -166,18 +178,19 @@ static void run(const uint32_t *p, int n, cheat **owner, int *start) {
                         break; }
             case 0x4: r[N(w, 3)] = (uint64_t)o[1] << 32 | o[2]; break;
             case 0x5: { int k = N(w, 3), i = N(w, 4); uint64_t off = (uint64_t)(w & 0xFF) << 32 | o[1];
-                        uint64_t a = i == 0 ? region(N(w, 2)) + off : i == 1 ? r[k] + off : region(N(w, 2)) + r[k] + off;
+                        int sr = N(w, 5);   // (5T0R2SAA: from r[S] + A; 5TMR3SAA: region + r[S] + A)
+                        uint64_t a = i == 0 ? region(N(w, 2)) + off : i == 1 ? r[k] + off : i == 2 ? r[sr] + off : region(N(w, 2)) + r[sr] + off;
                         r[k] = rdv(a, t, &ok); break; }
             case 0x6: { int k = N(w, 3); uint64_t a = r[k] + (N(w, 5) ? r[N(w, 6)] : 0); wok = wrv(a, (uint64_t)o[1] << 32 | o[2], t);
                         if (N(w, 4)) r[k] += (uint64_t)t;
                         break; }
-            case 0x7: { int k = N(w, 3); r[k] = alu(N(w, 4), r[k], o[1]) & mask(t); break; }
+            case 0x7: { int k = N(w, 3); r[k] = alu(N(w, 4), r[k], o[1], t) & mask(t); break; }
             case 0x8: { uint64_t m = w & 0x0FFFFFFF; if ((keys & m) != m) next = skip_block(p, n, next, 1); break; }
             case 0x9: { uint64_t b = N(w, 5) == 1 ? (t == 8 ? (uint64_t)o[1] << 32 | o[2] : o[1]) : r[N(w, 6)];
-                        r[N(w, 3)] = alu(N(w, 2), r[N(w, 4)] & mask(t), b & mask(t)) & mask(t); break; }
+                        r[N(w, 3)] = alu(N(w, 2), r[N(w, 4)] & mask(t), b & mask(t), t) & mask(t); break; }
             case 0xA: { int s = N(w, 2), k = N(w, 3), x = N(w, 6), aa = N(w, 7), oo = N(w, 5);
                         uint64_t imm = len == 2 ? (uint64_t)aa << 32 | o[1] : 0, a = 0;
-                        switch (oo) { case 0: a = r[k]; break; case 1: a = r[k] + r[aa]; break; case 2: a = r[k] + imm; break;
+                        switch (oo) { case 0: a = r[k]; break; case 1: a = r[k] + r[x]; break; case 2: a = r[k] + imm; break;
                                       case 3: a = region(x) + r[k]; break; case 4: a = region(x) + imm; break; case 5: a = region(x) + r[k] + imm; break; }
                         wok = wrv(a, r[s], t); if (N(w, 4)) r[k] += (uint64_t)t; break; }
             case 0xC: {
