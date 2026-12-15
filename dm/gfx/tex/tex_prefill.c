@@ -117,10 +117,17 @@ static void one_texture(const uint8_t *bn, size_t len, const uint8_t *ti, uint8_
     atomic_fetch_add(&st_bc, 1);
     uint8_t dim = ti[0x11]; uint16_t levels = U16(ti, 0x16); uint32_t w = U32(ti, 0x24), h = U32(ti, 0x28), dep = U32(ti, 0x2c), arr = U32(ti, 0x30), samples = U32(ti, 0x18);
     uint32_t size = U32(ti, 0x50); uint64_t ptab = U64(ti, 0x70);
-    if (dim != 2 || dep > 1 || arr > 1 || samples > 1 || !levels || levels > 16 || !w || !h || w > 16384 || h > 16384) { atomic_fetch_add(&st_skip_shape, 1); return; }
+    // the kinds the engine keys layer by layer as 2D images (nr_tex.c img_upload): 2D, 2D arrays (Scarlet / Violet: one of 29 BC7 layers at the title), cube maps
+    //   (Sword / Shield: 27 BC4 ones) and cube map arrays; BRTI's surface type at 0x5c (1 2D, 3 cube, 5 2D array, 8 cube array)
+    uint8_t type = ti[0x5c]; int target = 0; uint32_t nlay = 1, depth = 1;
+    if (type == 1 && arr == 1) target = NVN_TARGET_2D;
+    else if (type == 5 && arr >= 1) { target = 4; nlay = depth = arr; }
+    else if (type == 3 && arr == 6) { target = 8; nlay = 6; }
+    else if (type == 8 && arr >= 6 && arr % 6 == 0) { target = 9; nlay = arr; depth = arr / 6; }
+    if (!target || dim != 2 || dep > 1 || samples > 1 || !levels || levels > 16 || !w || !h || w > 16384 || h > 16384 || nlay > 2048) { atomic_fetch_add(&st_skip_shape, 1); return; }
     if (ptab + 8ull * levels > len) { atomic_fetch_add(&st_bad, 1); return; }
     uint64_t m0 = U64(bn, ptab);
-    nvn_texdesc d = { .target = NVN_TARGET_2D, .format = nf, .width = w, .height = h, .depth = 1, .levels = levels, .pkg_block_h = ti[0x34] + 1 };
+    nvn_texdesc d = { .target = target, .format = nf, .width = w, .height = h, .depth = depth, .levels = levels, .pkg_block_h = ti[0x34] + 1 };
     nvn_texlayout L; nvn_tex_layout(&d, &L);
     if (L.size > size || m0 + L.size > len) { atomic_fetch_add(&st_skip_layout, 1); return; }
     for (unsigned k = 0; k < levels; k++) if (U64(bn, ptab + 8 * k) != m0 + nvn_tex_level_offset(&d, k)) { atomic_fetch_add(&st_skip_layout, 1); return; }
@@ -133,12 +140,23 @@ static void one_texture(const uint8_t *bn, size_t len, const uint8_t *ti, uint8_
         size_t opitch = (oblk ? bx : lw) * ob, osize = opitch * (oblk ? by : lh);
         if (*scap < lsize + osize) { free(*scratch); *scap = (lsize + osize) * 2; *scratch = malloc(*scap); if (!*scratch) { *scap = 0; return; } }
         uint8_t *lin = *scratch, *out = *scratch + lsize;
-        if (nvn_deswizzle(&d, l, 0, bn + m0, lin, pitch)) { atomic_fetch_add(&st_bad, 1); return; }
-        atomic_fetch_add(&st_levels, 1);
-        uint64_t key = tex_cache_key(lin, lsize, kind, (int)lw, (int)lh, 1);
-        if (!set_add(key)) { atomic_fetch_add(&st_dup, 1); continue; }
-        bc_transcode_image(bck, lin, pitch, (int)lw, (int)lh, out, opitch);
-        if (pack_put(key, out, osize)) { atomic_fetch_add(&st_new, 1); atomic_fetch_add(&st_in, lsize); atomic_fetch_add(&st_out, osize); }
+        for (uint32_t ly = 0; ly < nlay && !atomic_load(&g_full); ly++) {
+            if (nvn_deswizzle(&d, l, ly, bn + m0, lin, pitch)) { atomic_fetch_add(&st_bad, 1); return; }
+            atomic_fetch_add(&st_levels, 1);
+            uint64_t key = tex_cache_key(lin, lsize, kind, (int)lw, (int)lh, 1);
+            if (!set_add(key)) { atomic_fetch_add(&st_dup, 1); continue; }
+            bc_transcode_image(bck, lin, pitch, (int)lw, (int)lh, out, opitch);
+            if (pack_put(key, out, osize)) { atomic_fetch_add(&st_new, 1); atomic_fetch_add(&st_in, lsize); atomic_fetch_add(&st_out, osize); }
+        }
+    }
+}
+static void one_bntx(const uint8_t *bn, size_t len, uint8_t **scratch, size_t *scap);
+// every BNTX in a file, wherever it sits (on a 4-byte boundary), each by its own size: a loose .bntx, an effect's VFXB .ptcl, a UI layout's SARC .arc, a Trinity file
+static void scan_bntx(const uint8_t *d, size_t n, uint8_t **scratch, size_t *scap) {
+    for (size_t i = 0; i + 0x40 <= n && !atomic_load(&g_full);) {
+        const uint8_t *b = d + i; uint32_t fs;
+        if (memcmp(b, "BNTX", 4) || U16(b, 0xc) != 0xfeff || (fs = U32(b, 0x1c)) < 0x40 || fs > n - i) { i += 4; continue; }
+        one_bntx(b, fs, scratch, scap); i += (fs + 3) & ~(size_t)3;
     }
 }
 static void one_bntx(const uint8_t *bn, size_t len, uint8_t **scratch, size_t *scap) {
@@ -164,13 +182,7 @@ static void one_pack(const char *path) {
             } else continue;
             if (!memcmp(data, "BNTX", 4)) one_bntx(data, usz, &scratch, &scap);
         }
-    } else {   // a file holding BNTX uncompressed (a loose .bntx; an effect's VFXB .ptcl; a UI layout's SARC .arc): each one found on a 4-byte boundary, by its own size
-        for (size_t i = 0; i + 0x40 <= n && !atomic_load(&g_full);) {
-            const uint8_t *b = d + i; uint32_t fs;
-            if (memcmp(b, "BNTX", 4) || U16(b, 0xc) != 0xfeff || (fs = U32(b, 0x1c)) < 0x40 || fs > n - i) { i += 4; continue; }
-            one_bntx(b, fs, &scratch, &scap); i += (fs + 3) & ~(size_t)3;
-        }
-    }
+    } else scan_bntx(d, n, &scratch, &scap);   // (a file holding BNTX uncompressed: a loose .bntx; an effect's VFXB .ptcl; a UI layout's SARC .arc)
     free(scratch); free(buf); munmap((void *)d, n);
 }
 static atomic_int g_next, g_live;
@@ -185,7 +197,7 @@ static void *worker_stdin(void *a) {
         pthread_mutex_lock(&g_qmu); while (g_qh == g_qt && !g_qend) pthread_cond_wait(&g_qcv, &g_qmu);
         if (g_qh == g_qt) { pthread_mutex_unlock(&g_qmu); break; }
         uint8_t *p = g_q[g_qh % 32].p; size_t n = g_q[g_qh % 32].n; g_qh++; pthread_cond_signal(&g_qsp); pthread_mutex_unlock(&g_qmu);
-        if (!atomic_load(&g_full)) one_bntx(p, n, &scratch, &scap);
+        if (!atomic_load(&g_full)) scan_bntx(p, n, &scratch, &scap);   // (a Trinity file may hold its BNTX past a header of its own)
         free(p); atomic_fetch_add(&st_blobs, 1);
     }
     free(scratch); atomic_fetch_sub(&g_live, 1); return NULL;

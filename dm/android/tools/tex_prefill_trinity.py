@@ -73,9 +73,9 @@ def main():
                 st, sz = fb_vec(d, t, 4)
                 if n < 0x40: continue
                 if comp == 3: data = decode(d[st:st + sz], n)
-                elif sz == n and d[st:st + 4] == b'BNTX': data = d[st:st + sz]
+                elif sz == n and d.find(b'BNTX', st, st + sz) >= 0: data = d[st:st + sz]
                 else: continue
-                if data is None or data[:4] != b'BNTX': continue
+                if data is None or b'BNTX' not in data: continue   # (tex_prefill finds each BNTX in it: some files hold theirs past a header)
                 pre.stdin.write(struct.pack('<Q', len(data))); pre.stdin.write(data); sent += 1
             pct = (k + 1) * 100 // len(jobs)
             if pct != last: last = pct; print(f'PROGRESS {k + 1}/{len(jobs)}', flush=True)

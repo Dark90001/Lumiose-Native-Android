@@ -737,7 +737,7 @@ def hires(a, undo=False, log=None):
     except FileNotFoundError: pass
     print('DONE', flush=True) if own else None
 
-TEX_PREFILL_VERSION = '2'   # (2: Scarlet / Violet without the top levels of 1024 and up; keep SetupActivity.TEX_PREFILL_VERSION the same)   # (prefill.done holds it: a new one converts again at the next start, SetupActivity)
+TEX_PREFILL_VERSION = '3'   # (2: Scarlet / Violet without the top levels of 1024 and up; 3: arrays, cube maps and BNTX past a file's start; keep SetupActivity.TEX_PREFILL_VERSION the same)   # (prefill.done holds it: a new one converts again at the next start, SetupActivity)
 def tex_prefill(a, log=None, announce=None):
     """The game's BC textures converted once for a GPU without BC (Mali, Xclipse) into <out>/texcache/prefill.pak (gfx/tex/tex_prefill.c), which the engine's texture
     cache reads first (tex_cache.c): without it each texture is converted as the game first loads it, which stopped the picture for seconds on a Mali-G57. The tool
