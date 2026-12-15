@@ -43,8 +43,14 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         liveShaders();
         handheld();
         if (GameSettings.get(this, "DM_PERF_OVERLAY").equals("on")) perfOverlay(true);
-        displayMode(); sustained(); loadH.postDelayed(loadPoll, 2000); loadH.postDelayed(pwPoll, 300);
+        displayMode(); sustained(); loadH.postDelayed(loadPoll, 2000); loadH.postDelayed(pwPoll, 300); loadH.postDelayed(noticePoll, 1000);
     }
+    // mods or cheats the engine switched off as this start began, the last run having crashed with them on (SetupActivity.startNotices): told now, for 15 s at most
+    private int noticeTries;
+    private final Runnable noticePoll = new Runnable() { @Override public void run() {
+        if (!alive || SetupActivity.startNotices(GameActivity.this, GameSettings.dir(GameActivity.this)) || ++noticeTries >= 15) return;
+        loadH.postDelayed(this, 1000);
+    } };
     // ---------- the display matched to the game, always (no setting; DM_DISPLAY_RATE=phone in env.txt leaves the phone's own rate, for comparing) ----------
     // The lowest display mode of at least 60 Hz that the game's frames divide evenly: 60 Hz for a 30 fps game on a 120 Hz phone, which otherwise keeps its
     //   panel at 120 (more power, more heat, and a hot phone slows down) or drops it to 30 (a late frame then waits a whole 33 ms refresh). With frame

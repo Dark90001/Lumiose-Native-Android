@@ -63,6 +63,17 @@ public final class SetupActivity extends Activity {
     private File gameDir() { return GameSettings.dir(this); }   // the chosen game's folder (GameSettings)
     private String[] game() { return GameSettings.game(this); }
     private String gameName() { return game()[1]; }
+    // The engine's notes from this start (android_main.c boot_guard writes them as the game starts): mods or cheats it switched off because the last run crashed,
+    //   shown by the game screen as they come (GameActivity noticePoll; before, they waited for the next start). The rest stay for this screen. true: one was shown
+    static boolean startNotices(android.app.Activity a, File gameDir) {
+        File f = new File(gameDir, "notice.txt"); if (!f.exists()) return false;
+        List<String> keep = new ArrayList<>(); boolean shown = false;
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) { String l; while ((l = r.readLine()) != null) { String[] k = l.split("\t", 2);
+            if (k.length == 2 && (k[0].equals("mods") || k[0].equals("cheats"))) { Toast.makeText(a, k[1], Toast.LENGTH_LONG).show(); shown = true; } else keep.add(l); } } catch (IOException e) { return false; }
+        if (!shown) return false;
+        if (keep.isEmpty()) f.delete(); else try (FileWriter w = new FileWriter(f)) { for (String l : keep) w.write(l + "\n"); } catch (IOException e) { }
+        return true;
+    }
     // What the engine noted about the last run (android_main.c boot_guard, notice.txt: kind TAB text): mods switched off after a crash (told, the game still starts);
     // a crash starting the graphics on the phone's own driver (a dialog offering a driver package for this GPU; returns true: the game is not started straight away)
     private boolean notices() {

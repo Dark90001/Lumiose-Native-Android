@@ -370,7 +370,7 @@ Preparing the ground's lighting (No reflections)...	正在生成地面光影（�
 Preparing...	准备中……
 Press a key…	请按下按键……
 Press the controller button for %s.	请按下分配给 %s 的手柄按键。
-Put each mod in its own folder in Android/data/%s/files/mods/ — <mod>/romfs for files, <mod>/exefs for .pchtxt code patches (they must be made for %s %s).	每个模组单独放入 Android/data/%s/files/mods/ 下文件夹；资源文件放在 <mod>/romfs，.pchtxt 补丁放在 <mod>/exefs（必须适配 %s %s）。
+Put each mod in its own folder in Android/data/%s/%s/mods/ — <mod>/romfs for files, <mod>/exefs for .pchtxt code patches (they must be made for %s %s).	每个模组单独放入 Android/data/%s/%s/mods/ 下文件夹；资源文件放在 <mod>/romfs，.pchtxt 补丁放在 <mod>/exefs（必须适配 %s %s）。
 Quality	画质优先
 Quality: docked: 1080p and the game's full effects	画质优先：主机模式，1080p，全部特效
 Quit	退出

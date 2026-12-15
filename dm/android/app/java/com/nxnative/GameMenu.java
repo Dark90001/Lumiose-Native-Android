@@ -566,9 +566,10 @@ public final class GameMenu {
         }
         note(a, where(a));
     }
+    private static String gameFolder(Activity a) { File d = GameSettings.dir(a); return d.equals(GameSettings.root(a)) ? "files" : "files/" + d.getName(); }   // (as Android/data/<package>/ sees it)
     private static String where(Activity a) {
-        return t(a, "Put each mod in its own folder in Android/data/%s/files/mods/ — <mod>/romfs for files, <mod>/exefs for .pchtxt code patches (they must be made for %s %s).",
-                 a.getPackageName(), GameSettings.game(a)[1], GameSettings.version(a));
+        return t(a, "Put each mod in its own folder in Android/data/%s/%s/mods/ — <mod>/romfs for files, <mod>/exefs for .pchtxt code patches (they must be made for %s %s).",
+                 a.getPackageName(), gameFolder(a), GameSettings.game(a)[1], GameSettings.version(a));
     }
     // ---------- cheats ----------
     // <files>/cheats/*.txt in the Atmosphère format the Switch emulators read ([Name], then 8-digit hex codes; {Name} = a master code, always on); which are on is
@@ -621,8 +622,8 @@ public final class GameMenu {
     }
     private static String cheatWhere(Activity a) {
         String b = cheatBuild.isEmpty() ? "" : " " + t(a, "This game's build ID: %s.", cheatBuild.toUpperCase(java.util.Locale.ROOT));
-        return t(a, "Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/files/%s/cheats/.",
-                 GameSettings.game(a)[1], GameSettings.version(a), a.getPackageName(), GameSettings.dir(a).getName()) + b;
+        return t(a, "Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/%s/cheats/.",
+                 GameSettings.game(a)[1], GameSettings.version(a), a.getPackageName(), gameFolder(a)) + b;
     }
     private static String cheatFile() { return cheatBuild.length() == 16 ? cheatBuild.toUpperCase(java.util.Locale.ROOT) + ".txt" : "cheats.txt"; }
     // add by typing or pasting: a name and its codes, or a whole file's text with its own [Name]s; the new ones switched on

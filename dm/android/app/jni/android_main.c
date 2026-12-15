@@ -565,7 +565,7 @@ static void boot_guard(const char *mods) {
         fprintf(stderr, "boot: the last run crashed (%s)\n", device ? "after the graphics device came up" : "before the graphics device came up");
         if (device) setenv("DM_LAST_CRASH_DEVICE", "1", 1);   // (nvn_vk.c: a start that went without the dma-buf heap route and crashed anyway sends the next one back to it)
         if (device && strstr(prev, "in the game's code")) setenv("DM_LAST_CRASH_GAME", "1", 1);   // (nvn_vk.c's white-screen ladder: a crash in the game's own code is not its route's)
-        if (had_mods) { int n = mods_off(mods); if (n) { char t[200]; snprintf(t, sizeof t, "The game closed while %d mod%s were on, so they are switched off. Switch them back on in the menu, Mods.", n, n == 1 ? "" : "s"); notice("mods", t); } }
+        if (had_mods) { int n = mods_off(mods); if (n) { char t[200]; snprintf(t, sizeof t, "%d mod%s switched off (the game closed with %s on). Menu, Mods.", n, n == 1 ? "" : "s", n == 1 ? "it" : "them"); notice("mods", t); } }
         else if (stock && !strstr(prev, "playing") && !strstr(prev, "in the game's code") && !g_safe_advanced) {   // (a crash in the game's own code is the engine's to fix, not the driver's: no driver dialog; nor while safe_start has a safer level to try)
             char gpu[256] = ""; char gp[1200]; snprintf(gp, sizeof gp, "%s/gpu.txt", g_files); FILE *g = fopen(gp, "r"); if (g) { if (!fgets(gpu, sizeof gpu, g)) gpu[0] = 0; fclose(g); }
             char *nl = strchr(gpu, '\n'); if (nl) *nl = 0;
@@ -575,7 +575,7 @@ static void boot_guard(const char *mods) {
     { char cd[1200], cg[1220], st[64] = ""; snprintf(cd, sizeof cd, "%s/cheats", g_files); snprintf(cg, sizeof cg, "%s/.crashguard", cd);   // (cheats.c: the last run crashed with a cheat on)
       FILE *c = fopen(cg, "r"); if (c) { size_t k = fread(st, 1, sizeof st - 1, c); st[k] = 0; fclose(c); }
       if (strstr(st, "crashed")) { int n = cheats_off(cd); unlink(cg); fprintf(stderr, "boot: the last run crashed with cheats on: %d switched off\n", n);
-          if (n) { char t[240]; snprintf(t, sizeof t, "The game closed while %d cheat%s on, so %s switched off. A cheat made for another game version can do this. Switch them back on in the menu, Cheats.", n, n == 1 ? " was" : "s were", n == 1 ? "it is" : "they are"); notice("cheats", t); } } }
+          if (n) { char t[240]; snprintf(t, sizeof t, "%d cheat%s switched off (the game closed with %s on). Menu, Cheats.", n, n == 1 ? "" : "s", n == 1 ? "it" : "them"); notice("cheats", t); } } }
     { char n[16]; snprintf(n, sizeof n, "%d", mods_on(mods)); setenv("DM_MODS_ACTIVE", n, 1); }   // (hle_ldn.c: local play is off while mods are on)
     g_boot_fd = open(g_boot_path, O_WRONLY | O_CREAT | O_TRUNC, 0660);
     if (g_boot_fd >= 0) { char t[160]; int k = snprintf(t, sizeof t, "start driver %s mods %d\n", getenv("DM_VK_DRIVER") && *getenv("DM_VK_DRIVER") ? "custom" : "stock", mods_on(mods)); (void)!write(g_boot_fd, t, k); }
