@@ -473,7 +473,9 @@ static void img_upload(nr_img *x, const tex_t *t, int linear, VkCommandBuffer cb
                 if (etk && tex_cache_get(key, dst + ly * osize, osize)) __atomic_add_fetch(&g_tc_hits, 1, __ATOMIC_RELAXED);
                 else { for (uint32_t s = 0; s < z; s++)
                         (etk ? bc_transcode_image : bc_decode_image_mt)(bck, blk + s * pitch * by, pitch, (int)w, (int)h, dst + ly * osize + s * opitch * orows, opitch);
-                    if (etk) { tex_cache_put(key, dst + ly * osize, osize); __atomic_add_fetch(&g_tc_miss, 1, __ATOMIC_RELAXED); } } }
+                    if (etk) { tex_cache_put(key, dst + ly * osize, osize); uint64_t nm = __atomic_add_fetch(&g_tc_miss, 1, __ATOMIC_RELAXED);
+                        static long misslog = -1; if (misslog < 0) { const char *e = getenv("DM_TEX_MISSLOG"); misslog = e ? atol(e) : 0; }   // (DM_TEX_MISSLOG=<n>: the first n levels not in the setup's pack or the cache, to see why)
+                        if ((long)nm <= misslog) NLOG("texture cache: not there: format %#x %ux%ux%u, level %u of %u (dropped %u), layer %u of %u, %s, kind %d, key %016llx", t->d.format, w, h, z, l, x->levels, x->drop, ly, nlay, linear ? "linear" : "block linear", bck, (unsigned long long)key); } } }
         }
         free(blk);
         VkBufferImageCopy rg = { .bufferOffset = o, .bufferRowLength = oblk || !bck ? ocols * (uint32_t)(bck ? 4 : bw) : ocols, .bufferImageHeight = oblk || !bck ? orows * (uint32_t)(bck ? 4 : bh) : orows,
