@@ -440,7 +440,8 @@ static void img_upload(nr_img *x, const tex_t *t, int linear, VkCommandBuffer cb
         uint32_t ocols = !bck || oblk ? bx : w, orows = !bck || oblk ? by : h; size_t opitch = (size_t)ocols * ob, osize = opitch * orows * z;
         // BC blocks on a GPU without BC: converted on the GPU by the BC layer (nr_bc_gpu_on, gfx/tex/bc_gpu.c) from the raw blocks in staging, as the older engine does;
         //   a level it does not take (too big, its kind failed the start-up check) on the CPU below
-        if (bck && nr_bc_gpu_on() && bc_gpu_can(bck, etk ? 1 : 0) && lsize <= (16u << 20) && osize <= (32u << 20) && pitch % 4 == 0) {
+        //   Transcodes stay on the CPU with the fast encoders (bc_transcode_fast, nr_core.c: faster than the GPU converter on Mali, and they leave the queue to the game)
+        if (bck && nr_bc_gpu_on() && bc_gpu_can(bck, etk ? 1 : 0) && !(etk && bc_transcode_fast_on()) && lsize <= (16u << 20) && osize <= (32u << 20) && pitch % 4 == 0) {
             VkBuffer rb; VkDeviceSize ro; size_t lpad = (lsize + 15) & ~(size_t)15;
             uint8_t *raw = stage ? stage(lpad * nlay, 16, &rb, &ro, su) : nr_arena(lpad * nlay, 16, &rb, &ro);
             int ok = raw != NULL;
@@ -468,7 +469,7 @@ static void img_upload(nr_img *x, const tex_t *t, int linear, VkCommandBuffer cb
                 for (uint32_t r = 0; r < by * z; r++) memcpy(lin + r * pitch, t->mem + lo + (uint64_t)r * st, pitch);
             } else if (nvn_deswizzle(&t->d, l + x->drop, ly, t->mem, lin, pitch)) { NRED_ONCE(22, "texture format %#x not laid out linearly (deswizzle)", t->d.format); free(blk); return; }
             if (bck) {   // (a transcode, the costly kind, is kept on disk: tex_cache.h, DM_TEX_CACHE; the next start, or the next load of it, reads it back)
-                uint64_t key = etk ? tex_cache_key(blk, lsize, (bck & 31) | 32 | nvn_fmt_vk_astc() << 6, (int)w, (int)h, (int)z) : 0;
+                uint64_t key = etk ? tex_cache_key(blk, lsize, (bck & 31) | 32 | nvn_fmt_vk_astc() << 6 | bc_transcode_fast_on() << 7, (int)w, (int)h, (int)z) : 0;   // (as tex_prefill.c keys it)
                 if (etk && tex_cache_get(key, dst + ly * osize, osize)) __atomic_add_fetch(&g_tc_hits, 1, __ATOMIC_RELAXED);
                 else { for (uint32_t s = 0; s < z; s++)
                         (etk ? bc_transcode_image : bc_decode_image_mt)(bck, blk + s * pitch * by, pitch, (int)w, (int)h, dst + ly * osize + s * opitch * orows, opitch);
@@ -652,9 +653,10 @@ static void *pre_main(void *a) {
             char gpu_note[192] = ""; { double gr = g_pre_bc_est;   // (pre_gpu_lim)
                 if (gr > 0) snprintf(gpu_note, sizeof gpu_note, "; BC textures converted by the GPU at %.1f MB/s, up to %.2f MB a batch (%.2f MB while the game plays), %llu left to their first draw as too long to convert while the game plays", 1e9 / gr / 1048576.0,
                                      pre_gpu_lim(24u << 20, 0) / 1048576.0, pre_gpu_lim(24u << 20, 1) / 1048576.0, (unsigned long long)__atomic_load_n(&g_pre_big, __ATOMIC_RELAXED)); }
-            NLOG("packaged textures uploaded ahead: %llu (%.1f MB, %.0f ms of the worker), %llu left to their first draw (drawn first or the GPU's), %llu outside every pool, %llu over the budget, %llu with the queue full; %.1f MB not drawn yet%s",
+            NLOG("packaged textures uploaded ahead: %llu (%.1f MB, %.0f ms of the worker), %llu left to their first draw (drawn first or the GPU's), %llu outside every pool, %llu over the budget, %llu with the queue full; %.1f MB not drawn yet%s; converted levels from the disk cache %llu, converted now %llu",
                  (unsigned long long)__atomic_load_n(&g_pre_done, __ATOMIC_RELAXED), __atomic_load_n(&g_pre_bytes_all, __ATOMIC_RELAXED) / 1048576.0, __atomic_load_n(&g_pre_ns, __ATOMIC_RELAXED) / 1e6,
-                 (unsigned long long)__atomic_load_n(&g_pre_skip, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_gone, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_full, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_qfull, __ATOMIC_RELAXED), __atomic_load_n(&g_pre_unused, __ATOMIC_RELAXED) / 1048576.0, gpu_note); }
+                 (unsigned long long)__atomic_load_n(&g_pre_skip, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_gone, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_full, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_pre_qfull, __ATOMIC_RELAXED), __atomic_load_n(&g_pre_unused, __ATOMIC_RELAXED) / 1048576.0, gpu_note,
+                 (unsigned long long)__atomic_load_n(&g_tc_hits, __ATOMIC_RELAXED), (unsigned long long)__atomic_load_n(&g_tc_miss, __ATOMIC_RELAXED)); }
     }
     return NULL;
 }

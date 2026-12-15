@@ -15,6 +15,7 @@ enum { OQ_PER = 256, OQ_UNSURE = 0x10000 };   // (occlusion queries a submission
 static int rts_on(void);
 #include "../tex/nvn_fmt_vk.h"
 #include "../tex/bc_gpu.h"
+#include "../tex/etc_encode.h"
 static void bc_layer_setup(void);
 static void guard_install(void);
 #include <dlfcn.h>
@@ -301,6 +302,12 @@ static void init_dev(void) {
         nvn_fmt_vk_bc(N.has_bc);
         // no BC (Mali, Xclipse, PowerVR): BC textures transcoded to ETC2 / EAC (ASTC where it has it) on upload, else decoded (nr_tex.c img_upload); DM_VK_BC_TRANSCODE=off: decoded
         { const char *tc = getenv("DM_VK_BC_TRANSCODE"); nvn_fmt_vk_etc(!N.has_bc && f2.features.textureCompressionETC2 && !(tc && !strcmp(tc, "off")), f2.features.textureCompressionASTC_LDR); }
+        // the fast encoders on the CPU in place of the GPU converter for transcodes (12-14, DM_TEX_FAST=0: as before). The GPU converter's ETC2 / EAC search ran at
+        //   about 3 MB/s on a Mali-G57 and held the one queue while it did: an area's 1.8-13 MB of new textures froze the picture for 2.3-5.8 s (a player's Scarlet,
+        //   paldea-33 l1.txt: GPU sync waits of 2304-5815 ms). The fast ones (etc_encode.c bc_transcode_fast) run 4-8 times the full search's speed on a CPU core,
+        //   on the upload worker's threads, leave the GPU to the game and are kept on disk (tex_cache.c), with the setup's pack read first (tex_prefill.c)
+        if (!N.has_bc) { const char *e = getenv("DM_TEX_FAST"); bc_transcode_fast(!(e && !strcmp(e, "0")));
+            NLOG("BC textures: %s", bc_transcode_fast_on() ? "the fast encoders on the CPU, kept on disk (DM_TEX_FAST=0: the full search, on the GPU where its check passes)" : "the full search, on the GPU where its check passes (DM_TEX_FAST=0)"); }
     }
     void *m;
     N.zero_buf = nr_buf_make(65536, BUF_ALL, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &m, NULL); memset(m, 0, 65536);

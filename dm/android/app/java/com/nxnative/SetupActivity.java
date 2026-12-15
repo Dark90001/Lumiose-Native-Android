@@ -824,10 +824,24 @@ public final class SetupActivity extends Activity {
     // Legends: Arceus "No reflections" (on unless the player turned it off: GameSettings.flatNormals): the flat normal maps made once from the player's own packs
     // (setup_game.py --flat-normals, about a minute), for a game set up before they existed; a new setup makes them itself. A failure is said and the game plays as drawn
     private void startFlatNormals() {
-        if (!GameSettings.flatNormals(this) || new File(new File(gameDir(), "flat_normals"), "done").exists()) { startGame(); return; }
+        if (!GameSettings.flatNormals(this) || new File(new File(gameDir(), "flat_normals"), "done").exists()) { startTexPrefill(); return; }
         bar.setMax(100); bar.setProgress(0); status.setText(T.t(this, "Preparing the ground's lighting (No reflections)..."));
         runSetup(new ArrayList<>(Arrays.asList("--flat-normals")), err -> {
             if (err != null) Toast.makeText(this, T.t(this, "Could not prepare No reflections (%s); the game plays as it draws itself.", err), Toast.LENGTH_LONG).show();
+            startTexPrefill();
+        });
+    }
+    // The textures converted once for a GPU without BC (setup_game.py --tex-prefill, gfx/tex/tex_prefill.c: a few minutes), for a game set up before this existed; a
+    // new setup does it itself. Not on Snapdragon (Adreno samples BC itself: the tool would only say so), not with DM_TEX_PREFILL=0, not again once tried
+    // (texcache/prefill.done, unless its version is older). A failure leaves the textures to be converted as they load, as before
+    private void startTexPrefill() {
+        String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER : "";
+        File mark = new File(new File(gameDir(), "texcache"), "prefill.done"); String was = "";
+        try (BufferedReader r = new BufferedReader(new FileReader(mark))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
+        if ("QTI".equalsIgnoreCase(soc) || "0".equals(GameSettings.get(this, "DM_TEX_PREFILL")) || was.equals("1")) { startGame(); return; }
+        bar.setMax(100); bar.setProgress(0); status.setText(T.t(this, "Converting the textures for this phone's graphics chip (once, a few minutes)..."));
+        runSetup(new ArrayList<>(Arrays.asList("--tex-prefill")), err -> {
+            if (err != null) Toast.makeText(this, T.t(this, "Could not convert the textures ahead (%s); the game converts them as they load.", err), Toast.LENGTH_LONG).show();
             startGame();
         });
     }
@@ -971,9 +985,9 @@ public final class SetupActivity extends Activity {
     private File binDir() throws IOException {
         File d = new File(getFilesDir(), "bin"); d.mkdirs(); String lib = getApplicationInfo().nativeLibraryDir;
         new File(d, "nx_extract").delete();   // (the unpacker older versions linked: the app has none now)
-        String[][] links = { { "dmsh_xlate", "libdmsh_xlate.so" }, { "spirv-cross", "libspirv_cross.so" }, { "dmsh_gate", "libdmsh_gate.so" }, { "dmoodle", "libdmoodle.so" },
+        String[][] links = { { "dmsh_xlate", "libdmsh_xlate.so" }, { "spirv-cross", "libspirv_cross.so" }, { "dmsh_gate", "libdmsh_gate.so" }, { "dmoodle", "libdmoodle.so" }, { "tex_prefill", "libtex_prefill.so" },
                              { "libssl.so.3", "libssl_python.so" }, { "libcrypto.so.3", "libcrypto_python.so" } };
-        for (String[] l : links) { File f = new File(d, l[0]); f.delete(); if (!new File(lib, l[1]).exists() && (l[0].equals("dmsh_gate") || l[0].equals("dmoodle"))) continue; try { android.system.Os.symlink(lib + "/" + l[1], f.getPath()); } catch (Exception e) { throw new IOException("link " + l[0] + ": " + e); } }
+        for (String[] l : links) { File f = new File(d, l[0]); f.delete(); if (!new File(lib, l[1]).exists() && (l[0].equals("dmsh_gate") || l[0].equals("dmoodle") || l[0].equals("tex_prefill"))) continue; try { android.system.Os.symlink(lib + "/" + l[1], f.getPath()); } catch (Exception e) { throw new IOException("link " + l[0] + ": " + e); } }
         return d;
     }
     private File unpackPython() throws IOException { return unpack("python.zip", new File(getFilesDir(), "python")); }

@@ -138,7 +138,7 @@ static int check(VkQueue q, uint32_t qf, const VkPhysicalDeviceMemoryProperties 
         if (good) {
             uint8_t *cpu = malloc(on_);
             if (!mode) bc_decode_image(kind, in, ip, BW * 4, BH * 4, cpu, (size_t)BW * 4 * bc_texel_bytes(kind));
-            else bc_transcode_image(kind, in, ip, BW * 4, BH * 4, cpu, out_blocks(kind, mode) ? (size_t)BW * ob : (size_t)BW * 4 * 4);
+            else bc_transcode_image_ref(kind, in, ip, BW * 4, BH * 4, cpu, out_blocks(kind, mode) ? (size_t)BW * ob : (size_t)BW * 4 * 4);
             good = !memcmp(cpu, res, on_); free(cpu);
         }
         g_ok[kind + 6][mode] = (uint8_t)good; on |= good;

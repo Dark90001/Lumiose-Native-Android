@@ -333,6 +333,7 @@ def main():
                     'no game files chosen, for an app version whose shader translation changed')
     ap.add_argument('--scratch', help='the folder for the shader steps\' many small files (the scan\'s packages, the translation, its cache, the reflection, the raw pack): the app\'s private storage, where a file costs a fraction of what it does in shared storage (#262: 10,000 small files written in 0.5 s there, 26 s in /sdcard); default --work')
     ap.add_argument('--installed', help='the folder of an installed app\'s APKs that already hold this game (assets/game: RomFS and the rewritten code; the Legends: Arceus app built on a PC): set up from them instead of a dump')
+    ap.add_argument('--tex-prefill', action='store_true', help='only convert the textures for a GPU without BC (tex_prefill) for the game set up in --out')
     ap.add_argument('--flat-normals', action='store_true', help='only make the profile\'s flat normal maps (flat_normals: Legends: Arceus "No reflections") for the game set up in --out')
     ap.add_argument('--resume', action='store_true', help='go on from the shader translation when an earlier run of this setup got that far (resume.json in --work)')
     ap.add_argument('--hires-romfs', help='the profile\'s higher-resolution textures (hires_s2.txt: Legends: Z-A, from the Switch 2 Edition): that edition\'s RomFS folder (or the '
@@ -343,6 +344,7 @@ def main():
     if a.hires_only or a.hires_undo: return hires(a, undo=a.hires_undo)
     if a.mod_shaders is not None: return mod_shaders(a)
     if a.flat_normals: return flat_normals(a)
+    if a.tex_prefill: return tex_prefill(a)
     if a.games and not a.root: ap.error('--games needs --root')
     if a.captures:
         if a.live: live_yield()
@@ -689,6 +691,8 @@ def main():
     if PROFILE.get('flat_normals', ''):   # (Legends: Arceus: No reflections, from the packs just set up; a failure leaves the game playable as the game draws it)
         try: flat_normals(a, log)
         except Exception as e: log.write(f'flat normals: {e}\n')
+    try: tex_prefill(a, log, lambda: step(6, ' (textures)'))   # (a GPU without BC: the textures converted once; a failure leaves them to be converted as they load)
+    except Exception as e: log.write(f'textures: {e}\n')
     open(os.path.join(a.out, 'ready'), 'w').write(chain + '\n')
     try: os.remove(state)
     except FileNotFoundError: pass
@@ -726,7 +730,45 @@ def hires(a, undo=False, log=None):
         if len(old) == len(fd) and st == st2 and n == n2:
             fd[st:st + 8 * n] = old[st:st + 8 * n]; open(idx + '.new', 'wb').write(fd); os.replace(idx + '.new', idx); log.write('higher-resolution textures: mod index updated\n')
         else: os.remove(idx); log.write('higher-resolution textures: the mod index did not match the game\'s; removed (made again when mods change)\n')
+    try: os.remove(os.path.join(a.out, 'texcache', 'prefill.done'))   # (other textures now: the setup's pack for a GPU without BC is made again at the next start)
+    except FileNotFoundError: pass
     print('DONE', flush=True) if own else None
+
+TEX_PREFILL_VERSION = '1'   # (prefill.done holds it: a new one converts again at the next start, SetupActivity)
+def tex_prefill(a, log=None, announce=None):
+    """The game's BC textures converted once for a GPU without BC (Mali, Xclipse) into <out>/texcache/prefill.pak (gfx/tex/tex_prefill.c), which the engine's texture
+    cache reads first (tex_cache.c): without it each texture is converted as the game first loads it, which stopped the picture for seconds on a Mali-G57. The tool
+    asks the phone's Vulkan driver first and does nothing where it has BC. The whole set where storage allows (Sword / Shield: 5.6 GB), else without the top level
+    of textures 1024 or more on a side (4.0 GB; the mid and low tiers never load it), at most what leaves 3 GB free. <out>/texcache/prefill.done: tried (its result)"""
+    own = log is None
+    if own: os.makedirs(a.work, exist_ok=True); log = open(os.path.join(a.work, 'setup.log'), 'a', buffering=1)
+    tool = os.path.join(a.bin, 'tex_prefill'); cache = os.path.join(a.out, 'texcache'); os.makedirs(cache, exist_ok=True)
+    done = lambda what: open(os.path.join(cache, 'prefill.done'), 'w').write(f'{TEX_PREFILL_VERSION} {what}\n')
+    if not os.path.isfile(tool): log.write('textures: no tex_prefill in this app build\n'); return
+    pak = os.path.join(cache, 'prefill.pak')
+    try: os.remove(pak)   # (an older pack: its room counts as free)
+    except FileNotFoundError: pass
+    free = shutil.disk_usage(cache).free >> 20
+    if free < 4096: log.write(f'textures: {free} MB free, not enough to keep them converted\n'); done('space'); return
+    opts = ['--max-mb', str(min(8192, free - 3072))] + (['--top-skip', '1024'] if free < 12288 else [])
+    if PROFILE.get('shader_oodle', 'off') == 'on':   # (Trinity: Scarlet / Violet's packs are Oodle-compressed; the game's own decoder unpacks them for the tool)
+        dmo = os.path.join(a.bin, 'dmoodle')
+        if not os.path.isfile(dmo): log.write('textures: no dmoodle in this app build\n'); return
+        cmd = [sys.executable, os.path.join(DM, 'android/tools/tex_prefill_trinity.py'), '--romfs', os.path.join(a.out, 'RomFS'), '--tool', tool, '--oodle', dmo,
+               '--modules', os.path.join(a.out, 'patched'), '--out', pak, '--'] + opts
+    else: cmd = [tool, '--romfs', os.path.join(a.out, 'RomFS'), '--out', pak, '--gpu-check'] + opts
+    if announce: announce()
+    elif own: print('STEP 1/1 converting the textures for this phone', flush=True)
+    log.write('$ ' + ' '.join(cmd) + '\n')
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, PYTHONUNBUFFERED='1'))
+    for line in p.stdout:
+        if line.startswith('PROGRESS '): print(line.strip(), flush=True)
+        else: log.write('textures: ' + line)
+    rc = p.wait()
+    if rc == 4: done('bc')   # (this GPU samples BC itself)
+    elif rc: log.write(f'textures: tex_prefill failed ({rc})\n'); done(f'failed {rc}')
+    else: done('ok')
+    if own: print('DONE', flush=True)
 
 def flat_normals(a, log=None):
     """The profile's flat normal maps (flat_normals: the RomFS folder of the packs, flat_normals_names: the textures) into <out>/flat_normals, from the game's own packs in
