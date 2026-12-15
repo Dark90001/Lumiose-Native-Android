@@ -99,6 +99,13 @@ int main(void) {
       for (int pass = 0; pass < 2; pass++) for (int i = 0; i < g_nch; i++) { cheat *c = &g_ch[i]; if (c->bad || !c->on || c->master != !pass) continue; own[k] = c; st[k++] = n; memcpy(prog + n, c->op, 4 * (size_t)c->nop); n += c->nop; }
       own[k] = NULL; run(prog, n, own, st); }
     CHECK(u32(g_heap_t + 0x600) == 1); CHECK(u32(g_heap_t + 0x604) == 9999999); CHECK(u32(g_heap_t + 0x608) == 0); CHECK(u32(g_heap_t + 0x60C) == 0);
+    // crash guard: .crashguard is there while a cheat is on, a crash writes "crashed" into it, and it goes when the last cheat is switched off
+    { char g[1100], b[64] = ""; snprintf(g, sizeof g, "%s/.crashguard", dir); CHECK(access(g, F_OK) == 0);
+      dm_cheats_crash_note(); FILE *c = fopen(g, "r"); if (c) { size_t k = fread(b, 1, sizeof b - 1, c); b[k] = 0; fclose(c); } CHECK(strstr(b, "crashed") != NULL);
+      snprintf(p, sizeof p, "%s/toggles.txt", dir); f = fopen(p, "w"); fprintf(f, "[Max Money]\nfalse\n"); fclose(f);
+      dm_cheats_reload(); CHECK(dm_cheats_enabled() == 0); CHECK(access(g, F_OK) != 0);
+      dm_cheats_crash_note();   // (no cheat on: nothing to write to, and no crash)
+      CHECK(access(g, F_OK) != 0); }
     printf(fails ? "%d FAILED\n" : "all passed\n", fails);
     return fails != 0;
 }

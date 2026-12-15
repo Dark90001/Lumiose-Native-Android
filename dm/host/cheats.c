@@ -15,6 +15,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdatomic.h>
 #include <strings.h>
 #include <sys/mman.h>
@@ -274,6 +275,7 @@ static int build_file(const char *fn) {   // "<16 hex digits>.txt": made for one
     for (int i = 0; i < 16; i++) if (!isxdigit((unsigned char)fn[i])) return 0;
     return 1;
 }
+static void guard_update(const char *dir, int on);
 static int by_name(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }
 void dm_cheats_reload(void) {
     const char *dir = getenv("DM_CHEATS_DIR"); if (!dir || !*dir) return;
@@ -291,11 +293,21 @@ void dm_cheats_reload(void) {
     for (int i = 0; i < nn; i++) { load_file(dir, names[i], toggles); free(names[i]); }
     free(toggles);
     int on = 0, ms = 0; for (int i = 0; i < g_nch; i++) { if (g_ch[i].bad) continue; if (g_ch[i].master) ms++; else if (g_ch[i].on) on++; }
-    atomic_store(&g_enabled, on);
+    atomic_store(&g_enabled, on); guard_update(dir, on);
     LOG("[cheats] %d cheat(s) in %s, %d switched on, %d master code(s)", g_nch - ms, dir, on, ms);
     pthread_mutex_unlock(&g_mu);
 }
 int dm_cheats_enabled(void) { return atomic_load(&g_enabled); }
+// A crash while a cheat is on: <dir>/.crashguard is open while any cheat is switched on (removed when the last one is switched off); the crash handler (crash.c) writes
+//   "crashed" into it, and the next start (android_main.c boot_guard) switches every cheat off and tells the player (a cheat for another game version, or one that writes
+//   what the game cannot take, otherwise crashed the game again at every load until the player found it). Only write() in the crash path
+static atomic_int g_guard_fd = -1;
+static void guard_update(const char *dir, int on) {
+    char p[1024]; snprintf(p, sizeof p, "%s/.crashguard", dir);
+    if (on && atomic_load(&g_guard_fd) < 0) atomic_store(&g_guard_fd, open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0660));
+    else if (!on) { int fd = atomic_exchange(&g_guard_fd, -1); if (fd >= 0) { close(fd); unlink(p); } }
+}
+void dm_cheats_crash_note(void) { int fd = atomic_load(&g_guard_fd); if (fd >= 0) { static const char m[] = "crashed\n"; (void)!write(fd, m, sizeof m - 1); } }
 // for the menu: "file\tname\tmaster\ton\tstate" a line, state ok / bad (an opcode it does not know) / fail (an address outside the game's memory)
 char *dm_cheats_info(void) {
     pthread_mutex_lock(&g_mu);

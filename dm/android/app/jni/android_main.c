@@ -546,6 +546,16 @@ static int mods_on(const char *mods) {   // how many mods are on (what mods_romf
         if ((nm[0] != '.' && nm[0] != '-' && !stat(a, &st) && S_ISDIR(st.st_mode)) || (l > 7 && !strcasecmp(nm + l - 7, ".pchtxt"))) on++; free(ents[i]); }
     free(ents); return on;
 }
+// every cheat switched off in <cheats>/toggles.txt (its "true" lines to "false"); returns how many (master codes run only beside a switched-on cheat: cheats.c)
+static int cheats_off(const char *dir) {
+    char p[1200], q[1210]; snprintf(p, sizeof p, "%s/toggles.txt", dir); snprintf(q, sizeof q, "%s.new", p);
+    FILE *in = fopen(p, "r"); if (!in) return 0; FILE *out = fopen(q, "w"); if (!out) { fclose(in); return 0; }
+    char ln[512]; int n = 0;
+    while (fgets(ln, sizeof ln, in)) { char *t = ln; while (isspace((unsigned char)*t)) t++; size_t l = strlen(t); while (l && isspace((unsigned char)t[l - 1])) l--;
+        if ((l == 4 && !strncasecmp(t, "true", 4)) || (l == 1 && *t == '1')) { fputs("false\n", out); n++; } else fputs(ln, out); }
+    fclose(in); if (fclose(out) || rename(q, p)) { unlink(q); return 0; }
+    return n;
+}
 static void boot_guard(const char *mods) {
     snprintf(g_boot_path, sizeof g_boot_path, "%s/boot_state", g_files);
     char prev[512] = ""; FILE *f = fopen(g_boot_path, "r"); if (f) { size_t k = fread(prev, 1, sizeof prev - 1, f); prev[k] = 0; fclose(f); }
@@ -562,6 +572,10 @@ static void boot_guard(const char *mods) {
             notice("driver", *gpu ? gpu : "unknown");
         }
     }
+    { char cd[1200], cg[1220], st[64] = ""; snprintf(cd, sizeof cd, "%s/cheats", g_files); snprintf(cg, sizeof cg, "%s/.crashguard", cd);   // (cheats.c: the last run crashed with a cheat on)
+      FILE *c = fopen(cg, "r"); if (c) { size_t k = fread(st, 1, sizeof st - 1, c); st[k] = 0; fclose(c); }
+      if (strstr(st, "crashed")) { int n = cheats_off(cd); unlink(cg); fprintf(stderr, "boot: the last run crashed with cheats on: %d switched off\n", n);
+          if (n) { char t[240]; snprintf(t, sizeof t, "The game closed while %d cheat%s on, so %s switched off. A cheat made for another game version can do this. Switch them back on in the menu, Cheats.", n, n == 1 ? " was" : "s were", n == 1 ? "it is" : "they are"); notice("cheats", t); } } }
     { char n[16]; snprintf(n, sizeof n, "%d", mods_on(mods)); setenv("DM_MODS_ACTIVE", n, 1); }   // (hle_ldn.c: local play is off while mods are on)
     g_boot_fd = open(g_boot_path, O_WRONLY | O_CREAT | O_TRUNC, 0660);
     if (g_boot_fd >= 0) { char t[160]; int k = snprintf(t, sizeof t, "start driver %s mods %d\n", getenv("DM_VK_DRIVER") && *getenv("DM_VK_DRIVER") ? "custom" : "stock", mods_on(mods)); (void)!write(g_boot_fd, t, k); }
