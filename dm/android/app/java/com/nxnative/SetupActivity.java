@@ -801,8 +801,9 @@ public final class SetupActivity extends Activity {
         if (("QTI".equalsIgnoreCase(soc) && !noBcTest) || "0".equals(envOf(gameDir, "DM_TEX_PREFILL"))) return false;
         String was = "";
         try (BufferedReader r = new BufferedReader(new FileReader(new File(new File(gameDir, "texcache"), "prefill.done")))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
-        return !was.equals("1");
+        return !was.equals(TEX_PREFILL_VERSION);
     }
+    static final String TEX_PREFILL_VERSION = "2";   // (setup_game.py TEX_PREFILL_VERSION: a new one converts again at the next start)
     static String envOf(File gameDir, String key) {
         try (BufferedReader r = new BufferedReader(new FileReader(new File(gameDir, "env.txt")))) { String l; while ((l = r.readLine()) != null) if (l.startsWith(key + "=")) return l.substring(key.length() + 1); } catch (IOException e) { }
         return "";
@@ -884,6 +885,7 @@ public final class SetupActivity extends Activity {
     private void runSetup(List<String> args, Consumer<String> done) {
         running = true; refresh(); GameHold.hold(this, "setup", true);   // (a foreground service while it runs: it keeps going with another app in front)
         runStart = android.os.SystemClock.elapsedRealtime(); runText = String.valueOf(status.getText()); ticker.removeCallbacks(tickRun); ticker.post(tickRun);
+        status.post(() -> status.requestRectangleOnScreen(new android.graphics.Rect(0, 0, status.getWidth(), status.getHeight()), true));   // (the progress in view: a step before the game opened this page at its top, at "none chosen")
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(() -> {
             String err = null; int[] stepNo = {1}, stepOf = {6}; String[] stepName = {""}; Process p = null;
