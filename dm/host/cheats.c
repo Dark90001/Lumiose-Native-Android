@@ -67,7 +67,13 @@ static int wr(uint64_t a, const void *v, size_t n) {
 #if defined(__linux__)
     if (!in_guest(a, n)) return 0;
     struct iovec l = { (void *)v, n }, r = { (void *)(uintptr_t)a, n };
-    if (process_vm_writev(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n) return 1;
+    if (process_vm_writev(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n) {
+        // a code page already writable (a mod's, the rewriter's): the CPU's instruction cache is not told by this write, so it is here
+        module_t *cm = module_at(a); uint64_t co = cm ? a - (uint64_t)(uintptr_t)cm->base : 0;
+        if (cm && co < cm->text_end) { __builtin___clear_cache((char *)(uintptr_t)a, (char *)(uintptr_t)a + n);
+            static _Atomic int said; if (atomic_fetch_add(&said, 1) < 4) LOG("[cheats] wrote %zu byte(s) into %s's code at +%#llx (the page was writable)", n, cm->name, (unsigned long long)co); }
+        return 1;
+    }
     // code or read-only data of a module (a code cheat): the pages opened for the write, then given their own protection back
     module_t *m = module_at(a); if (!m || module_at(a + n - 1) != m) return 0;
     uint64_t b = (uint64_t)(uintptr_t)m->base, off = a - b; if (off >= m->data_off) return 0;
@@ -78,6 +84,7 @@ static int wr(uint64_t a, const void *v, size_t n) {
     //   without execute (the earlier write took execute away 12 times a second, and a thread on that page crashed); read-only data gets its protection back
     if (mprotect((void *)p0, p1 - p0, code ? PROT_READ | PROT_WRITE | PROT_EXEC : PROT_READ | PROT_WRITE)) return 0;
     memcpy((void *)(uintptr_t)a, v, n);
+    { static _Atomic int said; if (atomic_fetch_add(&said, 1) < 4) LOG("[cheats] wrote %zu byte(s) into %s's %s at +%#llx", n, m->name, code ? "code" : "read-only data", (unsigned long long)off); }
     if (!code) mprotect((void *)p0, p1 - p0, PROT_READ);
     else __builtin___clear_cache((char *)(uintptr_t)a, (char *)(uintptr_t)a + n);
     return 1;
@@ -327,6 +334,7 @@ static void *cheat_thread(void *arg) {
         //   alias region), so waiting for one alone ran no cheat of theirs at all, while the menu showed them on (12-15, Scarlet 4.0.0 on a Galaxy S25+)
         uint64_t as, asn, h, hn, al, aln; dm_guest_regions(&as, &asn, &h, &hn, &al, &aln);
         if (!hn && !(dm_nvn_frame_count && dm_nvn_frame_count() > 0)) continue;
+        { static int said; if (!said++) LOG("[cheats] running: %d switched on (%s)", atomic_load(&g_enabled), hn ? "the game's heap is open" : "the game drew its first frame; it sets no heap"); }
         if (dm_ldn_in_session()) { if (!paused++) LOG("[cheats] paused: local play has a session"); continue; }
         if (paused) { paused = 0; LOG("[cheats] running again"); }
         pthread_mutex_lock(&g_mu);
