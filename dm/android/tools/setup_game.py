@@ -895,6 +895,9 @@ def trinity_index(a, roots, log):
         if i < n and hashes[i] == h and (i + 1 >= n or hashes[i + 1] != h + 1):
             struct.pack_into('<Q', fd, st + 8 * i, h + 1); moved += 1
     os.makedirs(os.path.join(idx, 'romfs', 'arc')); open(os.path.join(idx, 'romfs', 'arc', 'data.trpfd'), 'wb').write(fd)
+    # the mods it was made for, one a line ("." = mods/romfs itself): android_main.c mods_romfs uses the index only while the same mods load
+    mods = os.path.realpath(os.path.join(a.out, 'mods'))
+    open(os.path.join(idx, 'roots.txt'), 'w').write(''.join(('.' if os.path.realpath(os.path.dirname(r)) == mods else os.path.basename(os.path.dirname(r))) + '\n' for r in roots))
     log.write(f'trinity index: {moved} of {len(rels)} mod file(s) taken out of the pack (the rest are new files)\n')
 
 def mod_shaders(a):

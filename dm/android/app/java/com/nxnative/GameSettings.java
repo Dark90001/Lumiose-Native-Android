@@ -182,11 +182,11 @@ final class GameSettings {
         File[] ms = new File(dir(c), "mods").listFiles(); if (ms == null) return false;
         for (File m : ms) {
             String nm = m.getName(); if (nm.startsWith("-") || nm.startsWith(".") || !m.isDirectory()) continue;
-            long[] s = new long[2]; texWalk(new File(m, "romfs"), false, s, 0);
-            if (s[0] >= (100L << 20) && s[1] * 4 >= s[0] * 3) return true;
+            if (texturePack(new File(m, "romfs"))) return true;
         }
         return false;
     }
+    static boolean texturePack(File romfs) { long[] s = new long[2]; texWalk(romfs, false, s, 0); return s[0] >= (100L << 20) && s[1] * 4 >= s[0] * 3; }
     private static void texWalk(File d, boolean inTex, long[] s, int depth) {
         File[] fs = depth > 16 ? null : d.listFiles(); if (fs == null) return;
         for (File f : fs) {

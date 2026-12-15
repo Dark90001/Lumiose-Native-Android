@@ -620,6 +620,8 @@ static void window_rate(ANativeWindow *w) {
 // order of <mods>/order.txt (the in-game menu's: one name a line, first wins), then by name; a mod's exefs/*.pchtxt code patches are found by the loader (loader.c
 // pchtxt_dir). A mod folder named with a leading "-" or "." is switched off
 static char g_roots[8192]; static size_t g_roots_len; static int g_roots_n;
+static char g_root_names[4096] = "|";   // the mods whose RomFS loads, "|name|" each ("." = mods/romfs): checked against the Trinity index's roots.txt
+static void root_name(const char *nm) { if (strlen(g_root_names) + strlen(nm) + 2 < sizeof g_root_names) { strcat(g_root_names, nm); strcat(g_root_names, "|"); } }
 // HD texture packs (DM_HD_TEXTURES: "" Auto = the phone profile's DM_AUTO_HD, "on", "off"; the menu's Display → HD textures): a mod whose RomFS is mostly textures,
 //   100 MB or more with at least 3/4 of its bytes under a path naming "texture" (retexture mods such as the HD mod for Sword and Shield), is left out on a phone that
 //   should not carry it, as if switched off: more texture memory and slower area loads would cost a weaker phone its 30 fps
@@ -650,20 +652,30 @@ static void mod_root(const char *mods, const char *nm) {
       const char *why; if (!hd_textures_on(&why) && texture_pack(d)) {
           if (strlen(skipped) + strlen(key) < sizeof skipped) strcat(skipped, key);
           fprintf(stderr, "boot: mod %s: an HD texture pack, left out (%s)\n", nm, why); return; } }
-    g_roots_len += snprintf(g_roots + g_roots_len, sizeof g_roots - g_roots_len, "%s%s", g_roots_len ? ":" : "", d); g_roots_n++;
+    g_roots_len += snprintf(g_roots + g_roots_len, sizeof g_roots - g_roots_len, "%s%s", g_roots_len ? ":" : "", d); g_roots_n++; root_name(nm);
     fprintf(stderr, "boot: mod %s: RomFS files (load order %d)\n", nm, g_roots_n);
 }
 static void mods_romfs(const char *mods) {
     if (getenv("DM_ROMFS_OVERLAY")) return;   // env.txt chose
     struct stat st; char d[1200];
-    // Trinity games: the pack index with the mods' paths taken out (setup_game.py trinity_index), first, so it is the arc/data.trpfd the game reads
-    snprintf(d, sizeof d, "%s/.trinity_index/romfs", mods); if (!stat(d, &st) && S_ISDIR(st.st_mode)) { g_roots_len += snprintf(g_roots, sizeof g_roots, "%s", d); g_roots_n++; }
-    snprintf(d, sizeof d, "%s/romfs", mods); if (!stat(d, &st) && S_ISDIR(st.st_mode)) { g_roots_len += snprintf(g_roots + g_roots_len, sizeof g_roots - g_roots_len, "%s%s", g_roots_len ? ":" : "", d); g_roots_n++; }
+    snprintf(d, sizeof d, "%s/romfs", mods); if (!stat(d, &st) && S_ISDIR(st.st_mode)) { g_roots_len += snprintf(g_roots + g_roots_len, sizeof g_roots - g_roots_len, "%s%s", g_roots_len ? ":" : "", d); g_roots_n++; root_name("."); }
     snprintf(d, sizeof d, "%s/order.txt", mods); FILE *f = fopen(d, "r");
     if (f) { char ln[512]; while (fgets(ln, sizeof ln, f)) { ln[strcspn(ln, "\r\n")] = 0; if (*ln) mod_root(mods, ln); } fclose(f); }
     struct dirent **ents = NULL; int n = scandir(mods, &ents, NULL, alphasort);
     for (int k = 0; k < n; k++) { mod_root(mods, ents[k]->d_name); free(ents[k]); }
     free(ents);
+    // Trinity games: the pack index with the mods' paths taken out (setup_game.py trinity_index), first, so it is the arc/data.trpfd the game reads; only for the mods
+    //   it was made for (its roots.txt; none: an index from before it, used as then): made for other mods, it would send the game to loose files that do not load
+    //   (an HD texture pack left out here, mod_root) or leave a loaded mod's files under the pack's
+    snprintf(d, sizeof d, "%s/.trinity_index/romfs", mods);
+    if (!stat(d, &st) && S_ISDIR(st.st_mode)) {
+        char rp[1200], ln[300]; snprintf(rp, sizeof rp, "%s/.trinity_index/roots.txt", mods); FILE *r = fopen(rp, "r"); int same = 1, listed = 0;
+        if (r) { while (fgets(ln, sizeof ln, r)) { ln[strcspn(ln, "\r\n")] = 0; if (!*ln) continue; listed++; char key[310]; snprintf(key, sizeof key, "|%s|", ln); if (!strstr(g_root_names, key)) same = 0; } fclose(r);
+                 int now = 0; for (const char *q = g_root_names + 1; *q; q++) if (*q == '|') now++; if (listed != now) same = 0; }
+        size_t dl = strlen(d);
+        if (!same) fprintf(stderr, "boot: [RED] mods: the Trinity index was made for other mods (%d listed, loading %s): left out, so the game's own files are read; the setup screen makes it again\n", listed, g_root_names);
+        else if (g_roots_len + dl + 1 < sizeof g_roots) { memmove(g_roots + dl + (g_roots_len ? 1 : 0), g_roots, g_roots_len + 1); memcpy(g_roots, d, dl); if (g_roots_len) g_roots[dl] = ':'; g_roots_len += dl + (g_roots_len ? 1 : 0); g_roots_n++; }
+    }
     if (g_roots_n) { setenv("DM_ROMFS_OVERLAY", g_roots, 1); fprintf(stderr, "boot: %d RomFS mod folder(s)\n", g_roots_n); }
 }
 #include "env_file.h"   // env_file(): KEY=VALUE files, each key set only when not set (env.txt, driver-check.env; tests/t_safe_start.c)

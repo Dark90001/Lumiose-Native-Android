@@ -311,7 +311,7 @@ public final class GameMenu {
         // HD textures: the player's own retexture mods (Mods), on Auto only on phones with the memory for them (GameSettings.profile, android_main.c mod_root);
         //   offered once such a mod is in the mods folder
         if (GameSettings.hasTexturePack(a)) {
-            boolean hdAuto = GameSettings.profile(a)[8].equals("on");
+            boolean hdAuto = GameSettings.profile(a)[9].equals("on");
             choice(a, "DM_HD_TEXTURES", t(a, "HD textures"), new String[][] {
                 { "", t(a, "Auto"), hdAuto ? t(a, "Auto: on for this phone") : t(a, "Auto: off for this phone (HD texture mods need 12 GB of memory)") },
                 { "on", t(a, "On"), t(a, "On: your HD texture mods load (more memory, slower area loads)") },

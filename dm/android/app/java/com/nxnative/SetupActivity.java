@@ -153,13 +153,13 @@ public final class SetupActivity extends Activity {
         if (ready()) setupShortcut();
         if (ready() && !asked && !running && notices()) asked = true;   // the last run crashed starting its graphics: this screen offers a driver instead of starting the game
         // the last run crashed (Android's record of it, ApplicationExitInfo): offered once, a debug report for a GitHub issue (DebugBundle); Play goes on as a start would
-        if (ready() && !asked && !running && DebugBundle.offerAfterCrash(this, () -> { if (pendingWork(gameDir())) startCaptures(); else startGame(); })) asked = true;
+        if (ready() && !asked && !running && DebugBundle.offerAfterCrash(this, () -> { if (pendingWork(this, gameDir())) startCaptures(); else startGame(); })) asked = true;
         // both of the Mali white-screen fixes were white on this phone's own driver (the engine's check, MaliLadder): PanVK offered once, before the game starts
         if (ready() && !asked && !running && MaliLadder.offer(this, this::startGame, () -> pick(PICK_DRIVER, false))) asked = true;
         // more than one player (Profiles): this screen waits on Play, naming the player, so whoever is about to play can change it (the launcher names the player itself)
         boolean whoPlays = ready() && !asked && !running && Profiles.list(GameSettings.root(this)).size() > 1 && !getIntent().getBooleanExtra("from_launcher", false);
         if (whoPlays) asked = true;
-        if (ready() && !asked && !running) { gameIcon(); if (!pendingWork(gameDir())) { startGame(); return; } }
+        if (ready() && !asked && !running) { gameIcon(); if (!pendingWork(this, gameDir())) { startGame(); return; } }
         setupScreen(official);
         if (whoPlays) status.setText(T.t(this, "Playing as %s. Tap Play, or change the player below.", Profiles.currentName(GameSettings.root(this))));
         if (getIntent().getBooleanExtra("from_app", false)) startSetupFromApp();   // am start ... --ez setup true --ez from_app true: set up (again) from the installed app, over adb
@@ -229,7 +229,7 @@ public final class SetupActivity extends Activity {
             .setMessage(T.t(this, "There isn't room for a copy of your game files. The setup can move your RomFS and DLC folders into the app instead: nothing is copied, but they leave the folder you chose, and uninstalling the app deletes them. If the setup fails, they are moved back."))
             .setPositiveButton(T.t(this, "Move them"), (d, w) -> startSetup(true)).setNegativeButton(T.t(this, "Cancel"), null).show());
         ((LinearLayout.LayoutParams) moveBtn.getLayoutParams()).topMargin = px(8); moveBtn.setVisibility(android.view.View.GONE);
-        play = pill(root, T.t(this, "Play"), acc, 0xFFFFFFFF, v -> { if (pendingWork(gameDir())) startCaptures(); else startGame(); }); play.setTextSize(18);   // (as a start would: shaders captured last time first)
+        play = pill(root, T.t(this, "Play"), acc, 0xFFFFFFFF, v -> { if (pendingWork(this, gameDir())) startCaptures(); else startGame(); }); play.setTextSize(18);   // (as a start would: shaders captured last time first)
         ((LinearLayout.LayoutParams) play.getLayoutParams()).topMargin = px(16);
         // the rest
         more = new LinearLayout(this); more.setOrientation(LinearLayout.VERTICAL); root.addView(more, new LinearLayout.LayoutParams(-1, -2));
@@ -792,7 +792,7 @@ public final class SetupActivity extends Activity {
     // a setup step's name (setup_game.py STEP lines) in the player's language: a number in it ("translate 2 shaders") is the %s of one translation
     private String step(String s) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(s); return m.find() ? T.t(this, s.replaceFirst("\\d+", "%s"), m.group()) : T.t(this, s); }
     // work before the game starts: shaders captured last time, or mods switched on or changed since their shaders were last read (GameActivity asks too)
-    static boolean pendingWork(File gameDir) { return !pendingCaptures(gameDir).isEmpty() || modShaderState(gameDir) != null || texPrefillPending(gameDir); }
+    static boolean pendingWork(Context c, File gameDir) { return !pendingCaptures(gameDir).isEmpty() || modShaderState(c, gameDir) != null || texPrefillPending(gameDir); }
     // the textures for a GPU without BC not converted yet (startTexPrefill): a game set up before this step came in gets it at its next start, as a new one does in setup
     static boolean texPrefillPending(File gameDir) {
         if (!new File(gameDir, "ready").exists()) return false;
@@ -812,10 +812,15 @@ public final class SetupActivity extends Activity {
     }
     // the RomFS folders of the mods that are on (as android_main.c mods_romfs picks them) and a fingerprint of their files; null when nothing changed since the
     // last read (mod_shaders_done holds the fingerprint then) or no mod has RomFS files
-    static String[] modShaderState(File gameDir) {
+    //   An HD texture pack the engine leaves out (HD textures off, or Auto off on this phone: android_main.c mod_root) is left out here too: Scarlet / Violet / Z-A's
+    //   Trinity index (setup_game.py trinity_index) made with it pointed the pack's textures at loose files the game then did not have
+    static String[] modShaderState(Context c, File gameDir) {
         File mods = new File(gameDir, "mods"); List<String> roots = new ArrayList<>(); File top = new File(mods, "romfs"); if (top.isDirectory()) roots.add(top.getPath());
+        Boolean hd = null;
         String[] names = mods.list(); if (names != null) { Arrays.sort(names);
-            for (String n : names) { File r = new File(new File(mods, n), "romfs"); if (!n.startsWith(".") && !n.startsWith("-") && !n.equals("romfs") && r.isDirectory()) roots.add(r.getPath()); } }
+            for (String n : names) { File r = new File(new File(mods, n), "romfs"); if (n.startsWith(".") || n.startsWith("-") || n.equals("romfs") || !r.isDirectory()) continue;
+                if (GameSettings.texturePack(r)) { if (hd == null) { String e = envOf(gameDir, "DM_HD_TEXTURES"); if (e.isEmpty()) e = GameSettings.profile(c)[9]; hd = !e.equals("off"); } if (!hd) continue; }
+                roots.add(r.getPath()); } }
         long[] fp = { 1469598103934665603L };
         for (String r : roots) fingerprint(new File(r), r.length(), fp);
         String sig = roots.isEmpty() ? "" : Long.toHexString(fp[0]) + " " + String.join(":", roots), done = "";
@@ -830,7 +835,7 @@ public final class SetupActivity extends Activity {
             String s = f.getPath().substring(cut) + "|" + f.length() + "|" + f.lastModified(); for (int i = 0; i < s.length(); i++) fp[0] = (fp[0] ^ s.charAt(i)) * 1099511628211L; }
     }
     private void startModShaders() {
-        String[] st = modShaderState(gameDir()); if (st == null) { startFlatNormals(); return; }
+        String[] st = modShaderState(this, gameDir()); if (st == null) { startFlatNormals(); return; }
         bar.setMax(300); bar.setProgress(0); status.setText(T.t(this, "Reading the shaders of your mods..."));
         runSetup(new ArrayList<>(Arrays.asList("--mod-shaders", st[0])), err -> {
             try (FileWriter w = new FileWriter(new File(gameDir(), "mod_shaders_done"))) { w.write(st[1] + "\n"); } catch (IOException e) { }   // (also after a failure: not tried again each start)
