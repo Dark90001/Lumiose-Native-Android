@@ -47,6 +47,8 @@ Full notes for each version are on the [releases page](https://github.com/simipo
 
 ## Reporting problems
 
+Something not working? Start with the [troubleshooting guide](docs/TROUBLESHOOTING.md): fixes by phone type (Adreno, Mali, Xclipse, PowerVR).
+
 Open an [issue](https://github.com/simipoB/Lumiose-Native-Android/issues/new/choose) with your phone model, GPU, app version and a debug report (☰ → Bug reports → Make a debug report). **Never attach game files, keys or firmware.**
 
 ## Building
