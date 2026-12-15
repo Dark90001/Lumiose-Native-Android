@@ -753,7 +753,7 @@ def tex_prefill(a, log=None, announce=None):
     except FileNotFoundError: pass
     free = shutil.disk_usage(cache).free >> 20
     if free < 4096: log.write(f'textures: {free} MB free, not enough to keep them converted\n'); done('space'); return
-    trinity = PROFILE.get('shader_oodle', 'off') == 'on'
+    trinity = os.path.isfile(os.path.join(a.out, 'RomFS', 'arc', 'data.trpfs'))   # (Scarlet / Violet / Z-A's one archive; Legends: Arceus has Oodle too, but in .gfpak packs)
     # (Scarlet / Violet's whole set is about twice the 8 GB cap: a phone without BC, Mali or Xclipse, is mid or low tier and never loads the top level of a texture
     #   1024 or more on a side (DM_NR_TEX_LOD, quality_tier.h), so that level is left to be converted when a top-tier phone loads it, and kept on disk then)
     # the cap: 12 GB where 32 GB or more are free (Scarlet's set with its arrays came to more than 8 GB on a phone), else 8 GB leaving 3 GB free; DM_TEX_PREFILL_MB in
@@ -765,7 +765,7 @@ def tex_prefill(a, log=None, announce=None):
             if k == 'DM_TEX_PREFILL_MB' and v.isdigit() and int(v) >= 256: cap = min(int(v), free - 3072)
     except OSError: pass
     opts = ['--max-mb', str(cap)] + (['--top-skip', '1024'] if free < 12288 or trinity else [])
-    if PROFILE.get('shader_oodle', 'off') == 'on':   # (Trinity: Scarlet / Violet's packs are Oodle-compressed; the game's own decoder unpacks them for the tool)
+    if trinity:   # (Trinity: Scarlet / Violet / Z-A's packs are Oodle-compressed; the game's own decoder unpacks them for the tool)
         dmo = os.path.join(a.bin, 'dmoodle')
         if not os.path.isfile(dmo): log.write('textures: no dmoodle in this app build\n'); done('notool'); return
         cmd = [sys.executable, os.path.join(DM, 'android/tools/tex_prefill_trinity.py'), '--romfs', os.path.join(a.out, 'RomFS'), '--tool', tool, '--oodle', dmo,
