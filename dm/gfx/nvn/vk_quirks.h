@@ -97,7 +97,8 @@ enum {
     Q_PCACHE_GAPS_OFF,   // a pipeline with a colour gap made without the pipeline cache: PowerVR's driver crashes on it
     Q_NO_EDS,            // draw state built into each pipeline: Qualcomm's Vulkan 1.1 drivers misread per-draw vertex strides, for a game whose profile says qc11_no_eds
                          //   (Arceus #34; Galar #209 reported the same)
-    Q_BC_GPU_OFF,        // BC textures converted on the CPU, not the GPU: PowerVR's compute results differ, objects purple (Arceus #32; every game)
+    Q_BC_GPU_OFF,        // BC textures converted on the CPU, not the GPU: PowerVR's compute results differ, objects purple (Arceus #32; every game); Arm's own
+                         //   Mali driver: its transcode runs at 0.3-0.6 MB/s and a level left to its first draw ran past the GPU's job timeout (device lost)
     Q_QUERY_LOD,         // textureQueryLod's level as clamp (LOD, 0, levels - 1): Arm's own driver gives floor (LOD) (dEQP texturequerylod, Mali-G615 MC6). New with the
                          //   driver probes (galar-driver-probes / arceus-vk10-validation), every game: the one rule here that 6e0e1dd did not have
     // the per-GPU tests 6e0e1dd still made at their sites (nvn_vk.c, hle_nvn.c, tf_selftest.h), moved here with the same rules
@@ -210,7 +211,11 @@ VKQ_UNUSED static int quirk_default(int q, const gpu_id *g) {
 #endif
     case Q_B10_STANDIN: case Q_MALI_WHITE_CHECK: return MALI_LIT_DEFAULT && (g->eng & ENG_MALI_LIT_STANDIN) && g->arm_rel != 0;
     // PowerVR, every game: BC textures converted on the CPU, not by the BC layer, and decoded, not transcoded (Tensor G5, Arceus #32: objects purple, meshes lavender)
-    case Q_BC_GPU_OFF: case Q_BC_DECODE: case Q_PCACHE_GAPS_OFF: case Q_POOL_MIRROR: return g->vendor == VEN_IMG;
+    case Q_BC_DECODE: case Q_PCACHE_GAPS_OFF: case Q_POOL_MIRROR: return g->vendor == VEN_IMG;
+    // BC textures on the CPU: PowerVR (above), and Arm's own Mali driver (2026-12-15, Xiaomi 14T Pro, Mali-G720 MC12 r44p1, Scarlet): the layer transcoded at
+    //   0.3-0.6 MB/s, 1207 textures were left to their first draw, and the frame that converted them hung the GPU (fence not signalled, device lost: a black screen
+    //   after the title on every start). The CPU converts ~4 MB/s on the upload worker there, 30 fps held. Not PanVK (arm_rel 0: it has BC)
+    case Q_BC_GPU_OFF: return g->vendor == VEN_IMG || g->arm_rel != 0;
     case Q_GPU_TIME_OFF: return g->vendor == VEN_ARM || g->vendor == VEN_IMG;
     case Q_HOST_IMPORT_OFF: case Q_CLEAR_BY_PASS: return g->vendor == VEN_SAMSUNG;
     case Q_DMAHEAP: return g->vendor == VEN_ARM || g->vendor == VEN_SAMSUNG;
@@ -232,7 +237,8 @@ VKQ_UNUSED static int quirk_default(int q, const gpu_id *g) {
 VKQ_UNUSED static int quirk_late(int q) {
     switch (q) {
     case Q_FLOAT_CONTROLS: case Q_CLAMP_ZERO: case Q_NAN_MINMAX: case Q_EXACT_MATH: case Q_INIT_LOCALS: case Q_QUERY_LOD: case Q_TF_CHECK: case Q_TF_SELFTEST:
-    case Q_VIEW_QUARANTINE: case Q_TEX_HALF_UNSAFE: case Q_B10_STANDIN: case Q_MALI_WHITE_CHECK: case Q_NVN_ASYNC: case Q_FRAME_HOLD: case Q_LINEAR_WB_STAGED: return 1;
+    case Q_VIEW_QUARANTINE: case Q_TEX_HALF_UNSAFE: case Q_B10_STANDIN: case Q_MALI_WHITE_CHECK: case Q_NVN_ASYNC: case Q_FRAME_HOLD: case Q_LINEAR_WB_STAGED:
+    case Q_BC_GPU_OFF: return 1;
     }
     return 0;
 }

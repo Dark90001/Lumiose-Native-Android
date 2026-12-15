@@ -342,6 +342,7 @@ VkPipeline nr_cpso_get(nr_prog *p);
 // Captures as points (nr_tfp.c): on drivers without working vertex shader stores (Arm's own Mali driver). tf_draw / gr_vk_tf_draw: nr_tfp_fit → nr_tfp_key →
 //   the pipeline → nr_tfp_begin (targets, pass, viewport) → bind, push { first, rows }, draw → nr_tfp_end (pass end, compute copy into the capture buffers)
 int nr_tfp_on(void);
+int nr_arm_own_driver(void);   // Arm's own Mali driver (not PanVK): nr_tfp.c
 // Captures as compute (nr_tfc.c), on every GPU: the capture variant as a compute shader (spv_tf_compute) fetching the vertex inputs from the vertex streams bound as
 //   storage buffers NR_TFC_VB + slot. tf_draw / gr_vk_tf_draw: nr_tfc_on → nr_prog_of_vs → nr_tfc_prep (the fetch list from the capture's pipeline key) → nr_tfc_pso →
 //   bind, the capture buffers + nr_tfc_vb per slot, push { first, base[4], count, base_instance, vbase[4] } (pcst, 64 bytes), dispatch of NR_TFC_LOCAL-wide groups

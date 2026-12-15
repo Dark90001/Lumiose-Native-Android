@@ -329,6 +329,9 @@ static void bc_layer_setup(void) {
     if (N.has_bc || (e && !strcmp(e, "0"))) return;
     if (ve && *ve && !atoi(ve)) { NLOG("BC layer: off (DM_VK_BC_GPU=0%s): BC textures converted on the CPU", getenv("DM_SAFE_START_LEVEL") ? ", a safe start" : ""); return; }   // (the older engine's switch: safe_start.h level 3)
     if (N.props.apiVersion < VK_API_VERSION_1_1) { NLOG("BC layer: not on Vulkan 1.0: BC textures converted on the CPU"); return; }
+    // Arm's own Mali driver: on the CPU unless DM_NR_BC_GPU=1 (vk_quirks.h Q_BC_GPU_OFF: the layer's transcode ran at 0.3-0.6 MB/s on a Mali-G720 r44p1, and the frame
+    //   converting the textures left to their first draw hung the GPU: device lost, a black screen after Scarlet's title)
+    if (nr_arm_own_driver() && !(e && !strcmp(e, "1"))) { NLOG("BC layer: off on Arm's own Mali driver: BC textures converted on the CPU (DM_NR_BC_GPU=1 turns it on)"); return; }
     char mk[1200] = ""; const char *pc = getenv("DM_VK_PCACHE"); const char *sl = pc ? strrchr(pc, '/') : NULL;
     { char b[64]; if (sl) snprintf(mk, sizeof mk, "%.*s/%s.mark", (int)(sl - pc), pc, vkdrv_mark(b, sizeof b, "nr_bc_gpu_setup")); }   // (one per driver kind: vk_driver_open.h)
     if (*mk && !(e && !strcmp(e, "1"))) { FILE *f = fopen(mk, "r"); if (f) { fclose(f); NLOG("[RED] BC layer: the driver crashed setting it up at an earlier start: BC textures converted on the CPU (DM_NR_BC_GPU=1 tries again)"); return; } }

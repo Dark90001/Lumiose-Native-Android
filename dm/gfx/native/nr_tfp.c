@@ -32,6 +32,7 @@ static int arm_own_driver(void) {
     }
     return !strstr(N.props.deviceName, "Panfrost") && !strstr(N.props.deviceName, "PanVK");   // (PanVK names its devices so)
 }
+int nr_arm_own_driver(void) { return arm_own_driver(); }
 int nr_tfp_on(void) {
     if (g_on >= 0) return g_on;
     const char *e = getenv("DM_NR_TF_POINTS"); int arm = arm_own_driver();

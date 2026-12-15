@@ -829,7 +829,7 @@ static void mtl_init_(void) {
         const char *be = getenv("DM_VK_BC_GPU");
         int pvr_off = quirk_note(Q_BC_GPU_OFF, quirk_default(Q_BC_GPU_OFF, &g_gpuid) && !(be && atoi(be) > 0), vkq_env_src("DM_VK_BC_GPU"));
         if (mark_file(drv_mark("bc_gpu_crashed"), "", 0) && !vkq_env_player("DM_VK_BC_GPU")) VLOG("[RED] BC layer: the driver crashed setting it up at an earlier start: BC textures converted on the CPU (DM_VK_BC_GPU=1 in env.txt tries again)");
-        else if (pvr_off) VLOG("BC layer: off on PowerVR (BC textures converted on the CPU; DM_VK_BC_GPU=1 turns it on)");
+        else if (pvr_off) VLOG("BC layer: off on %s (BC textures converted on the CPU; DM_VK_BC_GPU=1 turns it on)", g_gpuid.vendor == VEN_IMG ? "PowerVR" : "Arm's own Mali driver");
         else {
             mark_file(drv_mark("bc_gpu_crashed"), "setting up the BC layer (its shaders built and checked on this GPU); if this file is still here the driver crashed doing so, and later starts convert on the CPU\n", 1);
             bc_gpu_info bi = { g_dev, g_q, g_qf, vkGetDeviceProcAddr, &g_memp, vk_logf }; g_bcgpu = bc_gpu_init(&bi) ? 7 : 0;
