@@ -798,7 +798,9 @@ public final class SetupActivity extends Activity {
         if (!new File(gameDir, "ready").exists()) return false;
         String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER : "";
         boolean noBcTest = "1".equals(envOf(gameDir, "DM_VK_NO_BC")) || !envOf(gameDir, "DM_NR_NO_BC").isEmpty();   // (testing the path of GPUs without BC on a Snapdragon)
-        if (("QTI".equalsIgnoreCase(soc) && !noBcTest) || "0".equals(envOf(gameDir, "DM_TEX_PREFILL"))) return false;
+        if ("QTI".equalsIgnoreCase(soc) && !noBcTest) {   // (a Snapdragon samples BC itself: a pack left from a test or another phone's folder is never read, its room given back)
+            File c = new File(gameDir, "texcache"); new File(c, "prefill.pak").delete(); new File(c, "prefill.done").delete(); return false; }
+        if ("0".equals(envOf(gameDir, "DM_TEX_PREFILL"))) return false;
         String was = "";
         try (BufferedReader r = new BufferedReader(new FileReader(new File(new File(gameDir, "texcache"), "prefill.done")))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
         return !was.equals(TEX_PREFILL_VERSION);
