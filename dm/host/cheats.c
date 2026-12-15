@@ -28,6 +28,7 @@
 void dm_guest_regions(uint64_t *as, uint64_t *as_n, uint64_t *heap, uint64_t *heap_n, uint64_t *alias, uint64_t *alias_n);   // hle_svc.c
 uint64_t dm_input_held(void);   // hle_hid.c
 int dm_ldn_in_session(void);    // hle_ldn.c
+uint64_t dm_nvn_frame_count(void) __attribute__((weak));   // (frames presented; weak: the host tests have none)
 
 #define MAX_CHEATS 512
 #define MAX_OPS 4096
@@ -322,7 +323,10 @@ static void *cheat_thread(void *arg) {
     for (;;) {
         struct timespec ts = { 0, 1000000000L / 12 }; nanosleep(&ts, NULL);
         if (!atomic_load(&g_enabled)) continue;   // (master codes alone set nothing up worth running)
-        uint64_t as, asn, h, hn, al, aln; dm_guest_regions(&as, &asn, &h, &hn, &al, &aln); if (!hn) continue;   // (the game has not opened its heap yet)
+        // the game is up: its heap is open (SetHeapSize), or it has drawn a frame. Scarlet / Violet and Z-A never set a heap (their memory is mapped into the
+        //   alias region), so waiting for one alone ran no cheat of theirs at all, while the menu showed them on (12-15, Scarlet 4.0.0 on a Galaxy S25+)
+        uint64_t as, asn, h, hn, al, aln; dm_guest_regions(&as, &asn, &h, &hn, &al, &aln);
+        if (!hn && !(dm_nvn_frame_count && dm_nvn_frame_count() > 0)) continue;
         if (dm_ldn_in_session()) { if (!paused++) LOG("[cheats] paused: local play has a session"); continue; }
         if (paused) { paused = 0; LOG("[cheats] running again"); }
         pthread_mutex_lock(&g_mu);
