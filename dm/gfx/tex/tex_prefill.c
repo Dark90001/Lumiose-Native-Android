@@ -1,7 +1,7 @@
 // tex_prefill: the game's BC textures converted once at setup, for GPUs without BC (Mali, Xclipse), into one pack the texture cache reads first (tex_cache.c
 // tex_pre_*). Without it each texture is converted when the game first loads it: on a Mali-G57 the GPU converter (bc_gpu.c) managed about 3 MB/s, so an area's
 // 7-13 MB of new textures stopped the picture for 2-6 s (a player's Scarlet log, paldea-33 l1.txt, 12-14).
-//   Every Sword / Shield pack (*.gfpak) under the RomFS is read, each BNTX texture's levels laid out linearly (nvn_deswizzle, as the engine does at upload), keyed
+//   Every Sword / Shield pack (*.gfpak) under the RomFS is read (and the loose .bntx, .ptcl and .arc files, which hold BNTX uncompressed), each BNTX texture's levels laid out linearly (nvn_deswizzle, as the engine does at upload), keyed
 //   as the engine keys them (tex_cache_key: the blocks, the kind, the size) and converted by the engine's own encoders (bc_transcode_image, the same output the GPU
 //   converter is checked against), each distinct level once. A texture whose file layout is not the one nvn_tex_layout gives is left out (the engine converts it
 //   at upload as before); so is anything other than a plain 2D texture.
@@ -42,7 +42,8 @@ static void walk(const char *d, int depth) {
     while ((e = readdir(dp))) {
         if (e->d_name[0] == '.') continue; snprintf(p, sizeof p, "%s/%s", d, e->d_name); if (stat(p, &st)) continue;
         if (S_ISDIR(st.st_mode)) { walk(p, depth + 1); continue; }
-        size_t n = strlen(e->d_name); if (n < 6 || strcmp(e->d_name + n - 6, ".gfpak")) continue;
+        size_t n = strlen(e->d_name); const char *x = strrchr(e->d_name, '.');   // (packs, and the files that hold BNTX as they are: loose .bntx, effects .ptcl, UI layouts .arc)
+        if (!x || (strcmp(x, ".gfpak") && strcmp(x, ".bntx") && strcmp(x, ".ptcl") && strcmp(x, ".arc"))) continue; (void)n;
         if (g_nfiles == g_cap_files) { g_cap_files = g_cap_files ? g_cap_files * 2 : 1024; g_files = realloc(g_files, sizeof *g_files * g_cap_files); }
         g_files[g_nfiles++] = strdup(p);
     }
@@ -162,6 +163,12 @@ static void one_pack(const char *path) {
                 data = buf;
             } else continue;
             if (!memcmp(data, "BNTX", 4)) one_bntx(data, usz, &scratch, &scap);
+        }
+    } else {   // a file holding BNTX uncompressed (a loose .bntx; an effect's VFXB .ptcl; a UI layout's SARC .arc): each one found on a 4-byte boundary, by its own size
+        for (size_t i = 0; i + 0x40 <= n && !atomic_load(&g_full);) {
+            const uint8_t *b = d + i; uint32_t fs;
+            if (memcmp(b, "BNTX", 4) || U16(b, 0xc) != 0xfeff || (fs = U32(b, 0x1c)) < 0x40 || fs > n - i) { i += 4; continue; }
+            one_bntx(b, fs, &scratch, &scap); i += (fs + 3) & ~(size_t)3;
         }
     }
     free(scratch); free(buf); munmap((void *)d, n);
