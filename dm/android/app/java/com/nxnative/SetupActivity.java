@@ -792,7 +792,21 @@ public final class SetupActivity extends Activity {
     // a setup step's name (setup_game.py STEP lines) in the player's language: a number in it ("translate 2 shaders") is the %s of one translation
     private String step(String s) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(s); return m.find() ? T.t(this, s.replaceFirst("\\d+", "%s"), m.group()) : T.t(this, s); }
     // work before the game starts: shaders captured last time, or mods switched on or changed since their shaders were last read (GameActivity asks too)
-    static boolean pendingWork(File gameDir) { return !pendingCaptures(gameDir).isEmpty() || modShaderState(gameDir) != null; }
+    static boolean pendingWork(File gameDir) { return !pendingCaptures(gameDir).isEmpty() || modShaderState(gameDir) != null || texPrefillPending(gameDir); }
+    // the textures for a GPU without BC not converted yet (startTexPrefill): a game set up before this step came in gets it at its next start, as a new one does in setup
+    static boolean texPrefillPending(File gameDir) {
+        if (!new File(gameDir, "ready").exists()) return false;
+        String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER : "";
+        boolean noBcTest = "1".equals(envOf(gameDir, "DM_VK_NO_BC")) || !envOf(gameDir, "DM_NR_NO_BC").isEmpty();   // (testing the path of GPUs without BC on a Snapdragon)
+        if (("QTI".equalsIgnoreCase(soc) && !noBcTest) || "0".equals(envOf(gameDir, "DM_TEX_PREFILL"))) return false;
+        String was = "";
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(new File(gameDir, "texcache"), "prefill.done")))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
+        return !was.equals("1");
+    }
+    static String envOf(File gameDir, String key) {
+        try (BufferedReader r = new BufferedReader(new FileReader(new File(gameDir, "env.txt")))) { String l; while ((l = r.readLine()) != null) if (l.startsWith(key + "=")) return l.substring(key.length() + 1); } catch (IOException e) { }
+        return "";
+    }
     // the RomFS folders of the mods that are on (as android_main.c mods_romfs picks them) and a fingerprint of their files; null when nothing changed since the
     // last read (mod_shaders_done holds the fingerprint then) or no mod has RomFS files
     static String[] modShaderState(File gameDir) {
@@ -835,11 +849,7 @@ public final class SetupActivity extends Activity {
     // new setup does it itself. Not on Snapdragon (Adreno samples BC itself: the tool would only say so), not with DM_TEX_PREFILL=0, not again once tried
     // (texcache/prefill.done, unless its version is older). A failure leaves the textures to be converted as they load, as before
     private void startTexPrefill() {
-        String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MANUFACTURER : "";
-        File mark = new File(new File(gameDir(), "texcache"), "prefill.done"); String was = "";
-        try (BufferedReader r = new BufferedReader(new FileReader(mark))) { String l = r.readLine(); if (l != null) was = l.split(" ")[0]; } catch (IOException e) { }
-        boolean noBcTest = "1".equals(GameSettings.get(this, "DM_VK_NO_BC")) || !GameSettings.get(this, "DM_NR_NO_BC").isEmpty();   // (testing the path of GPUs without BC on a Snapdragon)
-        if (("QTI".equalsIgnoreCase(soc) && !noBcTest) || "0".equals(GameSettings.get(this, "DM_TEX_PREFILL")) || was.equals("1")) { startGame(); return; }
+        if (!texPrefillPending(gameDir())) { startGame(); return; }
         bar.setMax(100); bar.setProgress(0); status.setText(T.t(this, "Converting the textures for this phone's graphics chip (once, a few minutes)..."));
         runSetup(new ArrayList<>(Arrays.asList("--tex-prefill")), err -> {
             if (err != null) Toast.makeText(this, T.t(this, "Could not convert the textures ahead (%s); the game converts them as they load.", err), Toast.LENGTH_LONG).show();

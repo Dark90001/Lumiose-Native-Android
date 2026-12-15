@@ -344,7 +344,10 @@ def main():
     if a.hires_only or a.hires_undo: return hires(a, undo=a.hires_undo)
     if a.mod_shaders is not None: return mod_shaders(a)
     if a.flat_normals: return flat_normals(a)
-    if a.tex_prefill: return tex_prefill(a)
+    if a.tex_prefill:
+        try: return tex_prefill(a)
+        except Exception as e:   # (marked as tried, or every start would run it again)
+            os.makedirs(os.path.join(a.out, 'texcache'), exist_ok=True); open(os.path.join(a.out, 'texcache', 'prefill.done'), 'w').write(f'{TEX_PREFILL_VERSION} failed {type(e).__name__}\n'); raise
     if a.games and not a.root: ap.error('--games needs --root')
     if a.captures:
         if a.live: live_yield()
@@ -744,7 +747,7 @@ def tex_prefill(a, log=None, announce=None):
     if own: os.makedirs(a.work, exist_ok=True); log = open(os.path.join(a.work, 'setup.log'), 'a', buffering=1)
     tool = os.path.join(a.bin, 'tex_prefill'); cache = os.path.join(a.out, 'texcache'); os.makedirs(cache, exist_ok=True)
     done = lambda what: open(os.path.join(cache, 'prefill.done'), 'w').write(f'{TEX_PREFILL_VERSION} {what}\n')
-    if not os.path.isfile(tool): log.write('textures: no tex_prefill in this app build\n'); return
+    if not os.path.isfile(tool): log.write('textures: no tex_prefill in this app build\n'); done('notool'); return   # (a marker each way: SetupActivity runs this step until there is one)
     pak = os.path.join(cache, 'prefill.pak')
     try: os.remove(pak)   # (an older pack: its room counts as free)
     except FileNotFoundError: pass
@@ -753,7 +756,7 @@ def tex_prefill(a, log=None, announce=None):
     opts = ['--max-mb', str(min(8192, free - 3072))] + (['--top-skip', '1024'] if free < 12288 else [])
     if PROFILE.get('shader_oodle', 'off') == 'on':   # (Trinity: Scarlet / Violet's packs are Oodle-compressed; the game's own decoder unpacks them for the tool)
         dmo = os.path.join(a.bin, 'dmoodle')
-        if not os.path.isfile(dmo): log.write('textures: no dmoodle in this app build\n'); return
+        if not os.path.isfile(dmo): log.write('textures: no dmoodle in this app build\n'); done('notool'); return
         cmd = [sys.executable, os.path.join(DM, 'android/tools/tex_prefill_trinity.py'), '--romfs', os.path.join(a.out, 'RomFS'), '--tool', tool, '--oodle', dmo,
                '--modules', os.path.join(a.out, 'patched'), '--out', pak, '--'] + opts
     else: cmd = [tool, '--romfs', os.path.join(a.out, 'RomFS'), '--out', pak, '--gpu-check'] + opts
