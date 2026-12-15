@@ -696,6 +696,10 @@ def main():
         except Exception as e: log.write(f'flat normals: {e}\n')
     try: tex_prefill(a, log, lambda: step(6, ' (textures)'))   # (a GPU without BC: the textures converted once; a failure leaves them to be converted as they load)
     except Exception as e: log.write(f'textures: {e}\n')
+    # a new shaders.pak holds none of the mods' shaders (and Scarlet / Violet / Z-A's RomFS/arc/data.trpfd may be new, under an old mods/.trinity_index): the mods'
+    #   step runs again at the next start (SetupActivity modShaderState compares its fingerprint with this file)
+    try: os.remove(os.path.join(a.out, 'mod_shaders_done'))
+    except FileNotFoundError: pass
     open(os.path.join(a.out, 'ready'), 'w').write(chain + '\n')
     try: os.remove(state)
     except FileNotFoundError: pass
