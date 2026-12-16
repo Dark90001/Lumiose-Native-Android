@@ -8,7 +8,7 @@
 # is written again with every pack in its place: the game's pack table has its offsets rising, and Z-A 2.0.2 aborts at start (operator new failing, main+0x1795880) when
 # the rebuilt packs are appended after the end instead (tested on the S25+ 12-09: in order it plays, appended it never reaches the title). arc/data.trpfd gets the rebuilt
 # packs' sizes. No file is decoded. The replaced Switch 1 packs are kept (arc/.hires_s2_undo, about 0.3 GB) so undo writes the archive back as it was, byte for byte.
-#   za_hires.py apply <Switch 1 RomFS (extracted; its archive is replaced)> <Switch 2 RomFS or its arc/data.trpfs> [hash list]
+#   za_hires.py apply <Switch 1 RomFS (extracted; its archive is replaced)> <Switch 2 Edition: its .nup, its RomFS or its arc/data.trpfs> [hash list]
 #   za_hires.py undo  <Switch 1 RomFS>
 #   za_hires.py build <Switch 1 RomFS> <Switch 2 RomFS> <hash list> <out dir>   (data.trpfs + data.trpfd, for pushing to a phone)
 # apply / undo write the new archive beside the old one, then swap it in: they need the archive's size free once more (Z-A: 5.4 GB) while they run.
@@ -76,10 +76,26 @@ def extents(d):
     to, offs, _ = table(d); s = sorted(offs)
     return {s[k]: (s[k + 1] if k + 1 < len(s) else to) for k in range(len(s))}
 
+S2_PROGRAM = 0x0400F43008C44001   # the Switch 2 Edition's program (its .nup's base package)
+
+def s2_archive(s2):
+    """The Switch 2 Edition's arc/data.trpfs, mapped: the file itself, its RomFS folder's, or the one inside its .nup (the format Switch 2 dumps come in,
+    dm/android/tools/nup_read.py). A .nup stores it raw, so it is read in place (a view of the mapped container): nothing is unpacked, no extra storage"""
+    if not s2.lower().endswith('.nup'): return mm(fs_path(s2)), fs_path(s2)
+    sys.path.insert(0, os.path.join(HERE, '../android/tools')); import nup_read
+    n = nup_read.Nup(s2); pid, k, _, _ = nup_read.scan(n)
+    if pid != S2_PROGRAM: sys.exit(f'{s2} holds program {pid:016X}, not the Switch 2 Edition of Legends: Z-A ({S2_PROGRAM:016X})')
+    arc = next((i for nm, isdir, i in n.children(nup_read.romfs_of(k)) if isdir and nm == b'arc'), None)
+    f = n.child(arc, b'data.trpfs') if arc is not None else None
+    if f is None: sys.exit(f'{s2}: its RomFS has no arc/data.trpfs')
+    _, size, _, eoff, esz, codec = n.files[f]
+    if codec != 0 or esz != size: sys.exit(f'{s2}: arc/data.trpfs is stored compressed (codec {codec}): unpack the .nup\'s RomFS and choose that folder instead')
+    return memoryview(n.mm)[eoff:eoff + size], f'{s2}:romfs/arc/data.trpfs'
+
 def s2_replacements(d1, s2, want):
     """{first file hash of a Switch 1 pack: the pack rebuilt with the Switch 2 entries of its listed files}, files swapped"""
-    d2 = mm(fs_path(s2))
-    if d2[:8] != b'ONEPACK\0': sys.exit(f'{fs_path(s2)}: not a Trinity archive')
+    d2, where = s2_archive(s2)
+    if bytes(d2[:8]) != b'ONEPACK\0': sys.exit(f'{where}: not a Trinity archive')
     _, offs2, _ = table(d2); e2 = {}
     for o in offs2:
         pr = fb_root(d2, o); a, c = fb_vec(d2, pr, 0)

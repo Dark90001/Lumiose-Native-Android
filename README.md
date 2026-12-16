@@ -6,12 +6,13 @@
 > **Early work in progress.** On a Galaxy S25+ (Snapdragon 8 Elite, Adreno 830) Legends: Z-A boots and reaches its first in-game screen ("You're ready to go!") with touch controls. **Gameplay past that point has not been tested yet**, and no other phone has run it. See [Known problems](#known-problems).
 
 > [!NOTE]
-> **No game files, code, shaders or keys are included.** You need the ExeFS and RomFS folders extracted from your own copy of the game, with update 2.0.2 applied.
+> **No game files, code, shaders or keys are included.** You need your own dump of the game (base game + update 2.0.2) and the `prod.keys` from your own Switch. Your Nintendo Switch 2 Edition dump (.nup) is optional: it adds that edition's sharper textures.
 
 ## Install
 
 1. Install `LumioseNative-v<version>.apk` from [Releases](https://github.com/simipoB/Lumiose-Native-Android/releases) (or [build it](#building)). The package is `com.nxnative.pokemonlegendsza`.
-2. Choose your **game files**: the **ExeFS** and **RomFS** folders you extracted from your game with **update 2.0.2 applied** (the folder holding both, or each in turn). Setup copies them into the app; with too little room it offers to move them instead.
+2. Choose your **game files**: the base game (`.nsp` or `.xci`), the **2.0.2 update** and any DLC, all at once. Optionally add your **Nintendo Switch 2 Edition** dump (`.nup`): its sharper textures go in with the setup (about 0.6 GB more). You can also add or remove them later on the setup screen.
+   Then choose your **keys**: `prod.keys` from your own Switch (and `title.keys` if your dump needs it). They stay in the app's private storage.
 3. **Set up the game.** Setup rewrites the game's code for the phone and translates its 28,603 shaders. This is the slow part (see [Known problems](#known-problems)).
 
 - Official releases are signed with `SHA-256: a5f49b44b6181758d82504f3beb0851c92093f454c792b49688728130673a070`, the same key as Galar Native, Arceus Native and Paldea Native. Any other build says "Unofficial build". An official update installs over the last one and keeps your setup and saves.

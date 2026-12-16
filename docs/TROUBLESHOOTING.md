@@ -31,8 +31,8 @@ In the game, ☰ → Display → **Performance overlay** shows your GPU's name a
 
 | Problem | What to try |
 | --- | --- |
-| Setup says the version is wrong | The app runs version **2.0.2** only. The base 1.0.0 is not supported. Choose the ExeFS and RomFS folders of the game with update 2.0.2 applied. |
-| Not enough space | Setup needs room for a copy of the game. Free some space, or let setup move the files into the app when it offers to. |
+| Setup says the version is wrong | The app runs version **2.0.2** only. The base 1.0.0 is not supported. Choose the base game and the 2.0.2 update file together (or a dump that already includes the update). |
+| Not enough space | Setup needs room for the unpacked game, about as much as your files, plus the shaders. Free some space, or delete files you copied into the app. |
 | Setup is very slow | Normal on many phones: shaders are prepared once, before you play. Keep the phone plugged in with the setup screen open. Don't switch apps for long. |
 | Setup stopped part-way | Open the app and run setup again. Your saves are kept. |
 | "Unofficial build" | You installed an APK from somewhere else. Official releases come only from this repository's Releases page and are signed with `a5f49b44…`. |
