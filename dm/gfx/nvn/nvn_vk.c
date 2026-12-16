@@ -203,6 +203,7 @@ static int g_clampzero; static _Atomic int g_clampzero_n;   // shaders get spv_c
 static int g_fmz; static _Atomic int g_fmz_n;   // shaders get spv_fmz (every multiply by 0 gives 0, as Maxwell's FMZ: DM_VK_FMZ=1, a test); how many it changed
 static unsigned g_exact; static _Atomic int g_exact_n;
 static int g_layer_loc = -1; static _Atomic int g_layer_n;   // gl_Layer as a flat varying at this location (spv_layer_varying; -1: off): Arm GPUs and GPUs without geometry shaders
+static int g_layer_cap; static uint32_t g_lsplit; static uint64_t g_lsplit_n;   // layered passes drawn this many layers at a time (0: in one; Arm's own driver: 8, spv_layer_bias); the group being drawn + 1 (0: none); draws split so
 static int g_qlod; static _Atomic int g_qlod_n;   // shaders get spv_query_lod (textureQueryLod's level clamped: mtl_init decides)
 static int g_initloc; static _Atomic int g_initloc_n;   // shaders get spv_init_locals (the translator's registers start at zero, as Mesa's compilers treat undefined values: mtl_init decides)   // shaders get spv_exact_math (Maxwell's log2 / exp2 / inversesqrt / sqrt / F2I at their edge cases: mtl_init decides)
 static int g_nanmm; static _Atomic int g_nanmm_n;           // shaders get spv_nan_minmax (min / max / saturate drop NaN as on Maxwell: mtl_init decides; 2: spv_nan_select too); how many it changed
@@ -817,6 +818,13 @@ static void mtl_init_(void) {
         uint32_t lim = g_props.limits.maxVertexOutputComponents < g_props.limits.maxFragmentInputComponents ? g_props.limits.maxVertexOutputComponents : g_props.limits.maxFragmentInputComponents;
         lim /= 4; if (lim > 32) lim = 32;
         if (on && lim >= 2) { g_layer_loc = (int)lim - 1; VLOG("gl_Layer in fragment shaders: passed as a flat varying at location %d (DM_VK_LAYER_VARYING=0: the built-in)", g_layer_loc); } }
+      // Arm's own driver (r44p1, Mali-G720) draws a layered pass's primitives into its first 8 layers and drops the rest (a standalone test, 12-15): the colour-grading
+      //   table's 32 slices, filled in one instanced draw, had slices 8-31 empty and every scene came out dark (Violet / Scarlet / Z-A). A draw whose shaders pick the
+      //   layer (spv_layer_bias) into a pass of more layers goes once a group of that many (lsplit_draw). Needs the layer as a varying (the fragment shader reads the
+      //   unshifted value there). DM_VK_LAYER_CAP=<n>: groups of n on any GPU, 0: in one draw
+      { const char *e = getenv("DM_VK_LAYER_CAP"); g_layer_cap = e && *e ? atoi(e) : g_arm_rel ? 8 : 0; if (g_layer_cap < 0) g_layer_cap = 0;
+        if (g_layer_cap && g_layer_loc < 0) { VLOG("[RED] layered passes: DM_VK_LAYER_CAP needs gl_Layer as a varying (DM_VK_LAYER_VARYING=0 is set): drawn in one"); g_layer_cap = 0; }
+        if (g_layer_cap) VLOG("layered passes: a draw that picks its layer is drawn %d layers at a time (Arm's own driver drops the layers past 8; DM_VK_LAYER_CAP=0: in one draw)", g_layer_cap); }
       if (!(g_feat_have & SPV_NEED_GEOM) || !(g_feat_have & SPV_NEED_TESS))
           VLOG("shader stages this device lacks: %s%s%s (programs with them are skipped)", g_feat_have & SPV_NEED_GEOM ? "" : "geometry", !(g_feat_have & SPV_NEED_GEOM) && !(g_feat_have & SPV_NEED_TESS) ? ", " : "", g_feat_have & SPV_NEED_TESS ? "" : "tessellation"); }
     // The BC layer's set-up builds and runs its shaders on this GPU: a start that dies there leaves the marker, and later starts on this driver convert on the CPU
@@ -3730,6 +3738,7 @@ typedef struct vshader {
     uint32_t *glcode; size_t nglw;              // vertex shaders under intbits_on: the GL-depth variant's SPIR-V (code / nw: the shader's own), for the intbits variants
     struct { uint32_t u, s; int gl; VkShaderModule mod; uint32_t nb; } ibv[8]; int nibv;   // the vertex modules with integer inputs bitcast (intbits_mod)
     uint8_t hasgl;                              // a GL-depth variant was made (glmod; it stays 1 while glmod is released: vs_gl)
+    uint8_t lbias;                              // its gl_Layer writes less specialization constant SPV_LAYER_BIAS_SPEC_ID (spv_layer_bias: a layered pass drawn in groups, lsplit_draw)
     _Atomic int rel; uint8_t relgl, nrel;       // modules released (shmod_release): mod (and glmod: relgl) made again from code / glcode by shmod_ensure; nrel: times
     _Atomic uint64_t used_ns;                   // the last pipeline built with it (shmod_release)
     uint64_t spv_hash;                          // FNV-1a of the main module's SPIR-V as handed to the driver (simdev t_vkdev: shader loading on one thread or many)
@@ -4010,7 +4019,8 @@ static vshader *shader_load(const uint8_t key[8], int st, const char *live) {
     if (g_layer_loc >= 0) { uint64_t im, om; spv_io_masks(code, ns / 4, &im, &om);
         if (((im | om) >> g_layer_loc) & 1) { size_t nw; uint32_t *c2 = spv_layer_varying(code, ns / 4, (uint32_t)g_layer_loc, &nw); if (c2) { free(c2); RED_ONCE(167, "shader %s: gl_Layer left as the built-in: the shader uses location %d itself", hex, g_layer_loc); } }
         else { size_t nw; uint32_t *c2 = spv_layer_varying(code, ns / 4, (uint32_t)g_layer_loc, &nw);
-            if (c2) { free(code); code = c2; ns = nw * 4; if (!atomic_fetch_add(&g_layer_n, 1)) VLOG("gl_Layer: shader %s is the first passing it as a varying", hex); } } }
+            if (c2) { free(code); code = c2; ns = nw * 4; if (!atomic_fetch_add(&g_layer_n, 1)) VLOG("gl_Layer: shader %s is the first passing it as a varying", hex);
+                if (g_layer_cap && spst != 4 && (c2 = spv_layer_bias(code, ns / 4, SPV_LAYER_BIAS_SPEC_ID, (uint32_t)g_layer_cap, &nw))) { free(code); code = c2; ns = nw * 4; s->lbias = 1; } } } }   // (layered passes in groups: lsplit_draw)
     if (st == 0 && glcode) {
         size_t nw;
         if (s->shift) spv_rebind(glcode, ngl / 4, s->shift);
@@ -4030,7 +4040,8 @@ static vshader *shader_load(const uint8_t key[8], int st, const char *live) {
         if (g_qlod && (c2 = spv_query_lod(glcode, ngl / 4, &nw))) { free(glcode); glcode = c2; ngl = nw * 4; }
         c2 = spv_init_outputs(glcode, ngl / 4, &nw); if (c2) { free(glcode); glcode = c2; ngl = nw * 4; }
         if (g_layer_loc >= 0) { uint64_t im, om; spv_io_masks(glcode, ngl / 4, &im, &om);
-            if (!(((im | om) >> g_layer_loc) & 1) && (c2 = spv_layer_varying(glcode, ngl / 4, (uint32_t)g_layer_loc, &nw))) { free(glcode); glcode = c2; ngl = nw * 4; } }
+            if (!(((im | om) >> g_layer_loc) & 1) && (c2 = spv_layer_varying(glcode, ngl / 4, (uint32_t)g_layer_loc, &nw))) { free(glcode); glcode = c2; ngl = nw * 4;
+                if (s->lbias && (c2 = spv_layer_bias(glcode, ngl / 4, SPV_LAYER_BIAS_SPEC_ID, (uint32_t)g_layer_cap, &nw))) { free(glcode); glcode = c2; ngl = nw * 4; } } }
         if (g_yflip && (c2 = spv_flip_y(glcode, ngl / 4, &nw))) { free(glcode); glcode = c2; ngl = nw * 4; }
         { spv_res gres[64]; int gnr = 0, gst; uint32_t gls[3]; if (spv_reflect(glcode, ngl / 4, gres, 64, &gnr, s->glin, 32, &s->nglin, &gst, gls)) s->nglin = 0; }
         if (!g_drawp) { nw = ngl / 4; glcode = dp_fix(s, glcode, &nw, hex); ngl = nw * 4; }
@@ -4546,8 +4557,10 @@ static VkImageView att_view(const tex_t *t, const view_t *v, int has_v, vtex **o
     //   table so, in one instanced draw; with slice 0 alone attached the other 31 stayed zero, tone mapping looked them up, and every 3D scene came out black
     static int flat = -1; if (flat < 0) flat = getenv("DM_VK_NO_LAYERED_3D") != NULL;   // DM_VK_NO_LAYERED_3D: slice 0 only, as before (to compare)
     if (x->is3d && flat) return view_get(x, VK_IMAGE_VIEW_TYPE_2D_ARRAY, f, lv, 1, 0, 1, SW_ID, x->aspect);
-    if (x->is3d) { uint32_t dz = x->d >> lv ? x->d >> lv : 1; if (ly >= dz) return VK_NULL_HANDLE; g_att_layers = dz - ly;
-        return view_get(x, VK_IMAGE_VIEW_TYPE_2D_ARRAY, f, lv, 1, ly, dz - ly, SW_ID, x->aspect); }
+    if (x->is3d) { uint32_t dz = x->d >> lv ? x->d >> lv : 1; if (ly >= dz) return VK_NULL_HANDLE; uint32_t nz = dz - ly;
+        if (g_lsplit) { uint32_t b = (g_lsplit - 1) * (uint32_t)g_layer_cap; if (b >= nz) return VK_NULL_HANDLE; ly += b; nz -= b; if (nz > (uint32_t)g_layer_cap) nz = (uint32_t)g_layer_cap; }   // (lsplit_draw: this group's slices)
+        g_att_layers = nz;
+        return view_get(x, VK_IMAGE_VIEW_TYPE_2D_ARRAY, f, lv, 1, ly, nz, SW_ID, x->aspect); }
     return view_get(x, VK_IMAGE_VIEW_TYPE_2D, f, lv, 1, ly, 1, SW_ID, x->aspect);
 }
 // DM_NVN_TEXDUMP=frame:path (as nvn_mtl.m): every colour render target that frame uses, saved once the frame is over as <path with %d = index * 100 + level> (PNG, clamped to [0,1])
@@ -4886,9 +4899,10 @@ static void outside_pass(void) { if (P.open) g_brk_other++; g_pass_last_by_rt = 
 typedef struct {
     void *sh[5]; uint32_t cfmt[8], dfmt, sfmt; uint32_t chmask; blend_st blend[8];
     struct { uint32_t fmt, off; uint8_t bind, used, inst, pad; uint32_t div; } attr[32];
-    uint8_t samples, a2c, poly, clamp, topo, logic_en, logic_op, blend_en, depth_zero, discard, ds_swap, tfpts, yflip, b10, pad[2];   // tfpts: a capture drawn as points into that many targets (tf_points.h); yflip: y negated in the vertex shader (g_yflip, upper-left origin)   // ds_swap: first half of an emulated dual-source blend (draw)
+    uint8_t samples, a2c, poly, clamp, topo, logic_en, logic_op, blend_en, depth_zero, discard, ds_swap, tfpts, yflip, b10, lgrp, pad[1];   // tfpts: a capture drawn as points into that many targets (tf_points.h); yflip: y negated in the vertex shader (g_yflip, upper-left origin)   // ds_swap: first half of an emulated dual-source blend (draw)
     // b10: colour targets that are R11G11B10F's RGBA16F stand-in (DM_VK_B10_AS_RGBA16; bit i: colour i, cfmt RGBA16F): no alpha written, the target's alpha read as 1.
     //   Only in memory: the lists on disk name such a target R11G11B10F with b10 0 (b10_key_disk / b10_key_here), as every phone records it without the test
+    // lgrp: a layered pass's group of layers this draw goes into (lsplit_draw): the shaders' layer less lgrp x g_layer_cap (spv_layer_bias)
 } pkey;
 static nvn_hmap g_pso = {.klen = sizeof(pkey)}, g_pso_fail = {.klen = sizeof(pkey)};
 // Without extended dynamic state (g_eds 0) the state the draws otherwise set per draw is part of the pipeline: cull mode, front face, exact topology, depth test / write /
@@ -5785,6 +5799,10 @@ static VkPipeline pso_make_(vprog *pr, pkey k, const sst *ss) {
     // the y flip (spv_flip_y): -1 for the upper-left origin, 1 otherwise; a module without the constant (capture variants) ignores the entry
     static const VkSpecializationMapEntry yfe = { SPV_FLIP_Y_SPEC_ID, 0, 4 }; const float yfv = k.yflip ? -1.0f : 1.0f; const VkSpecializationInfo yfi = { 1, &yfe, 4, &yfv };
     if (g_yflip) for (uint32_t i = 0; i < nst; i++) if (st[i].stage == VK_SHADER_STAGE_VERTEX_BIT) st[i].pSpecializationInfo = &yfi;
+    // a layered pass's group (lsplit_draw): the layer less the group's first (spv_layer_bias), with the y flip's entry where it was given
+    static const VkSpecializationMapEntry lbe[2] = { { SPV_LAYER_BIAS_SPEC_ID, 4, 4 }, { SPV_FLIP_Y_SPEC_ID, 0, 4 } };
+    struct { float y; int32_t lb; } lbd = { yfv, (int32_t)k.lgrp * g_layer_cap }; const VkSpecializationInfo lbi[2] = { { 1, lbe, sizeof lbd, &lbd }, { 2, lbe, sizeof lbd, &lbd } };
+    if (k.lgrp) for (uint32_t i = 0; i < nst; i++) if (st[i].stage != VK_SHADER_STAGE_FRAGMENT_BIT) st[i].pSpecializationInfo = &lbi[g_yflip && st[i].stage == VK_SHADER_STAGE_VERTEX_BIT];
     if (!g_f_clamp && rs.depthClampEnable) { rs.depthClampEnable = VK_FALSE; RED_ONCE(132, "depth clamp on a device without it: left off (geometry past the far plane is clipped)"); }
     if (!g_f_nonsolid && rs.polygonMode != VK_POLYGON_MODE_FILL) { rs.polygonMode = VK_POLYGON_MODE_FILL; RED_ONCE(133, "line / point fill on a device without fillModeNonSolid: filled"); }
     int logic_en = k.tfpts ? 0 : k.logic_en;
@@ -5865,7 +5883,7 @@ static VkPipeline pso_get(vprog *pr, VkPrimitiveTopology topo, uint32_t *vbm) {
     k.a2c = S.ms.a2c; k.poly = S.poly.mode == NVN_POLYGON_MODE_LINE ? 1 : S.poly.mode == NVN_POLYGON_MODE_POINT ? 2 : 0; k.clamp = (uint8_t)(S.depth_clamp && depth_clamp_here()); k.topo = (uint8_t)topo_class(topo);
     k.logic_en = S.color.logic_op != NVN_LOGIC_OP_COPY; k.logic_op = (uint8_t)S.color.logic_op; k.depth_zero = (uint8_t)atomic_load(&g_depth_zero); k.yflip = (uint8_t)(g_yflip && !atomic_load(&g_origin_ll)); k.discard = (uint8_t)!!S.rast_discard;
     if (P_tf && g_tf_pts > 0) { k.discard = 0; k.tfpts = (uint8_t)P.ncolor; }   // (a capture drawn as points: tf_points.h)
-    k.ds_swap = (uint8_t)g_ds_swap;
+    k.ds_swap = (uint8_t)g_ds_swap; k.lgrp = (uint8_t)(g_lsplit ? g_lsplit - 1 : 0);
     int nvin; const spv_input *vin = vs_inputs(vs, k.depth_zero, &nvin);   // (the inputs of the vertex module this pipeline gets)
     for (int i = 0; i < nvin; i++) {
         uint32_t loc = vin[i].location; if (loc >= 32) continue;
@@ -6452,7 +6470,22 @@ static void draw_body(const p_draw *dw, const p_draw_idx *di) {
     S.blend[0] = c; draw_one(dw, di);
     S.blend[0] = b;
 }
+// A draw whose shaders pick the layer (spv_layer_bias) into a pass of more than g_layer_cap layers (a 3D target, att_view): the pass ended, and the draw made once a
+//   group of g_layer_cap layers, each in a pass on that group's slices alone (loading, storing) with the shaders' layer less the group's first (pkey lgrp). Arm's
+//   own driver drops a layered draw's primitives past layer 8 (g_layer_cap). The next draw begins the whole pass again (loading). 1: drawn so
+static void draw_one(const p_draw *dw, const p_draw_idx *di);
+static int lsplit_draw(const p_draw *dw, const p_draw_idx *di) {
+    vprog *pr = prog_get(S.prog); int lb = 0; if (!pr) return 0;
+    for (int i = 0; i < 5; i++) if (i != 1 && pr->sh[i] && pr->sh[i]->lbias) lb = 1;
+    if (!lb || !pass_begin() || P.layers <= (uint32_t)g_layer_cap) return 0;   // (the pass draw_ would draw it in: begun here, its clears taken by its load ops)
+    uint32_t n = P.layers; pass_end();
+    for (uint32_t g = 0; g * (uint32_t)g_layer_cap < n; g++) { g_lsplit = g + 1; draw_one(dw, di); pass_end(); barrier_all(CB()); }   // (a barrier after each group: its slices stored before the next pass on the image loads; without, Arm's driver hung the GPU now and then, Lumiose 12-15)
+    g_lsplit = 0; g_lsplit_n++;
+    { static int said; if (!said++) VLOG("layered passes: a draw into %u layers (vertex %s) drawn %d layers at a time", n, pr->sh[0] ? pr->sh[0]->key : "-", g_layer_cap); }
+    return 1;
+}
 static void draw_one(const p_draw *dw, const p_draw_idx *di) {
+    if (g_layer_cap && !g_lsplit && S.prog && !S.rast_discard && lsplit_draw(dw, di)) return;
     if (atomic_load(&g_cap) == 2) { g_cap_draws++;
         if (g_cap_draws <= 3 && S.prog) { vprog *cp = prog_get(S.prog); if (cp && cp->sh[0]) cap_printf("  draw %d: vertex %s fragment %s\n", g_cap_draws, cp->sh[0]->key, cp->sh[1] ? cp->sh[1]->key : "-"); } }
     if (atomic_load(&g_cap) == 2 && g_cap_dp < 2) { draw_(dw, di, NULL); cap_draw_values(); return; }

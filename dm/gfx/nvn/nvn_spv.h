@@ -33,6 +33,9 @@ uint32_t *spv_init_outputs(const uint32_t *code, size_t words, size_t *out_words
 uint32_t *spv_layer_varying(const uint32_t *code, size_t words, uint32_t loc, size_t *out_words);   // gl_Layer as a flat varying at loc (GPUs without geometry shaders)
 uint32_t *spv_layer_out(const uint32_t *code, size_t words, uint32_t spec_id, size_t *out_words);   // a vertex shader that also writes gl_Layer = specialization constant spec_id (NULL: not a vertex shader, or it writes a layer already)
 uint32_t *spv_layer_varying(const uint32_t *code, size_t words, uint32_t loc, size_t *out_words);   // gl_Layer as a flat varying at loc (GPUs without geometry shaders)
+// gl_Layer writes made less specialization constant SPV_LAYER_BIAS_SPEC_ID (int, default 0): a layered pass drawn a group of layers at a time (Arm's own driver: 8 at most)
+#define SPV_LAYER_BIAS_SPEC_ID 0x4C42u
+uint32_t *spv_layer_bias(const uint32_t *code, size_t words, uint32_t spec_id, uint32_t cap, size_t *out_words);   // (cap: a vertex outside the group's layers clipped; 0 not)
 enum { PROBE_SAMPLES = 1, PROBE_INPUTS = 2, PROBE_DIV = 4, PROBE_OUTPUT = 8, PROBE_MUL = 16, PROBE_ADD = 32, PROBE_FMA = 64, NAN_FIX_OUT = 128, NAN_FIX_TEX = 256 };
 uint32_t *spv_probe(const uint32_t *code, size_t words, size_t *out_words, unsigned mask);   // diagnostic clamps in fragment shaders (DM_VK_PROBE)
 uint32_t *spv_swap_out01(const uint32_t *code, size_t words, size_t *out_words);   // fragment outputs at locations 0 and 1 swapped (dual-source blending emulated)

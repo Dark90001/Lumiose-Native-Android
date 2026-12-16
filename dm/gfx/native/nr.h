@@ -300,6 +300,7 @@ typedef struct nr_shader {
     spv_input glin[32]; int nglin;              // (the GL-depth variant's own inputs: their types decide the vertex formats when it is used, pso_make)
     uint32_t *vcode, *glcode; size_t vnw, glnw;   // vertex shaders: their code (and the GL-depth variant's), kept for the integer-read variants below
     struct { uint32_t um, sm; int gl, lay; uint64_t drop; VkShaderModule m; } vraw[16]; int nvraw;   // (lay: gl_Layer from SpecId NR_LAYER_SPEC, spv_layer_out)
+    uint8_t lbias;                              // (its gl_Layer writes less SpecId SPV_LAYER_BIAS_SPEC_ID: spv_layer_bias, a layered pass drawn in groups (nr_layer_cap))
     int8_t lay_ok;                              // (vertex shaders: 0 not asked yet, 1 the gl_Layer variant can be made, -1 not: nr_vs_layer_ok)   // (vertex variants: 8 / 16-bit integer formats under float inputs read as integers and bitcast, spv_vin_raw (Arm GPUs); outputs the fragment stage never reads dropped, spv_drop_outputs)
     VkShaderModule glmod;                       // vertex shaders on a GPU without VK_EXT_depth_clip_control (Mali): the translator's GL-depth variant (<key>.gl.spv, z remapped from [-w, w]), used for GL-depth draws
     VkShaderModule ptsmod;                      // and as points (spv_tf_points_variant, nr_tfp.c), where vertex shaders cannot store
@@ -343,6 +344,12 @@ VkPipeline nr_cpso_get(nr_prog *p);
 //   the pipeline → nr_tfp_begin (targets, pass, viewport) → bind, push { first, rows }, draw → nr_tfp_end (pass end, compute copy into the capture buffers)
 int nr_tfp_on(void);
 int nr_arm_own_driver(void);   // Arm's own Mali driver (not PanVK): nr_tfp.c
+// Layered passes in groups (nr_shader.c): Arm's own driver draws a layered pass's primitives into its first 8 layers only and drops the rest (12-15: the colour-
+//   grading table's slices 8-31 stayed empty, every scene dark). A draw whose shaders pick the layer (nr_shader lbias) into a pass of more layers than nr_layer_cap()
+//   is drawn once a group (nr_exec.c draw, gr_vk.c gr_vk_draw): g_nr_lsplit = group + 1 while it is, the attachments' views from the group's first layer (att_view)
+//   and the pipeline key's pad_[1] = 0x80 | group (the shaders' layer less group x nr_layer_cap(), a specialization constant). 0: in one draw
+int nr_layer_cap(void); extern uint32_t g_nr_lsplit;
+#define NR_LSPLIT_VIEW(lay, nl) do { if (g_nr_lsplit) { uint32_t b_ = (g_nr_lsplit - 1) * (uint32_t)nr_layer_cap(); if (b_ >= (nl)) return VK_NULL_HANDLE; (lay) += b_; (nl) -= b_; if ((nl) > (uint32_t)nr_layer_cap()) (nl) = (uint32_t)nr_layer_cap(); } } while (0)
 // Captures as compute (nr_tfc.c), on every GPU: the capture variant as a compute shader (spv_tf_compute) fetching the vertex inputs from the vertex streams bound as
 //   storage buffers NR_TFC_VB + slot. tf_draw / gr_vk_tf_draw: nr_tfc_on → nr_prog_of_vs → nr_tfc_prep (the fetch list from the capture's pipeline key) → nr_tfc_pso →
 //   bind, the capture buffers + nr_tfc_vb per slot, push { first, base[4], count, base_instance, vbase[4] } (pcst, 64 bytes), dispatch of NR_TFC_LOCAL-wide groups

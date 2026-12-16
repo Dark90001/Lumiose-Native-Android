@@ -269,7 +269,8 @@ static VkImageView att_view(const tex_t *t, const view_t *v, int has_v, nr_img *
     nr_img *x = nr_img_for(t); *xo = x; if (!x || !x->img) return VK_NULL_HANDLE;
     nr_img_ready(x, t); nr_img_gpu_write(x);
     uint32_t lvl = has_v && v->set_levels ? v->base_level : 0, lay = has_v && v->set_layers ? v->min_layer : 0, nl = has_v && v->set_layers && v->nlayers ? v->nlayers : 1;
-    if (x->is3d) { uint32_t dz = (x->depth >> lvl) ? x->depth >> lvl : 1; if (!(has_v && v->set_layers)) { lay = 0; nl = dz; } if (lay >= dz) lay = 0; if (lay + nl > dz) nl = dz - lay; }   // (a 3D target: its slices as layers, all of them unless the view picks some: layered drawing reaches each)
+    if (x->is3d) { uint32_t dz = (x->depth >> lvl) ? x->depth >> lvl : 1; if (!(has_v && v->set_layers)) { lay = 0; nl = dz; } if (lay >= dz) lay = 0; if (lay + nl > dz) nl = dz - lay; }
+    NR_LSPLIT_VIEW(lay, nl);   // (a layered pass drawn in groups: this group's layers, nr_layer_cap)   // (a 3D target: its slices as layers, all of them unless the view picks some: layered drawing reaches each)
     VkFormat f = nr_vkfmt(has_v && v->set_format ? v->format : t->d.format, NULL); if (!f || (x->aspect != VK_IMAGE_ASPECT_COLOR_BIT)) f = x->fmt;
     { static int ri = -1; if (ri < 0) ri = getenv("DM_NR_TEST_REINTERP") != NULL;   // (a test, off: colour targets drawn through their sRGB / linear twin view, so reinterpreting views reach the passes; the picture changes)
       if (ri && x->aspect == VK_IMAGE_ASPECT_COLOR_BIT && x->twin != x->fmt && f == x->fmt) f = x->twin; }
@@ -800,6 +801,11 @@ static void draw_body(const p_draw *dw, const p_draw_idx *di) {
     if (S.rast_discard) { if (S.tf_on) tf_draw(dw, di); return; }   // (rasterizer discard without capturing changes nothing)
     if (S.poly.cull == NVN_FACE_FRONT_AND_BACK) return;
     nr_prog *pr = cur_prog(); if (!pr || !pr->sh[0]) { g_skips++; NRED_ONCE(73, "a draw without a vertex shader"); return; }
+    if (!g_nr_lsplit && nr_layer_cap() && pr->sh[0]->lbias && !pr->sh[2] && !pr->sh[3] && !pr->sh[4] && pass_begin() && P.layers > (uint32_t)nr_layer_cap()) {   // (nr_layer_cap: the draw once a group of layers, each in a pass of its own; the next draw begins the whole pass again)
+        uint32_t n = P.layers; pass_end();
+        for (uint32_t g = 0; g * (uint32_t)nr_layer_cap() < n; g++) { g_nr_lsplit = g + 1; draw(dw, di); pass_end(); bar_full(CB()); }   // (a barrier after each group: its slices stored before the next pass on the image loads; without, Arm's driver hung the GPU now and then, Lumiose 12-15)
+        g_nr_lsplit = 0; { static int said; if (!said++) NLOG("layered passes: a draw into %u layers (vertex %s) drawn %d layers at a time", n, pr->sh[0]->hex, nr_layer_cap()); }
+        return; }
     int prim = dw ? dw->prim : di->prim;
     if (pass_hazard(pr)) pass_end();   // (before pass_begin: the new pass loads what the old one stored)
     if (narrow_on() && (g_bar_pend == 2 || (P.open && P.narrow)) && vs_reads_fresh(pr)) {   // (narrow barriers: its vertex side must see what was drawn)

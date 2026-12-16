@@ -458,7 +458,8 @@ static VkImageView att_view(const tex_t *t, const view_t *v, int has_v, nr_img *
     nr_img *x = nr_img_for(t); *xo = x; if (!x || !x->img) return VK_NULL_HANDLE;
     nr_img_ready(x, t); nr_img_gpu_write(x);
     uint32_t lvl = has_v && v->set_levels ? v->base_level : 0, lay = has_v && v->set_layers ? v->min_layer : 0, nl = has_v && v->set_layers && v->nlayers ? v->nlayers : 1;
-    if (x->is3d) { uint32_t dz = (x->depth >> lvl) ? x->depth >> lvl : 1; if (!(has_v && v->set_layers)) { lay = 0; nl = dz; } if (lay >= dz) lay = 0; if (lay + nl > dz) nl = dz - lay; }   // (a 3D target: its slices as layers, all of them unless the view picks some, as nr_exec.c's att_view (ba082e55); before, one slice: Scarlet's 32x32x32 light volume got 1 of 32)
+    if (x->is3d) { uint32_t dz = (x->depth >> lvl) ? x->depth >> lvl : 1; if (!(has_v && v->set_layers)) { lay = 0; nl = dz; } if (lay >= dz) lay = 0; if (lay + nl > dz) nl = dz - lay; }
+    NR_LSPLIT_VIEW(lay, nl);   // (a layered pass drawn in groups: this group's layers, nr_layer_cap)   // (a 3D target: its slices as layers, all of them unless the view picks some, as nr_exec.c's att_view (ba082e55); before, one slice: Scarlet's 32x32x32 light volume got 1 of 32)
     VkFormat f = nr_vkfmt(has_v && v->set_format ? v->format : t->d.format, NULL); if (!f || (x->aspect != VK_IMAGE_ASPECT_COLOR_BIT)) f = x->fmt;
     *w = x->w >> lvl; *h = x->h >> lvl; if (!*w) *w = 1; if (!*h) *h = 1; *layers = nl; *fmt = (uint32_t)f;
     return nr_view_get(x, (VkImageViewType)((nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D) | (x->is3d ? NR_VT_SLICES : 0)), f, lvl, 1, lay, nl, NULL, x->aspect & VK_IMAGE_ASPECT_COLOR_BIT ? VK_IMAGE_ASPECT_COLOR_BIT : x->aspect);
@@ -540,8 +541,10 @@ int gr_vk_layer_next(const p_set_rt *rt) {
 #undef LNO
     P.lay = l; g_lay_merged++; return 1;
 }
+static p_set_rt g_pass_rt; static int g_pass_rt_ok;   // (the open pass's targets: gr_lsplit begins it again on them)
 static int pass_begin_(const p_set_rt *rt, const p_clear_color *clears, int nclear, const p_clear_ds *cds) {
     if (P.open || !PRI()) return P.open;
+    if (rt) { g_pass_rt = *rt; g_pass_rt_ok = 1; } else g_pass_rt_ok = 0;
     P.lay_on = 0; int lay_block = g_lay_block; g_lay_block = 0;
     P.stw = 0; P.anystw = 0; P.narrow = g_gbar == 2; if (g_gbar == 2) gbar_narrow(PRI()); else if (g_gbar == 1) gbar_full(PRI());
     memset(P.cfmt, 0, sizeof P.cfmt); P.dfmt = 0; P.ncolor = 0; P.hd = P.hs = 0; P.w = P.h = 0xffffffffu; P.layers = 0xffffffffu; P.samples = 1; memset(P.ax, 0, sizeof P.ax);
@@ -1161,6 +1164,18 @@ static void half_check(nr_prog *pr, const gr_draw_state *S) {
     nr_img_half(x); g_half_marked++;
     NLOG("[gr] DM_GR_HALF: fs %s (%016llx)'s %ux%u target (format %d) at half the scale from the next frame", fs->hex, (unsigned long long)fs->fnv, x->lw, x->lh, x->fmt);
 }
+// A draw whose shaders pick the layer (nr_shader lbias) into an open pass of more layers than nr_layer_cap() (Arm's own driver drops the layers past 8): the pass
+//   ended, the draw made once a group of layers in a pass of its own (loading, storing), and the whole pass begun again (loading) for what the game draws next. Inline
+//   recording only (the frame's primary: a secondary's pass is not this file's to end)
+int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const p_draw *dw, const p_draw_idx *di);
+static int gr_lsplit(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const p_draw *dw, const p_draw_idx *di) {
+    p_set_rt rt = g_pass_rt; uint32_t n = P.layers; int r = 0;
+    gr_vk_pass_end();
+    for (uint32_t g = 0; g * (uint32_t)nr_layer_cap() < n; g++) { g_nr_lsplit = g + 1; if (pass_begin_(&rt, NULL, 0, NULL)) { r |= gr_vk_draw(c, S, B, dw, di); gr_vk_pass_end(); gbar_full(PRI()); } }   // (a barrier after each group: its slices stored before the next pass on the image loads; without, Arm's driver hung the GPU now and then, Lumiose 12-15)
+    g_nr_lsplit = 0; pass_begin_(&rt, NULL, 0, NULL);
+    { static int said; if (!said++) NLOG("[gr] layered passes: a draw into %u layers drawn %d layers at a time", n, nr_layer_cap()); }
+    return r;
+}
 int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const p_draw *dw, const p_draw_idx *di) {
     g_dn++; if (g_why_lo == -2) { const char *e = getenv("DM_GR_DRAWWHY"); g_why_lo = -1; if (e) { g_why_lo = atol(e); const char *d = strchr(e, '-'); g_why_hi = d ? atol(d + 1) : g_why_lo; } }
     if (!c) GRET0;
@@ -1179,6 +1194,9 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
     if (S->poly.cull == NVN_FACE_FRONT_AND_BACK) GRET0;
     const prog_t *g[6]; memcpy(g, S->bst, sizeof g); g[5] = NULL;   // (a compute program left bound does not join a draw: nr_exec.c cur_prog)
     nr_prog *pr = nr_prog_get(g); if (!pr || !pr->sh[0]) { NRED_ONCE(203, "DM_GR=2: a draw without a vertex shader"); GRET0; }
+    if (!g_nr_lsplit && nr_layer_cap() && pr->sh[0]->lbias && !pr->sh[2] && !pr->sh[3] && !pr->sh[4] && P.open && !P.lay_on && P.layers > (uint32_t)nr_layer_cap()) {
+        if (c->prim && !P.defer && g_pass_rt_ok) return gr_lsplit(c, S, B, dw, di);
+        NRED_ONCE(308, "[gr] layered passes: a draw into %u layers recorded where its pass cannot be split (secondary or deferred): drawn in one, layers past %d may stay empty", P.layers, nr_layer_cap()); }
     { static int al = -1; if (al < 0) al = getenv("DM_GR_ALPHALOG") != NULL;   // (diagnosis: the kinds of draw under an NVN alpha test, each (function, reference, pixel shader) once, 256 at most)
       if (al && S->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS) { static struct { const void *fs; uint32_t f, r; } seen[256]; static int ns; uint32_t rb; memcpy(&rb, &S->alpha_ref, 4); int k = 0;
         while (k < ns && !(seen[k].fs == (const void *)pr->sh[1] && seen[k].f == S->color.alpha_func && seen[k].r == rb)) k++;
@@ -1202,7 +1220,8 @@ int gr_vk_draw(gr_vk_cb *c, const gr_draw_state *S, const gr_bindings *B, const 
         k.pad_[2] = (uint8_t)S->color.alpha_func; if (S->color.alpha_func != NVN_ALPHA_FUNC_NEVER) { float r = S->alpha_ref; if (r == 0) r = 0; memcpy(&k.aref, &r, 4); } }
     { static int ff = -1; static float fr; if (ff < 0) { const char *e = getenv("DM_NR_ALPHA_FORCE"); ff = 0; if (e) sscanf(e, "%d,%f", &ff, &fr); }   // (a test: DM_NR_ALPHA_FORCE=<function 1-7>,<reference> puts every draw under that alpha test)
       if (ff >= 1 && ff <= 7 && pr->sh[1]) { k.pad_[2] = (uint8_t)ff; memcpy(&k.aref, &fr, 4); } }
-    if (P.lay_on) k.pad_[1] = (uint8_t)(layered_on() == 2 ? 1 : P.lay + 1);   // (DM_GR_LAYERED: the layer this draw writes, its vertex shader's specialization; =2, a test: all on the first layer)
+    if (P.lay_on) k.pad_[1] = (uint8_t)(layered_on() == 2 ? 1 : P.lay + 1);
+    if (g_nr_lsplit) k.pad_[1] = (uint8_t)(0x80 | (g_nr_lsplit - 1));   // (a layered pass's group: the shaders' layer less its first, nr_layer_cap)   // (DM_GR_LAYERED: the layer this draw writes, its vertex shader's specialization; =2, a test: all on the first layer)
     for (int i = 0; i < 8; i++) if (k.cfmt[i] && (S->color.blend_en >> i & 1)) { k.blend_en |= (uint8_t)(1u << i); memcpy(&k.blend[i], &S->blend[i], sizeof S->blend[i]); }   // (only what the pipeline uses, nr_exec.c's rule: old blend values in targets that do not blend made one pipeline many keys)
     k.dt = (uint8_t)(P.hd && S->ds.dt); k.dw = (uint8_t)(k.dt && S->ds.dw); k.dcmp = (uint8_t)(k.dt ? cmp_of(S->ds.df) : VK_COMPARE_OP_ALWAYS);
     k.st = (uint8_t)(P.hs && S->ds.st);

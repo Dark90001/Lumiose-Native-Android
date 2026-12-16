@@ -300,6 +300,98 @@ uint32_t *spv_layer_out(const uint32_t *code, size_t words, uint32_t spec_id, si
     o[3] = nb; *out_words = w; return o;
 }
 
+// A shader's gl_Layer writes made less a specialization constant (int, SpecId spec_id, default 0: the value unchanged): Arm's own Mali driver (r44p1) draws a layered
+//   pass's primitives into its first 8 layers only and drops the rest (a standalone test on a Mali-G720, 12-15). Violet / Scarlet / Z-A fill their 32-slice colour-
+//   grading table in one such draw: slices 8 to 31 stayed empty and every scene came out dark. The engine draws it once a group of 8 slices instead, each group's
+//   pass attached from its first slice and the pipeline given that slice as the constant (nvn_vk.c layer_cap). Only the Layer store changes: the flat varying
+//   spv_layer_varying adds (what the fragment shader reads) keeps the value as written. NULL: no stage that writes Layer, a form this does not handle (Layer in a
+//   block or through an access chain, not a 32-bit int), or the SpecId taken
+// cap (the group's layers; 0: not done): in a vertex or tessellation evaluation shader, a vertex whose layer, less the constant, falls outside 0..cap-1 is put
+//   outside the clip volume (Position (2, 2, 2, 1) before each return of the entry point), so a group's pass rasterizes only its own layers' primitives. Without
+//   it every group drew all 32 instances, 24 of them into layers its pass does not have (undefined in Vulkan), and Arm's driver hung the GPU now and then
+//   (Lumiose on a Mali-G720, 4 of 7 runs, 12-15). A Position in a block member (gl_PerVertex) is reached through an access chain
+uint32_t *spv_layer_bias(const uint32_t *code, size_t words, uint32_t spec_id, uint32_t cap, size_t *out_words) {
+    if (words < 5 || code[0] != 0x07230203u) return NULL;
+    uint32_t bound = code[3]; if (!bound || bound > (1u << 22)) return NULL;
+    int model = -1; uint32_t lv = 0, pt = 0, ti = 0, ef = 0; int member = 0, chain = 0, stores = 0;
+    uint32_t pv = 0, ps = 0, pm = 0; int pmem = 0;   // (Position: a variable of its own, or member pm of block type ps)
+    for (size_t i = 5; i < words;) { uint32_t n = code[i] >> 16, op = code[i] & 0xffff; if (!n || i + n > words) return NULL; const uint32_t *x = code + i;
+        if (op == OpEntryPoint && n >= 3 && model < 0) { model = (int)x[1]; ef = x[2]; }
+        else if (op == OpDecorate && n >= 4 && x[2] == DecBuiltIn && x[3] == 9) lv = x[1];
+        else if (op == OpDecorate && n >= 4 && x[2] == DecBuiltIn && x[3] == 0) pv = x[1];
+        else if (op == 72 /* OpMemberDecorate */ && n >= 5 && x[3] == DecBuiltIn && x[4] == 9) member = 1;
+        else if (op == 72 && n >= 5 && x[3] == DecBuiltIn && x[4] == 0) { ps = x[1]; pm = x[2]; pmem = 1; }
+        else if (op == OpDecorate && n >= 4 && x[2] == 1 /* SpecId */ && x[3] == spec_id) return NULL;
+        i += n; }
+    if (member || !lv || (model != 0 && model != 2 && model != 3)) return NULL;   // (vertex, tessellation evaluation, geometry)
+    uint32_t tf = 0, tv4 = 0, tb = 0, tpv = 0, tpb = 0, bv = 0; int nret = 0, in_e = 0;
+    for (size_t i = 5; i < words;) { uint32_t n = code[i] >> 16, op = code[i] & 0xffff; const uint32_t *x = code + i;
+        if (op == OpVariable && n >= 4 && x[2] == lv) pt = x[1];
+        else if ((op == 65 || op == 66 || op == 67) && n >= 4 && x[3] == lv) chain = 1;
+        else if (op == 62 /* OpStore */ && n >= 3 && x[1] == lv) stores++;
+        else if (op == OpTypeFloat && n == 3 && x[2] == 32) tf = x[1];
+        else if (op == OpTypeBool && n == 2) tb = x[1];
+        else if (op == 54 /* OpFunction */ && n >= 3) in_e = x[2] == ef;
+        else if (op == 56 /* OpFunctionEnd */) in_e = 0;
+        else if (op == 253 /* OpReturn */ && in_e) nret++;
+        i += n; }
+    if (!pt || chain || !stores) return NULL;
+    for (size_t i = 5; i < words;) { uint32_t n = code[i] >> 16, op = code[i] & 0xffff; const uint32_t *x = code + i;
+        if (op == OpTypePointer && n == 4 && x[1] == pt) ti = x[3];
+        if (op == OpTypeVector && n == 4 && tf && x[2] == tf && x[3] == 4) tv4 = x[1];
+        if (op == OpTypePointer && n == 4 && pmem && x[2] == 3 /* Output */ && x[3] == ps) tpb = x[1];
+        i += n; }
+    for (size_t i = 5; i < words;) { uint32_t n = code[i] >> 16, op = code[i] & 0xffff; const uint32_t *x = code + i;
+        if (op == OpTypePointer && n == 4 && tv4 && x[2] == 3 && x[3] == tv4) tpv = x[1];
+        if (op == OpVariable && n >= 4 && tpb && x[1] == tpb && x[3] == 3) bv = x[2];
+        i += n; }
+    { int ok = 0; for (size_t i = 5; ti && i < words;) { uint32_t n = code[i] >> 16, op = code[i] & 0xffff; const uint32_t *x = code + i;
+          if (op == OpTypeInt && n == 4 && x[1] == ti && x[2] == 32) ok = 1;
+          i += n; }
+      if (!ok) return NULL; }
+    int cull = cap && (model == 0 || model == 2) && nret && tv4 && ((pv && !pmem) || (pmem && bv));   // (else the layer shifted alone, as before)
+    uint32_t nb = bound, spc = nb++;
+    uint32_t ntb = 0, ntpv = 0, c2 = 0, c1 = 0, cfar = 0, ccap = 0, cpm = 0;
+    if (cull) { if (!tb) tb = ntb = nb++; if (!tpv) tpv = ntpv = nb++; c2 = nb++; c1 = nb++; cfar = nb++; ccap = nb++; if (pmem) cpm = nb++; }
+    size_t sz = words + 16 + 6 * (size_t)stores + (cull ? 40 + 32 * (size_t)nret : 0); uint32_t *o = malloc(sizeof(uint32_t) * sz); if (!o) return NULL;
+    memcpy(o, code, 20); size_t w = 5; int decs = 0, consts = 0; in_e = 0;
+    for (size_t i = 5; i < words;) { uint32_t n = code[i] >> 16, op = code[i] & 0xffff; const uint32_t *x = code + i;
+        if (!decs && (op == OpDecorate || op == 72 || op == 73 /* OpDecorationGroup */ || op == 332 /* OpDecorateId */)) {
+            o[w++] = 4u << 16 | OpDecorate; o[w++] = spc; o[w++] = 1; o[w++] = spec_id; decs = 1; }
+        if (op == 54 /* OpFunction */ && !consts) {
+            if (!decs) { free(o); return NULL; }
+            o[w++] = 4u << 16 | 50 /* OpSpecConstant */; o[w++] = ti; o[w++] = spc; o[w++] = 0; consts = 1;
+            if (cull) {
+                if (ntb) { o[w++] = 2u << 16 | OpTypeBool; o[w++] = ntb; }
+                if (ntpv) { o[w++] = 4u << 16 | OpTypePointer; o[w++] = ntpv; o[w++] = 3; o[w++] = tv4; }
+                o[w++] = 4u << 16 | OpConstant; o[w++] = tf; o[w++] = c2; o[w++] = 0x40000000u;   // 2.0
+                o[w++] = 4u << 16 | OpConstant; o[w++] = tf; o[w++] = c1; o[w++] = 0x3f800000u;   // 1.0
+                o[w++] = 7u << 16 | 44 /* OpConstantComposite */; o[w++] = tv4; o[w++] = cfar; o[w++] = c2; o[w++] = c2; o[w++] = c2; o[w++] = c1;
+                o[w++] = 4u << 16 | OpConstant; o[w++] = ti; o[w++] = ccap; o[w++] = cap;
+                if (pmem) { o[w++] = 4u << 16 | OpConstant; o[w++] = ti; o[w++] = cpm; o[w++] = pm; } } }
+        if (op == 54 && n >= 3) in_e = x[2] == ef; else if (op == 56) in_e = 0;
+        if (op == 62 && n >= 3 && x[1] == lv) {   // OpStore Layer v: t = v - bias; OpStore Layer t (memory operands kept)
+            uint32_t t = nb++;
+            o[w++] = 5u << 16 | 130 /* OpISub */; o[w++] = ti; o[w++] = t; o[w++] = x[2]; o[w++] = spc;
+            o[w++] = n << 16 | 62; o[w++] = lv; o[w++] = t; for (uint32_t k = 3; k < n; k++) o[w++] = x[k];
+            i += n; continue; }
+        if (op == 253 && in_e && cull) {   // l = Layer; if (!(l <u cap)) Position = (2, 2, 2, 1); return
+            uint32_t l = nb++, ok = nb++, mg = nb++, cu = nb++, pp = pmem ? nb++ : pv;
+            o[w++] = 4u << 16 | 61 /* OpLoad */; o[w++] = ti; o[w++] = l; o[w++] = lv;
+            o[w++] = 5u << 16 | 176 /* OpULessThan */; o[w++] = tb; o[w++] = ok; o[w++] = l; o[w++] = ccap;
+            o[w++] = 3u << 16 | 247 /* OpSelectionMerge */; o[w++] = mg; o[w++] = 0;
+            o[w++] = 4u << 16 | 250 /* OpBranchConditional */; o[w++] = ok; o[w++] = mg; o[w++] = cu;
+            o[w++] = 2u << 16 | 248 /* OpLabel */; o[w++] = cu;
+            if (pmem) { o[w++] = 5u << 16 | 65 /* OpAccessChain */; o[w++] = tpv; o[w++] = pp; o[w++] = bv; o[w++] = cpm; }
+            o[w++] = 3u << 16 | 62 /* OpStore */; o[w++] = pp; o[w++] = cfar;
+            o[w++] = 2u << 16 | 249 /* OpBranch */; o[w++] = mg;
+            o[w++] = 2u << 16 | 248; o[w++] = mg; }
+        memcpy(o + w, x, 4 * n); w += n; i += n;
+    }
+    if (!consts) { free(o); return NULL; }
+    o[3] = nb; *out_words = w; return o;
+}
+
 // ---- Clean-up for strict drivers (Adreno): the translator declares capabilities every shader of a stage gets, whether it uses them or not ----
 // Also (Vulkan 1.0 baseline, every device): the subgroup capabilities (Vote / Ballot / Shuffle: every translated shader declares them, none of 77,002 Sword / Shield
 //   shaders uses one; a Vulkan 1.1 driver need only support them in the stages its subgroupSupportedStages lists, Adreno 6xx not the vertex stage) and ImageGatherExtended

@@ -137,12 +137,23 @@ static int layer_loc(void) {
     if (v >= 0) NLOG("gl_Layer in fragment shaders: passed as a flat varying at location %d (DM_VK_LAYER_VARYING=0: the built-in)", v);
     return v;
 }
-static void layer_varying(uint32_t **code, size_t *ns, const char *hex) {
-    int loc = layer_loc(); if (loc < 0) return;
+uint32_t g_nr_lsplit;
+int nr_layer_cap(void) {
+    static int v = -1; if (v >= 0) return v;
+    const char *e = getenv("DM_VK_LAYER_CAP"); int c = e && *e ? atoi(e) : nr_arm_own_driver() ? 8 : 0; if (c < 0) c = 0;
+    if (c && layer_loc() < 0) { NLOG("[RED] layered passes: DM_VK_LAYER_CAP needs gl_Layer as a varying (DM_VK_LAYER_VARYING=0 is set): drawn in one"); c = 0; }
+    if (c) NLOG("layered passes: a draw that picks its layer is drawn %d layers at a time (Arm's own driver drops the layers past 8; DM_VK_LAYER_CAP=0: in one draw)", c);
+    v = c; return v;
+}
+// (1: the layer went as a varying; then, with nr_layer_cap, the layer store less the group's first: spv_layer_bias, the fragment stage reading the varying unshifted)
+static int layer_varying(uint32_t **code, size_t *ns, const char *hex) {
+    int loc = layer_loc(); if (loc < 0) return 0;
     uint64_t im, om; spv_io_masks(*code, *ns / 4, &im, &om); size_t nw;
-    uint32_t *c2 = spv_layer_varying(*code, *ns / 4, (uint32_t)loc, &nw); if (!c2) return;
-    if (((im | om) >> loc) & 1) { free(c2); NRED_ONCE(247, "shader %s: gl_Layer left as the built-in: the shader uses location %d itself", hex, loc); return; }
+    uint32_t *c2 = spv_layer_varying(*code, *ns / 4, (uint32_t)loc, &nw); if (!c2) return 0;
+    if (((im | om) >> loc) & 1) { free(c2); NRED_ONCE(247, "shader %s: gl_Layer left as the built-in: the shader uses location %d itself", hex, loc); return 0; }
     free(*code); *code = c2; *ns = nw * 4;
+    if (nr_layer_cap() && (c2 = spv_layer_bias(*code, *ns / 4, SPV_LAYER_BIAS_SPEC_ID, (uint32_t)nr_layer_cap(), &nw))) { free(*code); *code = c2; *ns = nw * 4; return 2; }
+    return 1;
 }
 static void patch(uint32_t **code, size_t *ns, uint32_t *(*f)(const uint32_t *, size_t, size_t *)) {
     size_t nw; uint32_t *c2 = f(*code, *ns / 4, &nw); if (c2) { free(*code); *code = c2; *ns = nw * 4; }
@@ -377,7 +388,7 @@ static nr_shader *shader_load(const uint8_t key[8]) {
     ns = spv_strip_clipcull(code, ns / 4) * 4;
     patch(&code, &ns, spv_image_caps);
     if (st == 0 || st == 4) patch(&code, &ns, spv_init_outputs);   // (vertex, tess eval)
-    layer_varying(&code, &ns, hex);   // (gl_Layer as a flat varying: Arm GPUs, GPUs without geometry shaders)
+    if (layer_varying(&code, &ns, hex) == 2) s->lbias = 1;   // (gl_Layer as a flat varying: Arm GPUs, GPUs without geometry shaders; its store shifted for layered passes in groups)
     spv_io_masks(code, ns / 4, &s->in_mask, &s->out_mask);
     if (st == 1) spv_frag_outputs(code, ns / 4, s->out_cls);
     if (st == 1) { uint64_t h = 0xcbf29ce484222325ull; const uint8_t *b = (const uint8_t *)code; for (size_t i = 0; i < ns; i++) { h ^= b[i]; h *= 0x100000001b3ull; } s->fnv = h; }
@@ -894,6 +905,7 @@ static VkPipeline pso_make(const nr_pkey *k) {
     VkPipelineShaderStageCreateInfo st[5]; uint32_t nst = 0; uint64_t written = vs->out_mask;
     int af = nr_alpha_test_on() && k->pad_[2] >= 1 && k->pad_[2] <= 7 ? k->pad_[2] : 0; uint32_t aref = k->aref; VkSpecializationMapEntry ame = { NR_ALPHA_SPEC, 0, 4 }; VkSpecializationInfo asi = { 1, &ame, 4, &aref };   // (the alpha test's reference)
     uint32_t lval = k->pad_[1] ? (uint32_t)k->pad_[1] - 1 : 0; VkSpecializationMapEntry lme = { NR_LAYER_SPEC, 0, 4 }; VkSpecializationInfo lsi = { 1, &lme, 4, &lval };   // (DM_GR_LAYERED)
+    int lgrp = k->pad_[1] >= 0x80; int32_t lbv = (int32_t)(k->pad_[1] & 0x7f) * nr_layer_cap(); VkSpecializationMapEntry lbe = { SPV_LAYER_BIAS_SPEC_ID, 0, 4 }; VkSpecializationInfo lbsi = { 1, &lbe, 4, &lbv };   // (a layered pass's group: nr_layer_cap)
     for (int i = 2; i <= 4; i++) if (pr->sh[i]) written = pr->sh[i]->out_mask;   // (the last stage before the fragment one)
     if (k->tfcap == 2) {   // a capture as points (nr_tfp.c): the point variant, and the fragment shader copying its outputs into the targets
         VkShaderModule f = nr_tfp_frag(k->pad_[0]); if (!vs->ptsmod || !f) return VK_NULL_HANDLE;
@@ -908,12 +920,12 @@ static VkPipeline pso_make(const nr_pkey *k) {
         if ((i == 2 && !N.geom) || ((i == 3 || i == 4) && !N.tess)) { NRED_ONCE(44, "a program with a geometry / tessellation stage this device lacks: not drawn"); return VK_NULL_HANDLE; }
         VkShaderModule m = i == 1 ? frag_module(s, written, k->cfmt, af) : s->mod;
         if (i == 0 && glv) m = s->glmod;   // (GL depth on a GPU without clip control: the vertex stage's variant)
-        int lay = i == 0 && k->pad_[1] && !pr->sh[2] && !pr->sh[3] && !pr->sh[4];   // (DM_GR_LAYERED: the draw's layer from the specialization constant)
+        int lay = i == 0 && k->pad_[1] && !lgrp && !pr->sh[2] && !pr->sh[3] && !pr->sh[4];   // (DM_GR_LAYERED: the draw's layer from the specialization constant)
         if (i == 0) { uint64_t vdrop = 0;   // (outputs the fragment stage never reads; a program with tessellation / geometry stages keeps them all)
             if (vdrop_on() && pr->sh[1] && !k->discard && !pr->sh[2] && !pr->sh[3] && !pr->sh[4]) vdrop = s->out_mask & ~pr->sh[1]->in_mask;
             if (raw_u | raw_s | vdrop | lay) { VkShaderModule rm = vraw_module(s, glv, raw_u, raw_s, vdrop, lay); if (rm) m = rm; else if (lay) return VK_NULL_HANDLE; } }   // (its integer-read / fewer-outputs / layer variant)
-        if (i == 0 && k->pad_[1] && !lay) { NRED_ONCE(219, "DM_GR_LAYERED: a layered draw with geometry / tessellation stages: not drawn"); return VK_NULL_HANDLE; }
-        st[nst++] = (VkPipelineShaderStageCreateInfo){ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = s->vkstage, .module = m, .pName = "main", .pSpecializationInfo = lay ? &lsi : i == 1 && af ? &asi : NULL }; }
+        if (i == 0 && k->pad_[1] && !lgrp && !lay) { NRED_ONCE(219, "DM_GR_LAYERED: a layered draw with geometry / tessellation stages: not drawn"); return VK_NULL_HANDLE; }
+        st[nst++] = (VkPipelineShaderStageCreateInfo){ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = s->vkstage, .module = m, .pName = "main", .pSpecializationInfo = lay ? &lsi : i == 1 && af ? &asi : lgrp && i != 1 ? &lbsi : NULL }; }
     VkPipelineTessellationStateCreateInfo ts = { .sType = VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO, .patchControlPoints = 3 };
     VkFormat dsf = (VkFormat)k->dfmt;
     VkPipelineRenderingCreateInfo ri = { .sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, .colorAttachmentCount = ncb, .pColorAttachmentFormats = cf,
