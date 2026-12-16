@@ -369,6 +369,12 @@ public final class GameMenu {
             slider(a, t(a, "Draw distance"), "DM_DRAW_DIST", 50, 200, 100, v -> v == 100 ? t(a, "the game's own (100 %)") : v + " %");
             note(a, t(a, "How far grass and field details are drawn (from the next start). Lower: lighter and cooler. Higher: more detail in the distance, heavier on the GPU."));
         }
+        // Legends: Z-A: the shadow maps' size (loader.c za_quality DM_ZA_SHADOW; the game's own 2048, the quality tier's 1024 on mid and low phones, which on low also
+        //   set 2 cascades). "0": the game's own, kept over the tier's, its cascades too (android_main.c own_shadows), from the next start
+        else if (GameSettings.lumiose(a))
+            choice(a, "DM_ZA_SHADOW", t(a, "Shadows"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: as the game is made on a fast phone, lighter on the others (from the next start)") },
+                { "0", t(a, "Normal"), t(a, "Normal: as the game is made, sharp shadows far into the distance (from the next start)") },
+                { "1024", t(a, "Low"), t(a, "Low: softer shadow edges, lighter on the GPU (from the next start)") } });
         // the shaders this phone knows, built before the game starts (nvn_vk.c DM_VK_PREWARM): from the next start
         if (oldEngine(a)) choice(a, "DM_VK_PREWARM", t(a, "Shaders at start"), new String[][] {
             { "", t(a, "All before playing"), t(a, "Every shader this phone has used is built before the game starts, on all cores: a short wait, then nothing missing or stuttering") },

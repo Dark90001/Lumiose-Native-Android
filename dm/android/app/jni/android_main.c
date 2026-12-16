@@ -835,8 +835,15 @@ static void quality_tier(void) {
     //   (247 frames in 10 s, 106 uneven, against a locked 300 with the tier off). Arceus keeps its fixed scale (heat_boot's nr_res_host 0.67) until both are found
     if (!res_env && !DM_PORT_ARCEUS) { struct qt_set r[4]; int k = qt_res_settings(tier, r); g_res_auto_ok = 1;   // (the slider back on Auto while playing: auto again)
         for (int i = 0; i < k; i++) if (!slider || strcmp(r[i].env, "DM_NR_RES_SCALE")) q[n++] = r[i]; }   // (a held percentage: the tier's floor only, for Auto later)
+    // the menu's Shadows (GameMenu.java: DM_ARC_SHADOW / DM_ZA_SHADOW) picked by the player: the tier leaves that game's cascades alone as well, so Normal ("0") is
+    //   the game's own shadows on a low phone too, not the game's maps with the tier's fewer cascades (read before the loop: the tier sets DM_ZA_SHADOW itself)
+    const char *os_a = getenv("DM_ARC_SHADOW"), *os_z = getenv("DM_ZA_SHADOW"); int own_shadows_arc = os_a && *os_a, own_shadows_za = os_z && *os_z;
     for (int i = 0; i < n; i++) {
         const char *cur = getenv(q[i].env); int lt = lite && (!strcmp(q[i].env, "DM_SHADOWS") || !strcmp(q[i].env, "DM_DRAW_DIST"));
+        if ((own_shadows_arc && !strcmp(q[i].env, "DM_ARC_CASCADES")) || (own_shadows_za && !strcmp(q[i].env, "DM_ZA_CASCADES"))) {
+            if (b < sizeof kept) b += (size_t)snprintf(kept + b, sizeof kept - b, " %s=%s (Shadows)", q[i].env, cur ? cur : "game's own");
+            continue;
+        }
         if (qt_may_set(cur, lt, tier)) { setenv(q[i].env, q[i].val, 1); if (!strcmp(q[i].env, "DM_NR_TEX_LOD")) setenv("DM_NR_TEX_LOD_AUTO", "1", 1);   // (the tier's, not the player's: nr_tex.c Q_TEX_HALF_UNSAFE)
             if (a < sizeof set) a += (size_t)snprintf(set + a, sizeof set - a, " %s=%s", q[i].env, q[i].val); }
         else if (b < sizeof kept) b += (size_t)snprintf(kept + b, sizeof kept - b, " %s=%s", q[i].env, cur);

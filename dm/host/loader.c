@@ -732,7 +732,7 @@ static int za_quality(module_t *m, int64_t p0, int64_t p1) {
     };
     int n = 0;
     for (unsigned i = 0; i < sizeof Q / sizeof *Q; i++) {
-        const char *e = getenv(Q[i].env); if (!e || !*e) continue;
+        const char *e = getenv(Q[i].env); if (!e || !*e || !strcmp(e, "0")) continue;   // ("0": the game's own, the menu's Shadows → Normal)
         int v = atoi(e);
         if (v < Q[i].lo || v > Q[i].hi || (Q[i].pow2 && (v & (v - 1)))) { LOG("[RED] %s: %s=%s out of range", m->name, Q[i].env, e); continue; }
         uint32_t w = 0; int ok = Q[i].off + 4 <= m->text_end;
