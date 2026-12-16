@@ -1,0 +1,746 @@
+# Lumiose Native app text, zh_TW (Traditional Chinese, Taiwan / Hong Kong): English TAB translation. Machine-translated (12-16): corrections welcome
+ + title.keys	 + title.keys
+%d s without a touch	%d 秒未觸控
+%s %s is available. Open the menu, then About, to install it.	發現 %s %s。開啟選單，進入「關於」即可安裝。
+%s deleted. Now playing as %s.	已刪除 %s，目前改以 %s 遊玩。
+%s fps	%s fps
+%s holds no cheats for this game version (it is named after another build).	%s 沒有適用於此遊戲版本的金手指（它是以其他版本命名的）。
+%s is compressed (NSZ): decompress it to .nsp / .xci first, then choose that.	%s 已壓縮（NSZ）：請先解壓縮成 .nsp / .xci，再選擇該檔案。
+%s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%s 免費，之後也會一直免費。如果你喜歡它，想表達謝意，可以請開發者喝杯咖啡，完全不強制。
+%s is incomplete: it holds %s of its %s MB. It was cut short while being copied or downloaded: copy the whole file again.	%s 不完整：只有 %s / %s MB。複製或下載時中途中斷了，請重新完整複製一次檔案。
+%s is not a .nup file: choose your Switch 2 Edition dump.	%s 不是 .nup 檔案：請選擇你的 Switch 2 Edition 傾印檔。
+%s is not a Switch game file (.nsp, .xci or .nup).	%s 不是 Switch 遊戲檔案（.nsp、.xci 或 .nup）。
+%s is not a game file: choose it under Your keys.	%s 不是遊戲檔案：請在「你的金鑰」中選擇它。
+%s is not a key file: choose prod.keys (and title.keys).	%s 不是金鑰檔案：請選擇 prod.keys（以及 title.keys）。
+%s quality suits this phone: nothing changes.	%s 畫質適合這支手機：不需變更。
+%s starts %s again from the beginning. The current save is kept as a backup, and Restore the previous save brings it back. Only one backup is kept: an older one is deleted.	%s 將從頭重新開始 %s。目前的存檔會留作備份，可用「還原上一份存檔」取回。只保留一份備份，較舊的會被刪除。
+%s: its built-in controls are used. Hold − and + together for 1 s for the menu.	%s：使用內建的操作方式。同時按住 − 和 + 1 秒即可開啟選單。
+(kept in the app's private storage)	（保存在應用程式的私人儲存空間）
+(not set up)	（尚未安裝）
+(the files of your last setup)	（上次安裝的檔案）
++ works as on the console	+ 的運作方式與主機相同
++1 day	+1 天
++1 hour	+1 小時
+100 % (as on the Switch)	100 %（與 Switch 相同）
+1080p, as the game is made	1080p，遊戲原本的設計
+1440p: sharper, but heavier on the GPU (fewer fps, a warmer phone; from the next start)	1440p：更清晰，但 GPU 負擔更重（fps 較低、手機較燙；下次啟動生效）
+16:9, as the game is made	16:9，遊戲原本的設計
+20:9, for a widescreen mod	20:9，適用於寬螢幕模組
+2x: one picture between each two of the game's frames (30 fps moves like 60)	2 倍：在遊戲每兩個影格之間補上一張畫面（30 fps 看起來像 60）
+30 fps, as the game is made	30 fps，遊戲原本的設計
+3D render scale	3D 渲染縮放
+3x: two pictures between each two frames (like 90 fps; even on a 90 Hz screen only)	3 倍：每兩個影格之間補上兩張畫面（相當於 90 fps；僅限 90 Hz 螢幕）
+40 fps, held steady; game speed stays right (needs a 120 Hz screen)	40 fps，穩定維持；遊戲速度保持正常（需要 120 Hz 螢幕）
+4x: three pictures between each two frames (like 120 fps; needs a 120 Hz screen and a fast GPU)	4 倍：每兩個影格之間補上三張畫面（相當於 120 fps；需要 120 Hz 螢幕和高效能 GPU）
+60 fps: smoother; drops to 720p when needed to hold 60 (with Graphics on Auto or Adaptive)	60 fps：更流暢；需要維持 60 時會降到 720p（畫面設為自動或自適應時）
+70 % (default)	70 %（預設）
+720p: lightest, for phones that cannot hold 30 (from the next start)	720p：最輕量，適合無法穩定 30 fps 的手機（下次啟動生效）
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	.nup 檔案包含整個遊戲：請單獨選擇它。點一下「清除」，然後只選擇 .nup 檔案。
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Switch 2 傾印檔（.nup）是包含整個遊戲的單一檔案：請單獨選擇它，不需要金鑰。
+A copy of your save from each of the last 8 starts that played	保留最近 8 次有遊玩的啟動所各自備份的存檔
+A copy of your save is made each time the game starts after you played. Put one back and the game uses it from the next start; your current save is kept as a backup too.	每次遊玩後再啟動遊戲時，都會備份一份存檔。還原其中一份後，遊戲會在下次啟動時使用它；你目前的存檔也會留作備份。
+A recent Mesa Turnip package for Adreno usually fixes this: choose its .zip as the graphics driver.	較新的 Adreno 用 Mesa Turnip 套件通常可以解決此問題：請選擇它的 .zip 作為圖形驅動程式。
+AMD FidelityFX Super Resolution 1: edge-aware upscaling, then sharpening (Sharpness sets how much)	AMD FidelityFX Super Resolution 1：邊緣感知放大，再銳化（銳利度決定強度）
+Adaptive	自適應
+Adaptive: High, a lighter picture while the phone is hot or slow	自適應：預設為高畫質，手機過熱或變慢時改用較輕量的畫面
+Add	新增
+Add %s to the home screen	將 %s 新增到主畫面
+Add a player	新增玩家
+Add cheats	新增金手指
+Added %d shader(s) the game makes itself: restart the game to see everything	已新增 %d 個遊戲自行產生的著色器：重新啟動遊戲即可看到完整效果
+Added %s. Their game starts from the beginning.	已新增 %s。他們的遊戲將從頭開始。
+Adding %d shader(s) the game made last time...	正在新增上次遊玩時產生的 %d 個著色器...
+Adding the Switch 2 Edition textures (a few minutes)...	正在加入 Switch 2 Edition 材質（需要幾分鐘）...
+Additions	加法
+Additions: every add / subtract result is limited. If the white goes away, tell us	加法：限制所有加減結果。如果白畫面消失了，請告訴我們
+All before playing	全部在遊玩前完成
+Allow access to all files so the app can read your dump where it is (it is several GB; nothing is copied).	請允許存取所有檔案，讓應用程式可以直接讀取你的傾印檔（檔案有數 GB；不會複製）。
+Almost done with this step: its last part shows no progress and can take several minutes.	這個步驟快完成了：最後一段不會顯示進度，可能需要幾分鐘。
+Always	一律
+Always on	一律開啟
+Always: turning the phone turns the camera	一律：轉動手機就轉動視角
+An unofficial build cannot update itself to an official release. Uninstall it and install the official app to get updates.	非官方版本無法自行更新為官方版本。請解除安裝後改裝官方應用程式，才能收到更新。
+Android hides Android/data from most file managers on the phone; a PC over USB shows it. Saves in Documents (Saves → Save folder) are visible everywhere.	Android 會對手機上大多數檔案管理員隱藏 Android/data；用電腦透過 USB 連接則可看到。放在 Documents 的存檔（存檔 → 存檔資料夾）在任何地方都看得到。
+Android stopped the setup to free memory: going on from where it was (%s of 3)...	Android 為了釋放記憶體而中止了安裝：將從中斷處繼續（%s / 3）...
+Animated models: a render target for their capture	動畫模型：為擷取畫面使用的渲染目標
+App folder	應用程式資料夾
+App folder: Android/data, as before	應用程式資料夾：Android/data，與以前相同
+Applies next start	下次啟動生效
+At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller.	在極巨團體戰巢穴：邀請其他人（單人模式下為本地連線），然後重抽巢穴：時間推進一天，離開大廳並帶著新的寶可夢回到巢穴。使用控制器時按 − 和 R。
+Auto	自動
+Auto (the phone's language)	自動（跟隨手機語言）
+Auto egg-walk	自動孵蛋行走
+Auto egg-walk off	自動孵蛋行走已關閉
+Auto egg-walk on: get on the bike; any button stops it	自動孵蛋行走已開啟：請騎上自行車；按任意按鈕即可停止
+Auto: 40 fps (30 on a screen without 120 Hz)	自動：40 fps（沒有 120 Hz 的螢幕為 30）
+Auto: a quick test at each start on ARM's driver decides (the log says which)	自動：每次啟動時對 ARM 驅動程式做快速測試來決定（記錄檔會說明結果）
+Auto: as many as the screen's rate allows (a 30 fps game: 4x at 120 Hz, 3x at 90 Hz, 2x at 60 Hz)	自動：依螢幕更新率取最大倍數（30 fps 遊戲：120 Hz 為 4 倍，90 Hz 為 3 倍，60 Hz 為 2 倍）
+Auto: as the Graphics setting decides	自動：依「畫質」設定決定
+Auto: as the game is made on a fast phone, lighter on the others (from the next start)	自動：效能強的手機維持遊戲原本的設計，其他手機較輕量（下次啟動生效）
+Auto: as the game is made, on every phone (from the next start)	自動：所有手機都維持遊戲原本的設計（下次啟動生效）
+Auto: compact on GPUs without BC (Mali, Xclipse, PowerVR), converted once and kept	自動：不支援 BC 的 GPU（Mali、Xclipse、PowerVR）使用壓縮格式，轉換一次後保存
+Auto: fewer on Adreno, one before every pass on other GPUs	自動：Adreno 較少，其他 GPU 在每個階段前執行一次
+Auto: off for this phone (HD texture mods need 12 GB of memory)	自動：此手機關閉（高畫質材質模組需要 12 GB 記憶體）
+Auto: on for Adreno, Mali, PowerVR and Xclipse GPUs, off for others	自動：Adreno、Mali、PowerVR 和 Xclipse GPU 開啟，其他關閉
+Auto: on for a Mali-G615 on ARM's driver older than r49, which needed it to start	自動：使用 r49 以前 ARM 驅動程式的 Mali-G615 開啟（需要它才能啟動）
+Auto: on for this phone	自動：此手機開啟
+Auto: on with ARM's driver (v0.52)	自動：使用 ARM 驅動程式時開啟（v0.52）
+Auto: on with ARM's driver (v0.57)	自動：使用 ARM 驅動程式時開啟（v0.57）
+Auto: on with ARM's own Mali driver for Sword / Shield; the game checks the picture while you play and moves to the second fix if it stays white	自動：劍 / 盾使用 ARM 原廠 Mali 驅動程式時開啟；遊玩時遊戲會檢查畫面，如果仍是白畫面就改用第二種修正
+Auto: on with PanVK (black patches), off with the phone's own Mali driver	自動：使用 PanVK 時開啟（有黑斑），使用手機原廠 Mali 驅動程式時關閉
+Auto: the new renderer, or the older engine if the new one fails on this phone (from the next start)	自動：使用新渲染器；若新渲染器在此手機上失敗，則改用舊版引擎（下次啟動生效）
+Auto: this phone gets %s	自動：此手機使用 %s
+Auto: this phone gets %s fps	自動：此手機使用 %s fps
+Auto: used when the game finds that the first fix did not take on ARM's own Mali driver	自動：當遊戲發現第一種修正在 ARM 原廠 Mali 驅動程式上無效時使用
+Back to phone time	恢復手機時間
+Background	背景
+Balanced	均衡
+Balanced: the best picture this phone holds at a steady frame rate	均衡：此手機能穩定維持影格率的最佳畫質
+Barriers between passes	階段之間的屏障
+Battery saver	省電
+Battery saver: a cooler phone and a longer battery: 30 fps on Auto, a lighter picture, and it eases off sooner when the phone warms up	省電：手機更涼、續航更久：自動模式下 30 fps、畫面較輕量，手機變熱時也會更早降低負載
+Bright scenes in a wider format	以更寬的格式繪製明亮場景
+Bright scenes without compression	明亮場景不壓縮
+Bright scenes: two fixes for the white screen on ARM's own Mali driver. Auto lets the game pick one and check the picture by itself.	明亮場景：針對 ARM 原廠 Mali 驅動程式白畫面的兩種修正。自動模式會由遊戲自行選擇並檢查畫面。
+Bug reports	問題回報
+Building the shaders before the game starts: %d / %d	遊戲啟動前正在建置著色器：%d / %d
+Button size	按鈕大小
+Buy me a coffee	請我喝杯咖啡
+By label	依標示
+By label (the button marked A is A)	依標示（標示為 A 的按鈕就是 A）
+By position	依位置
+By position, as on a Switch pad	依位置，與 Switch 手把相同
+Calibrate performance	校正效能
+Calibrating: close the menu and play normally for about two minutes. The result shows when it's done.	校正中：請關閉選單，正常遊玩約兩分鐘。完成後會顯示結果。
+Calibration	校正
+Calibration done	校正完成
+Camera sensitivity	視角靈敏度
+Cancel	取消
+Capture a frame	擷取一個影格
+Capturing in 3 seconds: close the menu.	3 秒後開始擷取：請關閉選單。
+Change player	切換玩家
+Change the driver (only if the game does not start)	更換驅動程式（僅在遊戲無法啟動時使用）
+Cheats	金手指
+Cheats (%d on)	金手指（已開啟 %d 個）
+Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/%s/cheats/.	Atmosphère 格式的金手指（[名稱]，接著是代碼），適用於 %s %s。檔案請放在 Android/data/%s/%s/cheats/。
+Cheats saved and switched on.	金手指已儲存並開啟。
+Check for updates	檢查更新
+Check the graphics driver again	重新檢查圖形驅動程式
+Checking the graphics driver (once, a few seconds)…	正在檢查圖形驅動程式（只需一次，幾秒鐘）…
+Checking…	檢查中…
+Choose	選擇
+Choose a driver	選擇驅動程式
+Choose game files	選擇遊戲檔案
+Choose keys	選擇金鑰
+Choose the Switch 2 Edition's .nup	選擇 Switch 2 Edition 的 .nup
+Choose the save ZIP you edited or exported.	請選擇你編輯或匯出的存檔 ZIP。
+Cinematic	電影
+Cinematic: stronger contrast, a slightly warm tone	電影：對比度更強，色調略偏暖
+Clear	清除
+Clock	時鐘
+Clock (den skip)	時鐘（跳過巢穴）
+Close	關閉
+Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue.	請在 3 秒內關閉選單，並停留在出現問題的地方：下一個影格會以圖片和備註的形式逐步儲存到「下載」資料夾（檔名結尾為 frame-capture.zip 的 ZIP）。請把它附在你的回報中。
+Closes the game and opens it again: for settings that apply from the next start	關閉遊戲後重新開啟：用於下次啟動才會生效的設定
+Closes the game completely	完全關閉遊戲
+Colour	色彩
+Continue at once	立即繼續
+Continue at once: your save loads by itself, unless you press a button first. From the next start	立即繼續：除非你先按下按鈕，否則會自動載入存檔。下次啟動生效
+Controller	控制器
+Controller buttons	控制器按鈕
+Controller buttons reset.	控制器按鈕已重設。
+Controller shortcuts: hold − and press Y for a screenshot, or X to show or hide the performance overlay.	控制器快速鍵：按住 − 並按 Y 可螢幕截圖，按 X 可顯示或隱藏效能浮動顯示。
+Controllers only	僅限控制器
+Controls	操作
+Converting the textures for this phone's graphics chip (once, a few minutes)...	正在為這支手機的圖形晶片轉換材質（只需一次，需要幾分鐘）...
+Copied: %s	已複製：%s
+Copy	複製
+Copy shared data on the GPU	在 GPU 上複製共用資料
+Copy the game's uniform data	複製遊戲的 uniform 資料
+Copying %d selected file(s) into app storage...	正在將選取的 %d 個檔案複製到應用程式儲存空間...
+Copying %d selected game file(s) into app storage; large files need extra free space...	正在將選取的 %d 個遊戲檔案複製到應用程式儲存空間；大型檔案需要額外的可用空間...
+Could not add the Switch 2 Edition textures (%s); the game plays as before.	無法加入 Switch 2 Edition 材質（%s）；遊戲將照常遊玩。
+Could not add the new shaders (%s); the game still plays without them.	無法加入新的著色器（%s）；沒有它們遊戲仍可遊玩。
+Could not add your mods' shaders (%s); the game still plays, some mod effects may not show.	無法加入你的模組著色器（%s）；遊戲仍可遊玩，但部分模組效果可能不會顯示。
+Could not check for updates. Check the internet connection.	無法檢查更新，請檢查網路連線。
+Could not convert the textures ahead (%s); the game converts them as they load.	無法預先轉換材質（%s）；遊戲會在載入時轉換。
+Could not copy the backup: %s	無法複製備份：%s
+Could not export the save: %s	無法匯出存檔：%s
+Could not import Lossless Scaling: %s	無法匯入 Lossless Scaling：%s
+Could not import game file: %s	無法匯入遊戲檔案：%s
+Could not import save data: %s	無法匯入存檔資料：%s
+Could not import the cheats: %s	無法匯入金手指：%s
+Could not import the save: %s	無法匯入存檔：%s
+Could not install the mod: %s	無法安裝模組：%s
+Could not prepare No reflections (%s); the game plays as it draws itself.	無法準備「關閉反射」（%s）；遊戲將以原本的繪製方式運作。
+Could not read %s.	無法讀取 %s。
+Could not remove the Switch 2 Edition textures (%s).	無法移除 Switch 2 Edition 材質（%s）。
+Could not save the cheats: %s	無法儲存金手指：%s
+Credits	製作名單
+Debug report ready	除錯報告已完成
+Debug reports and frame captures	除錯報告與影格擷取
+Default	預設
+Default: as the game uses them (shown in Legends: Arceus and Scarlet / Violet), or as you set them in Move the touch controls	預設：依遊戲本身的配置（傳說 阿爾宙斯和朱 / 紫中會顯示），或依你在「調整觸控按鈕位置」中的設定
+Delete	刪除
+Delete %s from the phone?	要從手機刪除 %s 嗎？
+Delete %s?	要刪除 %s 嗎？
+Delete player	刪除玩家
+Delete this mod from the phone?	要從手機刪除這個模組嗎？
+Den reroll: a day on, out of the lobby and back to the den	重抽巢穴：時間推進一天，離開大廳並回到巢穴
+Display	顯示
+Divisions	除法
+Divisions: every division is limited. If the white goes away, tell us	除法：限制所有除法運算。如果白畫面消失了，請告訴我們
+Documents	Documents
+Documents/%s/%s/save, for sync tools such as Syncthing. Your save is copied there at the next start; anything already there is kept as a backup. Needs All files access	Documents/%s/%s/save，供 Syncthing 等同步工具使用。你的存檔會在下次啟動時複製到這裡；原本就在那裡的檔案會留作備份。需要「所有檔案」存取權限
+Done	完成
+Done: the game starts from the beginning. The old save is kept as a backup.	完成：遊戲將從頭開始。舊存檔已留作備份。
+Downloading the update: %d%%	正在下載更新：%d%%
+Drag	拖曳
+Drag a control to move it. To resize one, touch it, then pinch with two fingers anywhere. Double-tap to hide. Hold − for 2 s to save (hold + and − together to reset).	拖曳控制項即可移動。要調整大小，請先觸碰它，再於螢幕任何位置用兩指縮放。點兩下可隱藏。按住 − 2 秒即可儲存（同時按住 + 和 − 可重設）。
+Drag: the camera follows the finger's movement and stops when it stops	拖曳：視角跟著手指移動，手指停止時視角也停止
+Draw distance	繪製距離
+Dynamic	動態
+Dynamic: 60 where the phone can, 30 where it cannot, at the full picture; game speed stays right	動態：手機撐得住就 60，撐不住就 30，畫質完整；遊戲速度保持正常
+Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).	每個影格花了 %s ms 的 CPU 時間和 %s ms 的 GPU 時間（30 fps 時一個影格為 33 ms）。
+Edge-run	邊緣衝刺
+Edit notes	編輯備註
+Enter both the server and the room code.	請同時輸入伺服器和房間代碼。
+Every pass	每個階段
+Every pass: the safest picture, slower	每個階段：畫面最穩定，但較慢
+Every shader this phone has used is built before the game starts, on all cores: a short wait, then nothing missing or stuttering	遊戲啟動前，會用所有核心建置此手機用過的所有著色器：稍等片刻，之後就不會缺少物件或卡頓
+Exact infinities in shaders	著色器中的精確無限大
+Export save data	匯出存檔資料
+Exported %d save file(s).	已匯出 %d 個存檔檔案。
+Exporting save data...	正在匯出存檔資料...
+Fade after	淡出時間
+Faster rendering	加速渲染
+Fewer	較少
+Fewer: faster, the GPU stays busy; on Xclipse, Mali and PowerVR shadows may flicker	較少：更快，GPU 持續忙碌；在 Xclipse、Mali 和 PowerVR 上陰影可能閃爍
+Fill	填滿
+Fill the screen (stretched)	填滿螢幕（拉伸）
+Fingers down: %d	按下的手指：%d
+Fixed	固定
+Fixed: the sticks stay where they are drawn, as on Joy-Cons	固定：搖桿固定在繪製的位置，就像 Joy-Con 一樣
+Float target	浮點渲染目標
+Float target: the lit scene stored in a 16-bit float picture instead of the packed one. If the white goes away, tell us	浮點渲染目標：明亮場景以 16 位元浮點圖片儲存，而非壓縮格式。如果白畫面消失了，請告訴我們
+Floating	浮動
+Floating: touch anywhere on the left half to move (the stick comes to your thumb); drag on the right half to turn the camera	浮動：觸碰左半邊任何位置即可移動（搖桿會跳到你的拇指下）；在右半邊拖曳可轉動視角
+For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show.	用於螢幕截圖：HUD、提示和選單在你重新顯示之前都不會繪製。使用控制器時按 − 和 L。觸控操作：回到這裡並點「顯示」。
+For slow scenes: close this menu within 3 seconds and stay where the game is slow. Three frames' render passes, with their GPU time where the phone gives it, are saved in Download (a file ending in framegraph.txt). Attach it to your issue.	針對變慢的場景：請在 3 秒內關閉選單，並停留在遊戲變慢的地方。三個影格的渲染階段（手機支援的話會附上 GPU 時間）會儲存到「下載」資料夾（檔名結尾為 framegraph.txt）。請把它附在你的回報中。
+For stretched or exploding polygons. Restart the game after changing it, and tell us on GitHub whether they're gone.	用於多邊形被拉長或破裂的情況。變更後請重新啟動遊戲，並到 GitHub 告訴我們問題是否消失。
+Frame generation (experimental)	影格生成（實驗性）
+Frame rate	影格率
+Frame rate and resolution	影格率與解析度
+Free software under the GNU GPL, version 3 or later (older parts also MIT). This notice must stay with every copy, and the source of every release is public.	依 GNU GPL 第 3 版或更新版本發布的自由軟體（較舊的部分另有 MIT 授權）。此聲明必須隨每份副本一併保留，每個版本的原始碼皆公開。
+Freed %s GB left over from an earlier setup.	已釋放先前安裝殘留的 %s GB。
+FristOneRR's PanVK driver supports this Mali: download its .zip from the developer's GitHub Releases and choose it as the graphics driver.	FristOneRR 的 PanVK 驅動程式支援這款 Mali：請從開發者的 GitHub Releases 下載它的 .zip，並選擇它作為圖形驅動程式。
+Full	最高
+Full decode	完整解碼
+Full decode: more memory, no conversion (Snapdragon is not affected either way)	完整解碼：佔用更多記憶體，不需轉換（Snapdragon 無論如何都不受影響）
+Full: the game's textures as they are	最高：維持遊戲原本的材質
+GPU	GPU
+GPU crash tracing	GPU 當機追蹤
+GPU memory reported to the game	回報給遊戲的 GPU 記憶體
+Game	遊戲
+Game clock	遊戲時鐘
+Game clock: +%d d	遊戲時鐘：+%d 天
+Game clock: phone time	遊戲時鐘：手機時間
+Game file(s) copied into app storage and selected.	遊戲檔案已複製到應用程式儲存空間並選取。
+Game running	遊戲執行中
+Game slow or the phone hot? ☰ → Performance → Calibrate performance picks the quality this phone holds.	遊戲變慢或手機發燙？☰ → 效能 → 校正效能，會挑出這支手機撐得住的畫質。
+Get on the bike in an open spot, then turn it on: the player rides in circles and every egg in the party hatches (nicknames skipped). Any button stops it. − and ZL on a controller.	在空曠處騎上自行車，然後開啟：玩家會繞圈騎行，隊伍中所有的蛋都會孵化（略過暱稱）。按任意按鈕即可停止。使用控制器時按 − 和 ZL。
+Graphics	畫質
+Graphics driver	圖形驅動程式
+Graphics engine	圖形引擎
+Gyro aiming	體感瞄準
+HD textures	高畫質材質
+Half	中等
+Half: large textures at half size, less memory and GPU work	中等：大型材質縮小一半，減少記憶體與 GPU 負擔
+Hidden	已隱藏
+Hide	隱藏
+Hide the HUD	隱藏 HUD
+Hide: no ZL / ZR on screen (a controller's still work)	隱藏：畫面上不顯示 ZL / ZR（控制器的仍可使用）
+Hide: the camera is turned with a finger only	隱藏：只能用手指轉動視角
+High	高
+High: TV mode, 1080p, full effects	高：電視模式，1080p，完整特效
+How far grass and field details are drawn (from the next start). Lower: lighter and cooler. Higher: more detail in the distance, heavier on the GPU.	草地與場景細節的繪製距離（下次啟動生效）。調低：更輕量、更涼。調高：遠處細節更多，GPU 負擔更重。
+How fast the right stick and the touch camera turn. Lower: slower and finer. Higher: full speed with less of the stick.	右搖桿與觸控視角的轉動速度。調低：較慢、較細膩。調高：搖桿推一點就能全速。
+How much the upscaler sharpens the picture. Lower: softer, less shimmer on edges and grass. Higher: crisper detail.	放大器對畫面的銳化程度。調低：較柔和，邊緣與草地的閃爍較少。調高：細節更銳利。
+Import Lossless.dll	匯入 Lossless.dll
+Import a cheat file (.txt)	匯入金手指檔案（.txt）
+Import a mod (.zip)	匯入模組（.zip）
+Import edited save data	匯入編輯過的存檔資料
+Import save data	匯入存檔資料
+Imported %d cheat(s) from %s. Tap one to switch it on.	已匯入 %d 個金手指（來自 %s）。點一下即可開啟。
+Imported %d save file(s) into %s (%s). Tap Play to load it; your current save is kept as a backup.	已將 %d 個存檔檔案匯入 %s（%s）。點「開始遊戲」即可載入；你目前的存檔已留作備份。
+Imported %d save file(s). Close the game and start it again to load it (your current save is kept as a backup).	已匯入 %d 個存檔檔案。請關閉遊戲再重新啟動以載入（你目前的存檔已留作備份）。
+Importing save archive...	正在匯入存檔封存檔...
+In a den lobby	在巢穴大廳
+Inputs	輸入
+Inputs: every value the vertex shader hands over is limited. If the white goes away, tell us	輸入：限制頂點著色器傳出的所有值。如果白畫面消失了，請告訴我們
+Install a driver package (.zip)	安裝驅動程式套件（.zip）
+It could also hold about %d fps (Frame rate in the menu).	它也可以撐到約 %d fps（選單中的影格率）。
+Join	加入
+Keep playing	繼續遊玩
+Keep playing: the game and its sound go on in the background	繼續遊玩：遊戲與聲音會在背景持續執行
+Keep the phone cooler: half the workers (setup takes longer)	讓手機更涼：工作執行緒減半（安裝會花更久）
+Keep unused depth in tile memory	將未使用的深度保留在圖塊記憶體中
+L3 / R3 buttons	L3 / R3 按鈕
+Language	語言
+Last time, %s closed while starting its graphics on this phone's own driver (%s). 	上次 %s 在這支手機的原廠驅動程式（%s）上初始化圖形時關閉了。
+Last time, the game stopped (%s). A debug report collects the logs and Android's crash record into one file for a GitHub issue. No game files or saves are included.	上次遊戲停止了（%s）。除錯報告會把記錄檔和 Android 的當機記錄收集成一個檔案，供 GitHub issue 使用。不包含遊戲檔案或存檔。
+Later	稍後
+Leave room	離開房間
+Leaving the game	離開遊戲時
+Left: Auto, the game's own resolution. Lower: cooler and faster, the 3D softer; text and menus stay sharp.	最左：自動，使用遊戲本身的解析度。調低：更涼更快，3D 較柔和；文字和選單保持清晰。
+Left: Auto, what the Graphics setting gives, lowered by itself when the phone is hot. Lower: cooler and faster, the 3D softer; text and menus stay sharp.	最左：自動，依「畫質」設定決定，手機發燙時會自動降低。調低：更涼更快，3D 較柔和；文字和選單保持清晰。
+Like rumble	跟隨震動
+Like rumble: off when Rumble is Off	跟隨震動：「震動」關閉時也關閉
+Load order: higher wins	載入順序：較後面的優先
+Local play	本地連線
+Local play (Online) must be on Solo or On for Invite Others to open.	「本地連線」（連線）必須設為「單人」或「開啟」，才能使用「邀請其他人」。
+Local play is off while a cheat is on.	金手指開啟時，本地連線會關閉。
+Local play: Solo	本地連線：單人
+Locked for now	目前鎖定
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves.	記錄檔、Android 的當機記錄，以及這支手機的 GPU 與驅動程式資訊，整合成「下載」資料夾中的一個檔案（檔名結尾為 debug-report.zip 的 ZIP），並開啟已填好內容的 GitHub issue。不包含遊戲檔案或存檔。
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip). No game files or saves.	記錄檔、Android 的當機記錄，以及這支手機的 GPU 與驅動程式資訊，整合成「下載」資料夾中的一個檔案（檔名結尾為 debug-report.zip 的 ZIP）。不包含遊戲檔案或存檔。
+Look for updates when the app starts: off	應用程式啟動時檢查更新：關閉
+Look for updates when the app starts: on	應用程式啟動時檢查更新：開啟
+Lossless Scaling imported. Choose it under Frame generation.	已匯入 Lossless Scaling。請在「影格生成」中選擇它。
+Lossless Scaling pictures	Lossless Scaling 補幀倍率
+Lossless Scaling's frame generation can't run on this phone, so the app's own frame generation is used instead (see the log for why).	這支手機無法執行 Lossless Scaling 的影格生成，因此改用應用程式內建的影格生成（原因請見記錄檔）。
+Lossless Scaling: the in-between picture made by your own copy of Lossless Scaling's frame generation (sharper motion, needs a faster GPU)	Lossless Scaling：使用你自己的 Lossless Scaling 影格生成產生中間畫面（動態更銳利，需要更快的 GPU）
+Low	低
+Low: 3D at about 600p, lighter	低：3D 約 600p，較輕量
+Low: blockier shadows up close (most visible on hair and faces), lighter on the GPU (from the next start)	低：近處陰影較粗糙（頭髮和臉部最明顯），GPU 負擔較輕（下次啟動生效）
+Low: handheld mode, 720p, lighter	低：掌機模式，720p，較輕量
+Low: one shadow cascade, lighter on the GPU: shadows end nearer you and can look blocky up close (from the next start)	低：單層陰影級聯，GPU 負擔較輕：陰影在離你較近處就結束，近看可能呈現方塊狀（下次啟動生效）
+Low: softer shadow edges, lighter on the GPU (from the next start)	低：陰影邊緣較柔和，GPU 負擔較輕（下次啟動生效）
+Lower specs	低規格
+Lowest	最低
+Lowest: 3D at 960x540, coolest	最低：3D 為 960x540，最涼
+Lowest: blockier shadows near you only, far shadows off: the lightest (from the next start)	最低：只在你附近顯示較粗糙的陰影，遠處陰影關閉：最輕量（下次啟動生效）
+Lowest: handheld mode, 3D at 960x540, coolest	最低：掌機模式，3D 為 960x540，最涼
+Lowest: shorter draw distance and no shadows	最低：縮短繪製距離並關閉陰影
+Make a debug report	製作除錯報告
+Make a debug report (below) and attach it to your report: it holds the setup log.	請製作除錯報告（見下方）並附在你的回報中：裡面有安裝記錄。
+Making the debug report…	正在製作除錯報告…
+Mali driver (PanVK) options	Mali 驅動程式（PanVK）選項
+Mali: a test switch in the settings (%s) overrides the white-screen fix	Mali：設定中的測試開關（%s）會覆蓋白畫面修正
+Mali: a test switch in the settings overrides the white-screen fix	Mali：設定中的測試開關會覆蓋白畫面修正
+Mali: neither white-screen fix took; the next start offers the PanVK driver	Mali：兩種白畫面修正都沒有生效；下次啟動會建議使用 PanVK 驅動程式
+Mali: the white-screen fix did not take; the next start tries the other fix again	Mali：白畫面修正沒有生效；下次啟動會再試另一種修正
+Mali: the white-screen fix did not take; trying the second fix at the next start	Mali：白畫面修正沒有生效；下次啟動會嘗試第二種修正
+Medium	中等
+Memory	記憶體
+Merge render passes	合併渲染階段
+Min / max as on the Switch	最小 / 最大值與 Switch 相同
+Mod "%s" installed (%d files). It is used from the next start.	已安裝模組「%s」（%d 個檔案）。下次啟動生效。
+Mode	模式
+Model tests (Adreno)	模型測試（Adreno）
+Mods	模組
+Mods (%d)	模組（%d）
+Mods change from the next start.	模組的變更會在下次啟動生效。
+Move down	下移
+Move the touch controls	調整觸控按鈕位置
+Move up	上移
+Movement stick sensitivity	移動搖桿靈敏度
+Multiplies	乘法
+Multiplies: every multiply result is limited. If the white goes away, tell us	乘法：限制所有乘法結果。如果白畫面消失了，請告訴我們
+Multiply by zero as on the Switch	與 Switch 一樣乘以零
+Multiply-adds	乘加
+Multiply-adds: every fused multiply-add result is limited. If the white goes away, tell us	乘加：限制所有融合乘加的結果。如果白畫面消失了，請告訴我們
+My cheat	我的金手指
+NaN fix	NaN 修正
+NaN fix + textures	NaN 修正 + 材質
+NaN fix + textures: the same, and broken values read from textures become 0 too. Tell us how it looks	NaN 修正 + 材質：同上，並且從材質讀到的異常值也會變成 0。請告訴我們效果如何
+NaN fix: broken values the shaders write become 0 instead of turning the picture white. Tell us how it looks	NaN 修正：著色器寫出的異常值會變成 0，而不是讓畫面變白。請告訴我們效果如何
+Name (when the codes have no [Name] line)	名稱（代碼中沒有 [名稱] 這一行時）
+Natural	自然
+Natural: the colours as the game draws them	自然：遊戲原本繪製的色彩
+New	新版
+New player	新玩家
+New: always the new renderer (from the next start)	新版：一律使用新渲染器（下次啟動生效）
+No app here can take the picture	沒有可接收圖片的 App
+No backups yet: the first is made at the next start.	尚無備份：第一份會在下次啟動時建立。
+No cheats yet.	尚無金手指。
+No codes to save.	沒有可儲存的代碼。
+No game files or keys come with this app; yours never leave the phone.	本應用程式不附帶任何遊戲檔案或金鑰；你的檔案絕不會離開手機。
+No mods yet.	尚無模組。
+No notes.	沒有備註。
+No reflections	關閉反射
+No replacement driver supports this GPU yet. Please report it with the log in Documents, in the app's Logs folder (the -log-previous.txt file), so the app can be fixed for it.	目前還沒有支援這款 GPU 的替代驅動程式。請連同 Documents 中應用程式 Logs 資料夾裡的記錄檔（-log-previous.txt 檔案）一起回報，讓應用程式能針對它修正。
+Normal	標準
+Normal: as the game is made	標準：遊戲原本的設計
+Normal: as the game is made (from the next start)	標準：遊戲原本的設計（下次啟動生效）
+Normal: as the game is made, shadows far into the distance (from the next start)	標準：遊戲原本的設計，陰影延伸到很遠處（下次啟動生效）
+Normal: as the game is made, sharp shadows far into the distance (from the next start)	標準：遊戲原本的設計，銳利的陰影延伸到很遠處（下次啟動生效）
+Not in a den lobby: Invite Others at a Max Raid Den first	不在巢穴大廳：請先在極巨團體戰巢穴選擇「邀請其他人」
+Not used:	未使用：
+Notes	備註
+Now in effect: %s	目前生效：%s
+Now playing as %s.	目前以 %s 遊玩。
+Off	關閉
+Off at 30 fps: frame generation needs the game at a locked 60 fps (Performance → Frame rate: 60).	30 fps 時關閉：影格生成需要遊戲穩定鎖定在 60 fps（效能 → 影格率：60）。
+Off for every phone until the game holds a solid frame rate without it. It comes back after that.	在遊戲不靠它也能穩定維持影格率之前，所有手機都會關閉。之後會再開放。
+Off until the next start (see the log for why).	到下次啟動前關閉（原因請見記錄檔）。
+Off: as before v0.35	關閉：與 v0.35 之前相同
+Off: even at its lightest it cost the game its own frames here (down to %s fps). Switch it off and on to try again.	關閉：即使用最輕量的設定，它在這裡仍佔用了遊戲本身的影格（降到 %s fps）。請關閉再開啟以重試。
+Off: every render target change starts a new pass	關閉：每次更換渲染目標都會開始新的階段
+Off: moving the phone does nothing	關閉：移動手機不會有任何作用
+Off: no L3 / R3 on screen (a controller's stick buttons still work)	關閉：畫面上不顯示 L3 / R3（控制器的搖桿按鈕仍可使用）
+Off: no full-screen animation as a strong or agile style move starts (it left grey boxes on many phones); the moves work as before	關閉：強力或敏捷招式開始時不播放全螢幕動畫（許多手機上會留下灰色方塊）；招式運作與先前相同
+Off: plain multiplies, as before v0.74	關閉：單純的乘法，與 v0.74 之前相同
+Off: the GPU reads the game's uniform data directly (a test for invisible characters and Pokémon; if the game then closes at start, set Auto again)	關閉：GPU 直接讀取遊戲的 uniform 資料（用於排查角色和寶可夢消失的測試；如果遊戲因此在啟動時關閉，請改回自動）
+Off: the framebuffer compression the driver chooses	關閉：使用驅動程式自行選擇的畫面緩衝區壓縮
+Off: the game says local play is unavailable.	關閉：遊戲會顯示無法使用本地連線。
+Off: the game's own textures (your HD texture mods stay installed)	關閉：使用遊戲本身的材質（你的高畫質材質模組仍保持安裝）
+Off: the graphics work runs on the game's own thread	關閉：圖形運算在遊戲自己的執行緒上執行
+Off: the ground's full lighting detail (purple shadows in places)	關閉：保留地面完整的光影細節（某些地方會有紫色陰影）
+Off: the lit scene in its own packed format (R11G11B10F)	關閉：明亮場景使用它本身的壓縮格式（R11G11B10F）
+Off: the phone's full speed, which drops when it gets hot	關閉：手機全速運作，變熱時速度會下降
+Off: the screen only turns the camera; use the buttons (menus still take taps)	關閉：螢幕只用來轉動視角；請使用按鈕（選單仍可觸控）
+Off: the shaders as before v0.52	關閉：使用 v0.52 之前的著色器
+Off: the shaders as before v0.57	關閉：使用 v0.57 之前的著色器
+Off: the stick only walks and runs	關閉：搖桿只能走路和跑步
+Off: the world as the game draws it	關閉：世界以遊戲原本的方式繪製
+Off: this GPU needs %s ms for each picture, more than the game can spare. Switch it off and on to try again.	關閉：這款 GPU 每張畫面需要 %s ms，超過遊戲能分出的時間。請關閉再開啟以重試。
+Official build	官方版本
+Official downloads: %s	官方下載：%s
+Old-driver mode (Vulkan 1.1)	舊驅動程式模式（Vulkan 1.1）
+Older	舊版
+Older: the engine from before the new renderer. Try it if the picture flickers or the game crashes with the new one. Some settings change with it (from the next start)	舊版：新渲染器出現之前的引擎。如果畫面閃爍或新渲染器導致遊戲當機，可以試試。部分設定也會隨之改變（下次啟動生效）
+On this phone's own Mali driver (%s), %s drew its lit scenes white, and both of the app's fixes were tried at earlier starts without success.	在這支手機的原廠 Mali 驅動程式（%s）上，%s 的明亮場景會變成白色，而且之前啟動時已嘗試過應用程式的兩種修正，都沒有成功。
+On: L3 and R3 above the sticks (move them with Move the touch controls)	開啟：搖桿上方顯示 L3 和 R3（可用「調整觸控按鈕位置」移動）
+On: a multiply with a zero gives zero even when the other value is infinite, as the Switch's GPU does (a test for white or glowing surfaces; a little slower)	開啟：任何數乘以零都等於零，即使另一個值是無限大，與 Switch 的 GPU 相同（用於測試白色或發光的表面；稍慢）
+On: a picture is made between each two of the game's frames, so 30 fps moves like 60. Only while the game holds its own frame rate; your input shows a little later	開啟：在遊戲每兩個影格之間補上一張畫面，讓 30 fps 看起來像 60。僅在遊戲維持自身影格率時生效；你的操作會稍微延後顯示
+On: a speed the phone can hold for hours, fewer slowdowns when hot	開啟：手機能維持數小時的速度，變熱時較不容易變慢
+On: data the game places off the driver's alignment is copied on the GPU, after what the GPU wrote before it, instead of on the CPU (a test for exploding polygons on older Adreno phones)	開啟：遊戲放在驅動程式對齊要求之外的資料，會接在 GPU 先前寫入之後，改在 GPU 上複製，而不是在 CPU 上複製（用於測試舊款 Adreno 手機上多邊形破裂的問題）
+On: depth that nothing reads afterwards is not written back to memory (faster on Mali; a test: tell us if anything flickers)	開啟：之後沒有任何東西會讀取的深度，不會寫回記憶體（Mali 上更快；測試選項：如有閃爍請告訴我們）
+On: each draw's uniform data is copied when it is recorded, instead of the GPU reading the game's memory directly	開啟：每次繪製的 uniform 資料會在記錄時複製，而不是讓 GPU 直接讀取遊戲的記憶體
+On: for a driver that skips the work of a pass with nothing to draw into (invisible characters and Pokémon)	開啟：適用於會跳過沒有東西可繪製的階段的驅動程式（角色和寶可夢消失）
+On: fps, temperature, GPU, memory, battery	開啟：fps、溫度、GPU、記憶體、電池
+On: link battles, trades and raids with phones on the same Wi-Fi.	開啟：可與同一 Wi-Fi 下的手機進行連線對戰、交換和團體戰。
+On: push the stick past its ring to dash	開啟：將搖桿推過外圈即可衝刺
+On: shorter draw distance for Pokémon, people and trees, lighter shadows	開啟：縮短寶可夢、人物和樹木的繪製距離，陰影較輕量
+On: smooth ground lighting, no purple shadows	開啟：地面光影平滑，沒有紫色陰影
+On: tap = A, swipe up = throw, left / right = L / R, down = X, taps on the item bubbles	開啟：點一下 = A，向上滑 = 投擲，左 / 右 = L / R，向下 = X，點選道具泡泡
+On: the GPU notes each step it finishes, so when the graphics crash the log says where. A little slower: turn it on only to reproduce a crash, then make a debug report	開啟：GPU 會記錄每個完成的步驟，所以圖形當機時，記錄檔會指出位置。會稍微變慢：只在要重現當機時開啟，然後製作除錯報告
+On: the controller's motor, else the phone's	開啟：使用控制器的馬達，否則使用手機的
+On: the game draws the way it does on phones with older graphics drivers (slower). For testing a problem other players have; turn it off afterwards	開啟：遊戲以舊版圖形驅動程式手機上的方式繪製（較慢）。用於測試其他玩家遇到的問題；之後請關閉
+On: the game's own animation (grey boxes on some phones)	開啟：使用遊戲本身的動畫（部分手機上會出現灰色方塊）
+On: the graphics work runs on its own thread, next to the game's. Not tested on every phone yet: if the game misbehaves, turn it off and tell us on GitHub	開啟：圖形運算在自己的執行緒上執行，與遊戲的並行。尚未在所有手機上測試：如果遊戲出現異常，請關閉並到 GitHub 告訴我們
+On: the lit scene is drawn in a format with more room (RGBA16F instead of R11G11B10F), a test for white or flickering pictures; uses a little more memory	開啟：明亮場景以容量更大的格式繪製（RGBA16F 而非 R11G11B10F），用於測試白畫面或閃爍；會多用一些記憶體
+On: the lit scene keeps its format but is stored without the GPU's framebuffer compression (AFBC), a test for white pictures; uses more memory bandwidth	開啟：明亮場景保持原本的格式，但不使用 GPU 的畫面緩衝區壓縮（AFBC）來儲存，用於測試白畫面；會使用更多記憶體頻寬
+On: your HD texture mods load (more memory, slower area loads)	開啟：載入你的高畫質材質模組（佔用更多記憶體，載入區域較慢）
+Online	連線
+Online room	線上房間
+Opacity	不透明度
+Open a GitHub issue	開啟 GitHub issue
+Opening	開啟中
+Or hold − for 3 s on a controller. Hold − and + together for 1 s to open this menu.	或在控制器上按住 − 3 秒。同時按住 − 和 + 1 秒可開啟此選單。
+Or use the game from the %s app already on this phone (no dump or keys needed):	或使用這支手機上已安裝的 %s 應用程式來遊玩（不需要傾印檔或金鑰）：
+Order and notes	順序與備註
+Output	輸出
+Output: what each shader writes is limited. If the white goes away, tell us	輸出：限制每個著色器寫出的值。如果白畫面消失了，請告訴我們
+Overlay	浮動顯示
+Own Lossless Scaling? Import its Lossless.dll (in the program's folder) to use its frame generation here.	有 Lossless Scaling？匯入它的 Lossless.dll（在程式資料夾中），就能在這裡使用它的影格生成。
+Paste codes from a cheat list for %s %s. Each code is 8 hex digits.	貼上 %s %s 金手指清單中的代碼。每個代碼為 8 位十六進位數字。
+Pause	暫停
+Pause: the game stops while it is not on screen	暫停：遊戲不在螢幕上時會停止
+Paused: the game runs at %s fps here, under its own frame rate. Frame generation comes back on by itself once the game holds it again.	已暫停：遊戲在這裡只有 %s fps，低於它自身的影格率。等遊戲再度穩定維持後，影格生成會自動恢復。
+Performance	效能
+Performance overlay	效能浮動顯示
+Performance: handheld: 720p and the game's lighter settings: cooler and steadier	效能優先：掌機：720p 並使用遊戲較輕量的設定：更涼更穩定
+Performance: the 3D at 720p: cooler and steadier (the HUD and text stay sharp)	效能優先：3D 使用 720p：更涼更穩定（HUD 和文字保持清晰）
+Phone time	手機時間
+Picture	畫面
+Play	開始遊戲
+Play it	播放
+Play it: the opening with the logos, as on the console	播放：含標誌的開場畫面，與主機相同
+Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto.	請正常遊玩約兩分鐘：遊戲會測量這支手機的負荷（載入畫面和手機過熱的時段不計入），並挑選能穩定維持 30 fps 的畫質，從下次啟動生效。畫質須設為自動。
+Play the game's local link battles, trades and raids with friends anywhere: everyone enters the same room server and room code. Host your own server (dm/server in the project: Railway or any PC). Mods must be off.	與各地的朋友一起玩遊戲的本地連線對戰、交換和團體戰：所有人輸入相同的房間伺服器和房間代碼。你可以自行架設伺服器（專案中的 dm/server：Railway 或任何電腦）。模組必須關閉。
+Player %d	玩家 %d
+Player: %s	玩家：%s
+Player: %s. Players are changed on the setup screen, with the game closed.	玩家：%s。玩家需在安裝畫面、遊戲關閉時切換。
+Playing as %s. Tap Play, or change the player below.	目前以 %s 遊玩。點「開始遊戲」，或在下方切換玩家。
+Please wait for the current setup or file copy to finish.	請等待目前的安裝或檔案複製完成。
+Power	電源
+Preparing the ground's lighting (No reflections)...	正在準備地面光影（關閉反射）...
+Preparing...	準備中...
+Press a key…	請按下按鍵…
+Previously copied selections are ready.	先前複製的選取檔案已就緒。
+Put each mod in its own folder in Android/data/%s/%s/mods/ — <mod>/romfs for files, <mod>/exefs for .pchtxt code patches (they must be made for %s %s).	請將每個模組放在 Android/data/%s/%s/mods/ 中各自的資料夾：<mod>/romfs 放檔案，<mod>/exefs 放 .pchtxt 程式碼修補（必須是為 %s %s 製作的）。
+Put this save back	還原這份存檔
+Quality	畫質優先
+Quality goes from %s to %s at the next start, for a steadier 30 fps.	下次啟動時畫質將從 %s 調整為 %s，以獲得更穩定的 30 fps。
+Quality: docked: 1080p and the game's full effects	畫質優先：底座模式：1080p 與遊戲的完整特效
+Quick	快速
+Quit	結束
+Quit the game	結束遊戲
+Quit the game? Progress you have not saved in the game is lost, as on the console.	要結束遊戲嗎？在遊戲中尚未儲存的進度會遺失，與主機相同。
+Reached outside the game's memory: it may be made for another version.	超出遊戲記憶體範圍：它可能是為其他版本製作的。
+Reading the shaders of your mods...	正在讀取你的模組的著色器...
+Ready: tap Play.	就緒：請點「開始遊戲」。
+Record the frame's passes	錄製影格的階段
+Recording in 3 seconds: close the menu.	3 秒後開始錄製：請關閉選單。
+Remap controller buttons	重新對應控制器按鈕
+Remove the Switch 2 Edition textures	移除 Switch 2 Edition 材質
+Removing the Switch 2 Edition textures...	正在移除 Switch 2 Edition 材質...
+Rename	重新命名
+Rename player	重新命名玩家
+Replaces %d of the same files as %s: that mod's are used (it is higher).	有 %d 個檔案與 %s 相同：會使用該模組的（它的順序較後）。
+Replaces %d of the same files as %s: this mod's are used (it is higher).	有 %d 個檔案與 %s 相同：會使用此模組的（它的順序較後）。
+Reroll den	重抽巢穴
+Reset all	全部重設
+Resolution	解析度
+Restart	重新啟動
+Restart now	立即重新啟動
+Restart the game	重新啟動遊戲
+Restart the game to use them now. Progress you have not saved in the game is lost, as on the console.	請重新啟動遊戲以立即使用。在遊戲中尚未儲存的進度會遺失，與主機相同。
+Restart the game? Progress you have not saved in the game is lost, as on the console.	要重新啟動遊戲嗎？在遊戲中尚未儲存的進度會遺失，與主機相同。
+Restore	還原
+Restore the previous save	還原上一份存檔
+Restore the previous save?	要還原上一份存檔嗎？
+Ride button	騎乘按鈕
+Right stick on screen	螢幕右搖桿
+Room: %s	房間：%s
+Rumble	震動
+Running	執行中
+Running for %s	已執行 %s
+SGSR	SGSR
+Save	儲存
+Save backups	存檔備份
+Save data	存檔資料
+Save folder	存檔資料夾
+Save for a bug report	儲存供問題回報使用
+Save in the game first: the export is the last save the game wrote.	請先在遊戲中存檔：匯出的是遊戲寫入的最後一份存檔。
+Saved as %s. Open a GitHub issue (phone, GPU, version, driver and a crash summary are filled in), say what happened, and attach this file in the Logs box: GitHub cannot add it by itself.	已儲存為 %s。請開啟 GitHub issue（手機、GPU、版本、驅動程式和當機摘要已填好），說明發生了什麼事，並在「Logs」欄位附上這個檔案：GitHub 無法自行附加。
+Saved as %s. The project's issue page is closed, so this file is for your own use, or for someone helping you.	已儲存為 %s。本專案的 issue 頁面已關閉，因此這個檔案僅供你自己使用，或提供給協助你的人。
+Saved: it goes into the next debug report (System → Make a debug report).	已儲存：它會附在下一份除錯報告中（系統 → 製作除錯報告）。
+Saves	存檔
+Screen	螢幕
+Screenshot could not be saved	無法儲存螢幕截圖
+Screenshot failed (%d)	螢幕截圖失敗（%d）
+Screenshot saved to Pictures. To share it: ☰ → Quick.	螢幕截圖已儲存到「圖片」。分享：☰ → 快速。
+Screenshots	螢幕截圖
+See where the phone says your fingers are and which control each one presses: for buttons that press by themselves or stop responding	查看手機回報你的手指在哪裡，以及每根手指按下哪個控制項：適用於按鈕自己亂按或失去反應的情況
+Send it to another app: a chat, social media, your files	傳送到其他 App：聊天、社群媒體、你的檔案
+Set the game up from your own dump. No game files or keys come with this app; yours never leave the phone.	用你自己的傾印檔安裝遊戲。本應用程式不附帶任何遊戲檔案或金鑰；你的檔案絕不會離開手機。
+Set up	安裝
+Set up again	重新安裝
+Set up anyway	仍要安裝
+Set up anyway?	仍要安裝嗎？
+Set up from the installed app	從已安裝的應用程式安裝
+Set up or manage a game	安裝或管理遊戲
+Set up the game	安裝遊戲
+Setting up	安裝中
+Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second.	設定（畫面、畫質、材質、控制器按鈕、觸控按鈕、模組）都在遊戲中：點螢幕上方、− 旁邊的 ☰ 按鈕，或在控制器上同時按住 − 和 + 1 秒。
+Settings and logs	設定與記錄檔
+Setup failed: %s	安裝失敗：%s
+Setup finished	安裝完成
+Setup is still running in the background. Wait a few minutes, then close and reopen the app to see whether it has finished.	安裝仍在背景執行。請等幾分鐘，再關閉並重新開啟應用程式，看看是否已完成。
+Shaders at start	啟動時的著色器
+Shadows	陰影
+Share the last screenshot	分享最近的螢幕截圖
+Share the screenshot	分享螢幕截圖
+Sharp	銳利
+Sharp: the picture upscaled with sharpening (lighter settings keep their detail)	銳利：放大並銳化的畫面（較輕量的設定也能保留細節）
+Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its .nup file. They need about 0.6 GB more storage, and 6 GB free while they are added.	使用你自己的 Nintendo Switch 2 Edition 傾印檔取得更銳利的材質：請選擇它的 .nup 檔案。需要多約 0.6 GB 儲存空間，加入期間還需要 6 GB 可用空間。
+Sharpness	銳利度
+Show	顯示
+Show the license	顯示授權條款
+Show: ZL and ZR above L and R	顯示：ZL 和 ZR 位於 L 和 R 上方
+Shown	已顯示
+Signed with the %s release key.	已使用 %s 的發布金鑰簽署。
+Skip it	略過
+Skip it: straight to the title screen. From the next start	略過：直接進入標題畫面。下次啟動生效
+Smooth	平滑
+Smooth: a plain stretch	平滑：單純的拉伸
+Snapdragon Game Super Resolution (Qualcomm's upscaler)	Snapdragon Game Super Resolution（Qualcomm 的放大器）
+Solo (den skip)	單人（跳過巢穴）
+Solo (den skip): "Invite Others" at a Max Raid Den opens a lobby on this phone only, with no Wi-Fi, and mods may stay on. Use it with the clock's +1 day (System).	單人（跳過巢穴）：在極巨團體戰巢穴選擇「邀請其他人」，只會在這支手機上開啟大廳，不需要 Wi-Fi，模組也可以保持開啟。請搭配時鐘的 +1 天使用（系統）。
+Some changes apply from the next start	部分變更會在下次啟動生效
+Speed	速度
+Start	開始
+Start anyway	仍要啟動
+Start over	從頭開始
+Start over?	要從頭開始嗎？
+Step %s of %s: %s	步驟 %s / %s：%s
+Stick	搖桿
+Stick: where the finger lands is the centre; hold it away to keep turning, faster the further	搖桿：手指落下的位置為中心；按住並拖離中心可持續轉動，越遠越快
+Stick: where the finger lands is the centre; hold it away to keep turning, faster the further (hold-to-lock-on is off)	搖桿：手指落下的位置為中心；按住並拖離中心可持續轉動，越遠越快（按住鎖定已關閉）
+Sticks	搖桿
+Stop	停止
+Style move effects	招式風格特效
+Support the project	支持這個專案
+Sustained performance	持續效能
+Switch 2 Edition textures	Switch 2 Edition 材質
+Switch 2 Edition textures: %s	Switch 2 Edition 材質：%s
+System	系統
+TV mode (docked)	電視模式（底座）
+Take a screenshot	螢幕截圖
+Tap + to call a ride Pokémon, swipe it left / right to change Pokémon	點 + 可呼叫騎乘寶可夢，向左 / 右滑動可更換寶可夢
+Tap Clear and choose your files again.	點「清除」並重新選擇你的檔案。
+Tap a button, then press the controller key you want for it.	點一下按鈕，再按下你想指定給它的控制器按鍵。
+Tap only	僅點擊
+Tap or swipe	點擊或滑動
+Texture format	材質格式
+Textures	材質
+Textures: every texture read is limited to a sane range. If the white goes away, tell us: a texture is read wrong	材質：每次讀取的材質都限制在合理範圍內。如果白畫面消失了，請告訴我們：有材質被讀錯了
+That did not work: %s	操作失敗：%s
+That name is taken.	這個名稱已被使用。
+The %s shortcut is on the home screen.	%s 的捷徑已新增到主畫面。
+The CPU is the limit on this phone, so lower graphics settings help it little.	這支手機的瓶頸在 CPU，所以調低畫質設定幫助不大。
+The PanVK driver draws the game on many Mali phones: download its .zip and choose it as the graphics driver.	PanVK 驅動程式可在許多 Mali 手機上繪製遊戲：請下載它的 .zip，並選擇它作為圖形驅動程式。
+The Switch 2 Edition textures are in. They show from the next start.	Switch 2 Edition 材質已加入。下次啟動後即會顯示。
+The Switch 2 Edition textures are removed.	Switch 2 Edition 材質已移除。
+The app can't read %s where it is: allow access to all files, then choose it again (it is not copied: it is several GB).	應用程式無法讀取 %s 目前所在的位置：請允許存取所有檔案，再重新選擇它（不會複製：檔案有數 GB）。
+The app can't read %s where it is: allow access to all files, then choose it again.	應用程式無法讀取 %s 目前所在的位置：請允許存取所有檔案，再重新選擇它。
+The backup becomes the save again, and the save you have now becomes the backup, so you can switch back.	備份會成為目前的存檔，而你現在的存檔會變成備份，所以可以切換回來。
+The base game (.nsp or .xci), the %s update and any DLC. You can choose them all at once.	基礎遊戲（.nsp 或 .xci）、%s 更新檔，以及任何 DLC。你可以一次全部選取。
+The damaged parts of your files are kept as they are. The game may crash or show glitches where it uses them. Copying your files again in full is the real fix.	你的檔案中損壞的部分會原樣保留。遊戲用到那些部分時可能會當機或出現異常。重新完整複製檔案才是真正的解決辦法。
+The debug report could not be made: %s	無法製作除錯報告：%s
+The downloaded file is not an official %s release, so it was not installed.	下載的檔案不是官方 %s 版本，因此沒有安裝。
+The driver is checked again at the next start.	下次啟動時會再次檢查驅動程式。
+The few-second graphics driver check runs again the next time the game starts (it runs by itself after a system update or a driver change).	下次啟動遊戲時，會再次執行幾秒鐘的圖形驅動程式檢查（系統更新或驅動程式變更後會自動執行）。
+The file picker did not return a file. Try the phone's Files app and select a file from Downloads or Documents.	檔案選擇器沒有傳回檔案。請試試手機的「檔案」應用程式，並從「下載」或 Documents 選擇檔案。
+The file picker returned no selected file. Try the phone's Files app and select a file from Downloads or Documents.	檔案選擇器沒有傳回選取的檔案。請試試手機的「檔案」應用程式，並從「下載」或 Documents 選擇檔案。
+The folders named save.auto-<date>	名為 save.auto-<日期> 的資料夾
+The folders of your save, backups, mods, cheats, logs and screenshots	你的存檔、備份、模組、金手指、記錄檔和螢幕截圖的資料夾
+The game closed unexpectedly	遊戲意外關閉
+The game closed while starting its graphics	遊戲在初始化圖形時關閉了
+The game starts at once and builds them as it goes: objects can be missing or stutter for the first minutes	遊戲會立即啟動並邊玩邊建置：最初幾分鐘可能缺少物件或卡頓
+The game's date and time: %s. Move it on for day and night or the daily events; it stays until you set it back.	遊戲的日期和時間：%s。可以往後推進以切換日夜或每日活動；在你調回之前會一直維持。
+The game's date: %s. At a Max Raid Den: Invite Others, then Reroll den here (or − and R on a controller): a day on, out of the lobby and back to the den with a new Pokémon.	遊戲的日期：%s。在極巨團體戰巢穴：選擇「邀請其他人」，然後在這裡重抽巢穴（或使用控制器按 − 和 R）：時間推進一天，離開大廳並帶著新的寶可夢回到巢穴。
+The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller.	不含觸控按鈕或效能資訊列的遊戲畫面，儲存到「圖片」。使用控制器時按 − 和 Y。
+The last setup translated only part of the game's shaders, so parts of the game were not drawn. Tap Set up once more: it finishes them (the ones already done are kept).	上次安裝只轉換了部分遊戲著色器，所以遊戲有些部分沒有繪製出來。請再點一次「安裝」：它會補完（已完成的會保留）。
+The new driver is used from the next start.	新驅動程式會在下次啟動時使用。
+The phone is hot: the picture is lighter until it cools.	手機過熱：畫面會較輕量，直到降溫為止。
+The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.	手機過熱：畫面會較輕量，直到降溫為止。省電模式（☰ → 效能 → 電源）可讓它保持較涼。
+The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed	手機的省電模式已開啟：它會讓 CPU 和 GPU 變慢，所以遊戲跑得比較慢。請關閉以獲得全速
+The phone's own driver	手機的原廠驅動程式
+The previous save is back.	已還原上一份存檔。
+The save from %s is used from the next start. Restart the game (System) to load it now.	下次啟動時會使用 %s 的存檔。請重新啟動遊戲（系統）以立即載入。
+The saves of %s in every game in this app are deleted for good. Export them first if you want to keep them.	本應用程式中所有遊戲裡 %s 的存檔都會被永久刪除。如果想保留，請先匯出。
+The update could not be downloaded: %s	無法下載更新：%s
+The update could not be installed: %s	無法安裝更新：%s
+The update is ready: confirm the installation on the screen that opens.	更新已準備好：請在開啟的畫面上確認安裝。
+There is no save yet: the game already starts from the beginning.	還沒有存檔：遊戲本來就是從頭開始。
+These files are from different games (%s): set up one game at a time. Tap Clear and choose the files of one game.	這些檔案來自不同的遊戲（%s）：一次只能安裝一個遊戲。請點「清除」，只選擇同一個遊戲的檔案。
+Third-party code	第三方程式碼
+This app version translates the game's shaders differently: choose your files and press Set up the game again (the save data is kept).	這個版本的應用程式轉換遊戲著色器的方式不同：請選擇你的檔案，再按一次「安裝遊戲」（存檔會保留）。
+This copy was not signed by the %s project (signer %s). It may have been changed.	這份副本不是由 %s 專案簽署的（簽署者 %s），可能已被修改。
+This game's build ID: %s.	這個遊戲的版本編號（build ID）：%s。
+This is the latest version.	已是最新版本。
+This launcher cannot add shortcuts: long-press the app's icon for %s.	這個啟動器無法新增捷徑：請長按應用程式圖示並選擇 %s。
+This phone has room: quality goes from %s to %s at the next start.	這支手機還有餘裕：下次啟動時畫質將從 %s 調整為 %s。
+This phone's GPU doesn't report its own time, so only frames that ran late could be judged.	這支手機的 GPU 不會回報自身的時間，所以只能判斷哪些影格太晚完成。
+This phone: %s	這支手機：%s
+This takes a long time on a phone: keep this screen open, ideally plugged in.	在手機上這會花很長時間：請保持此畫面開啟，最好接上電源。
+This version translates the game's shaders differently: updating them now. Your files aren't needed and your save is kept. Keep this screen open; it takes about as long as the shader step of a setup.	這個版本轉換遊戲著色器的方式不同：正在更新。不需要你的檔案，存檔會保留。請保持此畫面開啟；所需時間與一次安裝中的著色器步驟差不多。
+Title screen	標題畫面
+Touch anywhere. Each finger: where the phone reports it, and the control it presses. Back closes.	請在任意位置觸碰。每根手指：手機回報的位置，以及它按下的控制項。按返回即可關閉。
+Touch camera	觸控視角
+Touch camera sensitivity	觸控視角靈敏度
+Touch controls	觸控按鈕
+Touch gestures	觸控手勢
+Touch test	觸控測試
+Try one at a time, restart the game, and tell us on GitHub whether the picture changed (a capture helps).	請一次試一項，重新啟動遊戲，並到 GitHub 告訴我們畫面是否有變化（附上擷取畫面會更有幫助）。
+Turbo	連發
+Turbo off	連發已關閉
+Turbo on	連發已開啟
+Turn off	關閉
+Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs.	請先關閉手機的省電模式：它會讓手機變慢，校正時會挑出比這支手機實際需要更低的畫質。
+Turn on	開啟
+Turnip options (from the next start)	Turnip 選項（下次啟動生效）
+Type a name.	請輸入名稱。
+Unofficial build	非官方版本
+Unofficial build: not supported. Official %s releases come only from %s/releases.	非官方版本：不提供支援。官方 %s 版本只會發布在 %s/releases。
+Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller.	在手機撐得住的地方，以遊戲正常速度最高 60 fps。使用控制器時按 − 和 ZR。
+Up to 60 fps: 60 / 40 / 30 as the phone holds them; game speed stays right	最高 60 fps：依手機能維持的狀況為 60 / 40 / 30；遊戲速度保持正常
+Up to 60 fps: smoother where the phone can, the game keeps its real speed	最高 60 fps：手機撐得住時更流暢，遊戲保持真實速度
+Update now	立即更新
+Updates	更新
+Updating the shaders	正在更新著色器
+Updating the shaders for this app version: your files aren't needed and your save is kept.	正在為此應用程式版本更新著色器：不需要你的檔案，存檔會保留。
+Upscaling	超解析度放大
+Use it	使用它
+Use the phone's own driver	使用手機的原廠驅動程式
+Use the save from %s? It replaces your current save from the next start (the current one is kept as a backup).	要使用 %s 的存檔嗎？它會從下次啟動起取代你目前的存檔（目前的存檔會留作備份）。
+Uses a code the cheat engine does not know: left out.	使用了金手指引擎不認得的代碼：已略過。
+Version %s is available. The game closes when the update installs, so save first.	有可用的 %s 版本。安裝更新時遊戲會關閉，請先存檔。
+Vibrant	鮮豔
+Vibrant: muted colours lifted, a touch more contrast (less grey haze)	鮮豔：提亮暗淡的色彩，對比度略微增加（灰濛濛的感覺較少）
+Vibrate on press	按下時震動
+Wait for A	等待 A
+Wait for A: as on the console	等待 A：與主機相同
+Wait for the current setup to finish.	請等待目前的安裝完成。
+Welcome! To play, set up %s from your own Switch dump. It takes three steps.	歡迎！要遊玩，請用你自己的 Switch 傾印檔安裝 %s。只要三個步驟。
+Where are my files	我的檔案在哪裡
+While aiming	瞄準時
+While aiming (ZL held): turn and tilt the phone to aim	瞄準時（按住 ZL）：轉動並傾斜手機來瞄準
+While playing	遊玩時
+White screen on this phone's own driver	使用手機原廠驅動程式時出現白畫面
+White screen tests (Mali)	白畫面測試（Mali）
+White-screen probe	白畫面探測
+Who is playing?	誰要遊玩？
+Widescreen	寬螢幕
+Widescreen: the game's camera made as wide as your screen, nothing stretched (Sword / Shield 1.3.2; the HUD is stretched)	寬螢幕：遊戲視角拉寬到與你的螢幕一樣寬，不拉伸畫面（劍 / 盾 1.3.2；HUD 會被拉伸）
+Widescreen: the game's camera made as wide as your screen, nothing stretched; the HUD stays 16:9 in the middle	寬螢幕：遊戲視角拉寬到與你的螢幕一樣寬，不拉伸畫面；HUD 維持 16:9 置中
+Your Graphics setting is your own choice and stays: set Graphics to Auto to use this.	你的畫質設定是你自己的選擇，並會保留：請將畫質設為自動才能使用這項。
+Your Nintendo Switch 2 Edition dump (.nup) can go in too: its sharper textures are added to the game. It does not replace the base game and update.	你的 Nintendo Switch 2 Edition 傾印檔（.nup）也可以放進來：它較銳利的材質會加入遊戲。它不會取代基礎遊戲和更新檔。
+Your current save is kept as a backup.	你目前的存檔已留作備份。
+Your files are %s: setting it up...	你的檔案是 %s：正在安裝...
+Your files are the base game only: this app needs the %s update too. Choose the update (.nsp, its title ID ends in 800) as well.	你的檔案只有基礎遊戲：本應用程式還需要 %s 更新檔。請一併選擇更新檔（.nsp，其 title ID 以 800 結尾）。
+Your game files	你的遊戲檔案
+Your keys	你的金鑰
+Your save	你的存檔
+Your save, settings and setup are kept. If this version translates the game's shaders differently, it updates them by itself at the first start, without your game files. A release that needs a new setup says so in its notes.	你的存檔、設定與安裝都會保留。如果此版本轉換遊戲著色器的方式不同，會在第一次啟動時自動更新，不需要遊戲檔案。需要重新安裝的版本會在更新說明中註明。
+ZL / ZR buttons	ZL / ZR 按鈕
+a lighter picture while the phone is hot	手機過熱時使用較輕量的畫面
+default	預設
+env.txt holds the settings; log.txt is the last run's log	env.txt 存放設定；log.txt 是上次執行的記錄檔
+find the mods' shaders	尋找模組的著色器
+find the shaders	尋找著色器
+finish	完成
+free	閒置
+handheld mode	掌機模式
+hot	過熱
+its code patch %s is made for another game version: not applied	它的程式碼修補 %s 是為其他遊戲版本製作的：未套用
+its code patch %s names no game version (@nsobid): not applied	它的程式碼修補 %s 沒有指定遊戲版本（@nsobid）：未套用
+its code patch %s went in only partly (%s lines skipped): the mod may not work, or may crash the game	它的程式碼修補 %s 只套用了一部分（略過 %s 行）：模組可能無法運作，或造成遊戲當機
+never fade	永不淡出
+none chosen	未選擇
+not needed for a .nup file	.nup 檔案不需要
+off	關閉
+off (local play on this Wi-Fi)	關閉（在此 Wi-Fi 使用本地連線）
+pack the shaders	打包著色器
+prod.keys from your own Switch (and title.keys if your dump needs it).	你自己 Switch 的 prod.keys（如果你的傾印檔需要，還有 title.keys）。
+quality tier: low	畫質等級：低
+quality tier: middle	畫質等級：中
+quality tier: top	畫質等級：高
+read the captured shaders	讀取已擷取的著色器
+rewrite the code	重寫程式碼
+room code	房間代碼
+server (address:port)	伺服器（位址:連接埠）
+shares files with %d other mod(s)	與另外 %d 個模組共用檔案
+the GPU stopped working	GPU 停止運作
+the copy of %s stopped early (%s of %s MB): choose it again, ideally from the phone's own storage	%s 的複製提早中斷（%s / %s MB）：請重新選擇，最好從手機本身的儲存空間選取
+the game's own (100 %)	遊戲原本的（100 %）
+the new renderer	新渲染器
+the older engine	舊版引擎
+the phone's own Vulkan driver	手機的原廠 Vulkan 驅動程式
+translate %s shaders	轉換 %s 個著色器
+translate the shaders	轉換著色器
+unpack the game	解壓縮遊戲
+up to %s fps	最高 %s fps
+warm	偏熱
+✓ prod.keys	✓ prod.keys
+Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening.	如果邊緣閃爍讓你不舒服，開啟後眼睛會更舒適。開啟時會取代銳化。
+Edge smoothing	邊緣平滑
+Light	輕度
+Light: jagged, shimmering edges softened a little	輕度：鋸齒與閃爍的邊緣稍微柔化
+Off: edges as the game draws them	關閉：邊緣維持遊戲原樣
+Strong	強
+Strong: the least shimmer on grass, fences and hair; the picture is softer	強：草地、柵欄與頭髮的閃爍最少；畫面較柔和

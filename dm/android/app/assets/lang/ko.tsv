@@ -1,0 +1,746 @@
+# Lumiose Native app text, ko (Korean): English TAB translation. Machine-translated (12-16): corrections welcome
+ + title.keys	 + title.keys
+%d s without a touch	터치 없이 %d초
+%s %s is available. Open the menu, then About, to install it.	%s %s 버전을 사용할 수 있어요. 메뉴를 열고 정보에서 설치하세요.
+%s deleted. Now playing as %s.	%s을(를) 삭제했어요. 이제 %s(으)로 플레이해요.
+%s fps	%s fps
+%s holds no cheats for this game version (it is named after another build).	%s에는 이 게임 버전용 치트가 없어요 (다른 빌드 이름으로 되어 있어요).
+%s is compressed (NSZ): decompress it to .nsp / .xci first, then choose that.	%s은(는) 압축(NSZ)된 파일이에요. 먼저 .nsp / .xci로 압축을 푼 다음 선택하세요.
+%s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%s은(는) 무료이고 앞으로도 무료예요. 마음에 드셨다면 개발자에게 커피 한 잔을 사 줄 수 있어요. 필수는 전혀 아니에요.
+%s is incomplete: it holds %s of its %s MB. It was cut short while being copied or downloaded: copy the whole file again.	%s이(가) 불완전해요. %s MB만 들어 있고 전체는 %s MB예요. 복사나 다운로드 도중에 끊긴 거예요. 파일 전체를 다시 복사하세요.
+%s is not a .nup file: choose your Switch 2 Edition dump.	%s은(는) .nup 파일이 아니에요. Switch 2 Edition 덤프를 선택하세요.
+%s is not a Switch game file (.nsp, .xci or .nup).	%s은(는) Switch 게임 파일(.nsp, .xci, .nup)이 아니에요.
+%s is not a game file: choose it under Your keys.	%s은(는) 게임 파일이 아니에요. '내 키'에서 선택하세요.
+%s is not a key file: choose prod.keys (and title.keys).	%s은(는) 키 파일이 아니에요. prod.keys(와 title.keys)를 선택하세요.
+%s quality suits this phone: nothing changes.	%s 품질이 이 휴대폰에 알맞아요. 바뀌는 건 없어요.
+%s starts %s again from the beginning. The current save is kept as a backup, and Restore the previous save brings it back. Only one backup is kept: an older one is deleted.	%s이(가) %s을(를) 처음부터 다시 시작해요. 현재 세이브는 백업으로 보관되고, '이전 세이브 복원'으로 되돌릴 수 있어요. 백업은 하나만 보관되어 이전 백업은 삭제돼요.
+%s: its built-in controls are used. Hold − and + together for 1 s for the menu.	%s: 내장 조작이 사용돼요. 메뉴는 −와 +를 1초 동안 함께 누르세요.
+(kept in the app's private storage)	(앱 전용 저장소에 보관돼요)
+(not set up)	(준비 안 됨)
+(the files of your last setup)	(지난번 준비에 쓴 파일)
++ works as on the console	+가 본체와 똑같이 작동해요
++1 day	+1일
++1 hour	+1시간
+100 % (as on the Switch)	100 % (Switch와 동일)
+1080p, as the game is made	1080p, 게임 원래 설정
+1440p: sharper, but heavier on the GPU (fewer fps, a warmer phone; from the next start)	1440p: 더 선명하지만 GPU 부담이 커요 (fps 하락, 발열 증가, 다음 실행부터)
+16:9, as the game is made	16:9, 게임 원래 비율
+20:9, for a widescreen mod	20:9, 와이드스크린 모드용
+2x: one picture between each two of the game's frames (30 fps moves like 60)	2x: 게임 프레임 사이마다 화면 1장 추가 (30 fps가 60처럼 움직여요)
+30 fps, as the game is made	30 fps, 게임 원래 설정
+3D render scale	3D 렌더 배율
+3x: two pictures between each two frames (like 90 fps; even on a 90 Hz screen only)	3x: 프레임 사이마다 화면 2장 추가 (90 fps처럼, 90 Hz 화면에서만)
+40 fps, held steady; game speed stays right (needs a 120 Hz screen)	40 fps 고정 유지, 게임 속도는 그대로 (120 Hz 화면 필요)
+4x: three pictures between each two frames (like 120 fps; needs a 120 Hz screen and a fast GPU)	4x: 프레임 사이마다 화면 3장 추가 (120 fps처럼, 120 Hz 화면과 빠른 GPU 필요)
+60 fps: smoother; drops to 720p when needed to hold 60 (with Graphics on Auto or Adaptive)	60 fps: 더 부드러워요. 60을 유지하려고 필요하면 720p로 낮춰요 (그래픽이 자동 또는 적응형일 때)
+70 % (default)	70 % (기본값)
+720p: lightest, for phones that cannot hold 30 (from the next start)	720p: 가장 가벼워요. 30을 유지하지 못하는 휴대폰용 (다음 실행부터)
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	.nup 파일에는 게임 전체가 들어 있어요. 이 파일만 선택하세요. '지우기'를 누른 뒤 .nup 파일만 선택하세요.
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Switch 2 덤프(.nup)는 게임 전체가 들어 있는 파일 하나예요. 이 파일만 선택하세요. 키는 필요 없어요.
+A copy of your save from each of the last 8 starts that played	플레이한 최근 8번의 실행마다 세이브 사본 1개
+A copy of your save is made each time the game starts after you played. Put one back and the game uses it from the next start; your current save is kept as a backup too.	플레이한 뒤 게임을 시작할 때마다 세이브 사본이 만들어져요. 하나를 되돌려 놓으면 다음 실행부터 게임이 그 세이브를 써요. 현재 세이브도 백업으로 보관돼요.
+A recent Mesa Turnip package for Adreno usually fixes this: choose its .zip as the graphics driver.	최신 Mesa Turnip 패키지가 Adreno에서 이 문제를 해결하는 경우가 많아요. 그래픽 드라이버로 해당 .zip을 선택하세요.
+AMD FidelityFX Super Resolution 1: edge-aware upscaling, then sharpening (Sharpness sets how much)	AMD FidelityFX Super Resolution 1: 가장자리를 살린 업스케일링 후 선명화 (선명도로 정도 조절)
+Adaptive	적응형
+Adaptive: High, a lighter picture while the phone is hot or slow	적응형: 높음, 휴대폰이 뜨겁거나 느릴 때는 더 가벼운 화면
+Add	추가
+Add %s to the home screen	%s을(를) 홈 화면에 추가
+Add a player	플레이어 추가
+Add cheats	치트 추가
+Added %d shader(s) the game makes itself: restart the game to see everything	게임이 직접 만드는 셰이더 %d개를 추가했어요. 모두 적용하려면 게임을 다시 시작하세요
+Added %s. Their game starts from the beginning.	%s을(를) 추가했어요. 새 게임이 처음부터 시작돼요.
+Adding %d shader(s) the game made last time...	지난번에 게임이 만든 셰이더 %d개를 추가하는 중...
+Adding the Switch 2 Edition textures (a few minutes)...	Switch 2 Edition 텍스처를 추가하는 중 (몇 분 걸려요)...
+Additions	덧셈
+Additions: every add / subtract result is limited. If the white goes away, tell us	덧셈: 모든 덧셈 / 뺄셈 결과에 제한을 둬요. 흰 화면이 사라지면 알려 주세요
+All before playing	플레이 전에 전부
+Allow access to all files so the app can read your dump where it is (it is several GB; nothing is copied).	앱이 덤프를 제자리에서 읽을 수 있도록 모든 파일 접근을 허용하세요 (용량이 수 GB라 복사하지 않아요).
+Almost done with this step: its last part shows no progress and can take several minutes.	이 단계가 거의 끝났어요. 마지막 부분은 진행률이 표시되지 않고 몇 분 걸릴 수 있어요.
+Always	항상
+Always on	항상 켜짐
+Always: turning the phone turns the camera	항상: 휴대폰을 돌리면 카메라가 돌아가요
+An unofficial build cannot update itself to an official release. Uninstall it and install the official app to get updates.	비공식 빌드는 공식 릴리스로 스스로 업데이트할 수 없어요. 삭제한 뒤 공식 앱을 설치해서 업데이트를 받으세요.
+Android hides Android/data from most file managers on the phone; a PC over USB shows it. Saves in Documents (Saves → Save folder) are visible everywhere.	Android는 대부분의 파일 관리자에서 Android/data를 숨겨요. USB로 연결한 PC에서는 보여요. Documents에 있는 세이브(세이브 → 세이브 폴더)는 어디서든 보여요.
+Android stopped the setup to free memory: going on from where it was (%s of 3)...	Android가 메모리 확보를 위해 준비를 중단했어요. 중단된 곳부터 이어서 진행해요 (%s/3)...
+Animated models: a render target for their capture	애니메이션 모델: 캡처용 렌더 타깃
+App folder	앱 폴더
+App folder: Android/data, as before	앱 폴더: 이전처럼 Android/data
+Applies next start	다음 실행부터 적용
+At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller.	맥스레이드 둥지에서 다른 사람 초대(로컬 플레이는 솔로)를 누르고 둥지 다시 뽑기를 선택하세요. 하루가 지나고 로비에서 나와 새 포켓몬이 있는 둥지로 돌아가요. 컨트롤러에서는 −와 R.
+Auto	자동
+Auto (the phone's language)	자동 (휴대폰 언어)
+Auto egg-walk	자동 알 부화
+Auto egg-walk off	자동 알 부화 꺼짐
+Auto egg-walk on: get on the bike; any button stops it	자동 알 부화 켜짐: 자전거에 타세요. 아무 버튼이나 누르면 멈춰요
+Auto: 40 fps (30 on a screen without 120 Hz)	자동: 40 fps (120 Hz가 아닌 화면에서는 30)
+Auto: a quick test at each start on ARM's driver decides (the log says which)	자동: ARM 드라이버에서 실행할 때마다 짧게 테스트해 결정해요 (로그에서 확인할 수 있어요)
+Auto: as many as the screen's rate allows (a 30 fps game: 4x at 120 Hz, 3x at 90 Hz, 2x at 60 Hz)	자동: 화면 주사율이 허용하는 만큼 (30 fps 게임: 120 Hz에서 4x, 90 Hz에서 3x, 60 Hz에서 2x)
+Auto: as the Graphics setting decides	자동: 그래픽 설정에 따라 결정
+Auto: as the game is made on a fast phone, lighter on the others (from the next start)	자동: 빠른 휴대폰에서는 게임 원래대로, 그 외에는 더 가볍게 (다음 실행부터)
+Auto: as the game is made, on every phone (from the next start)	자동: 모든 휴대폰에서 게임 원래대로 (다음 실행부터)
+Auto: compact on GPUs without BC (Mali, Xclipse, PowerVR), converted once and kept	자동: BC를 지원하지 않는 GPU(Mali, Xclipse, PowerVR)에서는 압축 형식으로, 한 번 변환해 보관해요
+Auto: fewer on Adreno, one before every pass on other GPUs	자동: Adreno에서는 적게, 다른 GPU에서는 패스마다 한 번씩
+Auto: off for this phone (HD texture mods need 12 GB of memory)	자동: 이 휴대폰에서는 꺼짐 (HD 텍스처 모드는 메모리 12 GB 필요)
+Auto: on for Adreno, Mali, PowerVR and Xclipse GPUs, off for others	자동: Adreno, Mali, PowerVR, Xclipse GPU에서는 켜짐, 그 외에는 꺼짐
+Auto: on for a Mali-G615 on ARM's driver older than r49, which needed it to start	자동: r49보다 오래된 ARM 드라이버의 Mali-G615에서는 켜짐 (시작하는 데 필요했어요)
+Auto: on for this phone	자동: 이 휴대폰에서는 켜짐
+Auto: on with ARM's driver (v0.52)	자동: ARM 드라이버에서 켜짐 (v0.52)
+Auto: on with ARM's driver (v0.57)	자동: ARM 드라이버에서 켜짐 (v0.57)
+Auto: on with ARM's own Mali driver for Sword / Shield; the game checks the picture while you play and moves to the second fix if it stays white	자동: 소드·실드에서 ARM 자체 Mali 드라이버를 쓰면 켜짐. 플레이 중 게임이 화면을 확인하고, 계속 흰색이면 두 번째 수정으로 넘어가요
+Auto: on with PanVK (black patches), off with the phone's own Mali driver	자동: PanVK(검은 패치)에서는 켜짐, 휴대폰 자체 Mali 드라이버에서는 꺼짐
+Auto: the new renderer, or the older engine if the new one fails on this phone (from the next start)	자동: 새 렌더러, 이 휴대폰에서 새 렌더러가 실패하면 이전 엔진 (다음 실행부터)
+Auto: this phone gets %s	자동: 이 휴대폰은 %s
+Auto: this phone gets %s fps	자동: 이 휴대폰은 %s fps
+Auto: used when the game finds that the first fix did not take on ARM's own Mali driver	자동: ARM 자체 Mali 드라이버에서 첫 번째 수정이 적용되지 않았음을 게임이 확인하면 사용
+Back to phone time	휴대폰 시간으로 되돌리기
+Background	백그라운드
+Balanced	균형
+Balanced: the best picture this phone holds at a steady frame rate	균형: 이 휴대폰이 안정적인 프레임 레이트로 유지할 수 있는 최고 화질
+Barriers between passes	패스 사이 배리어
+Battery saver	절전 모드
+Battery saver: a cooler phone and a longer battery: 30 fps on Auto, a lighter picture, and it eases off sooner when the phone warms up	절전 모드: 휴대폰이 더 시원하고 배터리가 오래가요. 자동에서 30 fps, 더 가벼운 화면, 휴대폰이 달아오르면 더 일찍 성능을 낮춰요
+Bright scenes in a wider format	밝은 장면을 더 넓은 형식으로
+Bright scenes without compression	밝은 장면을 압축 없이
+Bright scenes: two fixes for the white screen on ARM's own Mali driver. Auto lets the game pick one and check the picture by itself.	밝은 장면: ARM 자체 Mali 드라이버의 흰 화면에 대한 두 가지 수정. 자동으로 두면 게임이 하나를 고르고 화면을 스스로 확인해요.
+Bug reports	버그 리포트
+Building the shaders before the game starts: %d / %d	게임 시작 전에 셰이더 생성 중: %d / %d
+Button size	버튼 크기
+Buy me a coffee	커피 한 잔 사주기
+By label	표기 기준
+By label (the button marked A is A)	표기 기준 (A라고 적힌 버튼이 A)
+By position	위치 기준
+By position, as on a Switch pad	위치 기준, Switch 패드와 동일
+Calibrate performance	성능 보정
+Calibrating: close the menu and play normally for about two minutes. The result shows when it's done.	보정 중: 메뉴를 닫고 약 2분 동안 평소처럼 플레이하세요. 끝나면 결과가 표시돼요.
+Calibration	보정
+Calibration done	보정 완료
+Camera sensitivity	카메라 감도
+Cancel	취소
+Capture a frame	프레임 캡처
+Capturing in 3 seconds: close the menu.	3초 후 캡처해요. 메뉴를 닫으세요.
+Change player	플레이어 변경
+Change the driver (only if the game does not start)	드라이버 변경 (게임이 시작되지 않을 때만)
+Cheats	치트
+Cheats (%d on)	치트 (%d개 켜짐)
+Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/%s/cheats/.	Atmosphère 형식([이름] 다음에 코드)의 치트로, %s %s용이에요. 파일은 Android/data/%s/%s/cheats/에 넣으세요.
+Cheats saved and switched on.	치트를 저장하고 켰어요.
+Check for updates	업데이트 확인
+Check the graphics driver again	그래픽 드라이버 다시 확인
+Checking the graphics driver (once, a few seconds)…	그래픽 드라이버 확인 중 (한 번만, 몇 초)…
+Checking…	확인 중…
+Choose	선택
+Choose a driver	드라이버 선택
+Choose game files	게임 파일 선택
+Choose keys	키 선택
+Choose the Switch 2 Edition's .nup	Switch 2 Edition의 .nup 선택
+Choose the save ZIP you edited or exported.	편집했거나 내보낸 세이브 ZIP을 선택하세요.
+Cinematic	시네마틱
+Cinematic: stronger contrast, a slightly warm tone	시네마틱: 더 강한 대비, 약간 따뜻한 톤
+Clear	지우기
+Clock	시계
+Clock (den skip)	시계 (둥지 스킵)
+Close	닫기
+Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue.	3초 안에 이 메뉴를 닫고 문제가 나타나는 곳에 그대로 계세요. 다음 프레임이 단계별 이미지와 메모로 Download에 저장돼요 (frame-capture.zip으로 끝나는 ZIP). 이슈에 첨부하세요.
+Closes the game and opens it again: for settings that apply from the next start	게임을 닫았다가 다시 열어요. 다음 실행부터 적용되는 설정용
+Closes the game completely	게임을 완전히 종료해요
+Colour	색감
+Continue at once	바로 이어하기
+Continue at once: your save loads by itself, unless you press a button first. From the next start	바로 이어하기: 버튼을 먼저 누르지 않으면 세이브가 저절로 불러와져요. 다음 실행부터
+Controller	컨트롤러
+Controller buttons	컨트롤러 버튼
+Controller buttons reset.	컨트롤러 버튼을 초기화했어요.
+Controller shortcuts: hold − and press Y for a screenshot, or X to show or hide the performance overlay.	컨트롤러 단축키: −를 누른 채 Y를 누르면 스크린샷, X를 누르면 성능 오버레이를 표시하거나 숨겨요.
+Controllers only	컨트롤러만
+Controls	조작
+Converting the textures for this phone's graphics chip (once, a few minutes)...	이 휴대폰의 그래픽 칩에 맞게 텍스처를 변환하는 중 (한 번만, 몇 분)...
+Copied: %s	복사됨: %s
+Copy	복사
+Copy shared data on the GPU	공유 데이터를 GPU에서 복사
+Copy the game's uniform data	게임의 유니폼 데이터 복사
+Copying %d selected file(s) into app storage...	선택한 파일 %d개를 앱 저장소로 복사하는 중...
+Copying %d selected game file(s) into app storage; large files need extra free space...	선택한 게임 파일 %d개를 앱 저장소로 복사하는 중. 큰 파일은 여유 공간이 더 필요해요...
+Could not add the Switch 2 Edition textures (%s); the game plays as before.	Switch 2 Edition 텍스처를 추가하지 못했어요 (%s). 게임은 이전처럼 플레이돼요.
+Could not add the new shaders (%s); the game still plays without them.	새 셰이더를 추가하지 못했어요 (%s). 셰이더 없이도 게임은 플레이돼요.
+Could not add your mods' shaders (%s); the game still plays, some mod effects may not show.	모드의 셰이더를 추가하지 못했어요 (%s). 게임은 플레이되지만 일부 모드 효과가 보이지 않을 수 있어요.
+Could not check for updates. Check the internet connection.	업데이트를 확인하지 못했어요. 인터넷 연결을 확인하세요.
+Could not convert the textures ahead (%s); the game converts them as they load.	텍스처를 미리 변환하지 못했어요 (%s). 게임이 불러올 때 변환해요.
+Could not copy the backup: %s	백업을 복사하지 못했어요: %s
+Could not export the save: %s	세이브를 내보내지 못했어요: %s
+Could not import Lossless Scaling: %s	Lossless Scaling을 가져오지 못했어요: %s
+Could not import game file: %s	게임 파일을 가져오지 못했어요: %s
+Could not import save data: %s	세이브 데이터를 가져오지 못했어요: %s
+Could not import the cheats: %s	치트를 가져오지 못했어요: %s
+Could not import the save: %s	세이브를 가져오지 못했어요: %s
+Could not install the mod: %s	모드를 설치하지 못했어요: %s
+Could not prepare No reflections (%s); the game plays as it draws itself.	'반사 없음'을 준비하지 못했어요 (%s). 게임은 원래 화면대로 플레이돼요.
+Could not read %s.	%s을(를) 읽지 못했어요.
+Could not remove the Switch 2 Edition textures (%s).	Switch 2 Edition 텍스처를 제거하지 못했어요 (%s).
+Could not save the cheats: %s	치트를 저장하지 못했어요: %s
+Credits	크레디트
+Debug report ready	디버그 리포트 준비 완료
+Debug reports and frame captures	디버그 리포트와 프레임 캡처
+Default	기본값
+Default: as the game uses them (shown in Legends: Arceus and Scarlet / Violet), or as you set them in Move the touch controls	기본값: 게임 설정대로 (레전드 아르세우스와 스칼렛·바이올렛에서 표시), 또는 '터치 조작 이동'에서 정한 대로
+Delete	삭제
+Delete %s from the phone?	%s을(를) 휴대폰에서 삭제할까요?
+Delete %s?	%s을(를) 삭제할까요?
+Delete player	플레이어 삭제
+Delete this mod from the phone?	이 모드를 휴대폰에서 삭제할까요?
+Den reroll: a day on, out of the lobby and back to the den	둥지 다시 뽑기: 하루가 지나고 로비에서 나와 둥지로 돌아가요
+Display	디스플레이
+Divisions	나눗셈
+Divisions: every division is limited. If the white goes away, tell us	나눗셈: 모든 나눗셈에 제한을 둬요. 흰 화면이 사라지면 알려 주세요
+Documents	Documents
+Documents/%s/%s/save, for sync tools such as Syncthing. Your save is copied there at the next start; anything already there is kept as a backup. Needs All files access	Syncthing 같은 동기화 도구용 Documents/%s/%s/save. 다음 실행 때 세이브가 이곳으로 복사되고, 이미 있던 파일은 백업으로 보관돼요. 모든 파일 접근 권한이 필요해요
+Done	완료
+Done: the game starts from the beginning. The old save is kept as a backup.	완료: 게임이 처음부터 시작돼요. 이전 세이브는 백업으로 보관돼요.
+Downloading the update: %d%%	업데이트 다운로드 중: %d%%
+Drag	드래그
+Drag a control to move it. To resize one, touch it, then pinch with two fingers anywhere. Double-tap to hide. Hold − for 2 s to save (hold + and − together to reset).	조작 버튼을 드래그해 옮기세요. 크기를 바꾸려면 버튼을 터치한 채 아무 곳에서나 두 손가락으로 핀치하세요. 두 번 탭하면 숨겨요. −를 2초 동안 길게 누르면 저장돼요 (+와 −를 함께 길게 누르면 초기화).
+Drag: the camera follows the finger's movement and stops when it stops	드래그: 카메라가 손가락 움직임을 따라가고, 멈추면 같이 멈춰요
+Draw distance	시야 거리
+Dynamic	다이내믹
+Dynamic: 60 where the phone can, 30 where it cannot, at the full picture; game speed stays right	다이내믹: 가능한 곳은 60, 어려운 곳은 30, 화질은 그대로. 게임 속도는 정상 유지
+Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).	프레임당 CPU %s ms, GPU %s ms가 걸렸어요 (30 fps에서 한 프레임은 33 ms).
+Edge-run	가장자리 대시
+Edit notes	메모 편집
+Enter both the server and the room code.	서버와 방 코드를 모두 입력하세요.
+Every pass	모든 패스
+Every pass: the safest picture, slower	모든 패스: 가장 안전한 화면, 더 느림
+Every shader this phone has used is built before the game starts, on all cores: a short wait, then nothing missing or stuttering	이 휴대폰이 사용한 모든 셰이더를 게임 시작 전에 모든 코어로 만들어요. 잠깐 기다리면 빠지거나 끊기는 것이 없어요
+Exact infinities in shaders	셰이더의 정확한 무한대
+Export save data	세이브 데이터 내보내기
+Exported %d save file(s).	세이브 파일 %d개를 내보냈어요.
+Exporting save data...	세이브 데이터 내보내는 중...
+Fade after	페이드 시간
+Faster rendering	더 빠른 렌더링
+Fewer	적게
+Fewer: faster, the GPU stays busy; on Xclipse, Mali and PowerVR shadows may flicker	적게: 더 빠르고 GPU가 계속 일해요. Xclipse, Mali, PowerVR에서는 그림자가 깜빡일 수 있어요
+Fill	채우기
+Fill the screen (stretched)	화면 채우기 (늘림)
+Fingers down: %d	누른 손가락: %d
+Fixed	고정
+Fixed: the sticks stay where they are drawn, as on Joy-Cons	고정: 스틱이 그려진 자리에 그대로 있어요, 조이콘처럼
+Float target	플로트 타깃
+Float target: the lit scene stored in a 16-bit float picture instead of the packed one. If the white goes away, tell us	플로트 타깃: 조명이 적용된 장면을 압축 형식 대신 16비트 플로트 이미지로 저장해요. 흰 화면이 사라지면 알려 주세요
+Floating	플로팅
+Floating: touch anywhere on the left half to move (the stick comes to your thumb); drag on the right half to turn the camera	플로팅: 왼쪽 절반 아무 곳이나 터치하면 이동해요 (스틱이 엄지에 따라와요). 오른쪽 절반을 드래그하면 카메라가 돌아가요
+For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show.	스크린샷용: HUD, 안내, 메뉴를 다시 표시하기 전까지 그리지 않아요. 컨트롤러에서는 −와 L. 터치: 여기로 돌아와 표시를 누르세요.
+For slow scenes: close this menu within 3 seconds and stay where the game is slow. Three frames' render passes, with their GPU time where the phone gives it, are saved in Download (a file ending in framegraph.txt). Attach it to your issue.	느린 장면용: 3초 안에 이 메뉴를 닫고 게임이 느린 곳에 그대로 계세요. 프레임 3개의 렌더 패스가 (휴대폰이 제공하면 GPU 시간과 함께) Download에 저장돼요 (framegraph.txt로 끝나는 파일). 이슈에 첨부하세요.
+For stretched or exploding polygons. Restart the game after changing it, and tell us on GitHub whether they're gone.	늘어나거나 터지는 폴리곤용. 변경한 뒤 게임을 다시 시작하고, 사라졌는지 GitHub에서 알려 주세요.
+Frame generation (experimental)	프레임 생성 (실험적)
+Frame rate	프레임 레이트
+Frame rate and resolution	프레임 레이트와 해상도
+Free software under the GNU GPL, version 3 or later (older parts also MIT). This notice must stay with every copy, and the source of every release is public.	GNU GPL 버전 3 이상(오래된 부분은 MIT)에 따른 무료 소프트웨어예요. 이 고지는 모든 사본에 포함되어야 하고, 모든 릴리스의 소스는 공개돼요.
+Freed %s GB left over from an earlier setup.	이전 준비에서 남은 %s GB를 비웠어요.
+FristOneRR's PanVK driver supports this Mali: download its .zip from the developer's GitHub Releases and choose it as the graphics driver.	FristOneRR의 PanVK 드라이버가 이 Mali를 지원해요. 개발자의 GitHub Releases에서 .zip을 내려받아 그래픽 드라이버로 선택하세요.
+Full	전체
+Full decode	전체 디코딩
+Full decode: more memory, no conversion (Snapdragon is not affected either way)	전체 디코딩: 메모리를 더 쓰고 변환은 없어요 (Snapdragon은 어느 쪽이든 영향 없음)
+Full: the game's textures as they are	전체: 게임 텍스처 그대로
+GPU	GPU
+GPU crash tracing	GPU 크래시 추적
+GPU memory reported to the game	게임에 알려 주는 GPU 메모리
+Game	게임
+Game clock	게임 시계
+Game clock: +%d d	게임 시계: +%d일
+Game clock: phone time	게임 시계: 휴대폰 시간
+Game file(s) copied into app storage and selected.	게임 파일을 앱 저장소로 복사하고 선택했어요.
+Game running	게임 실행 중
+Game slow or the phone hot? ☰ → Performance → Calibrate performance picks the quality this phone holds.	게임이 느리거나 휴대폰이 뜨겁나요? ☰ → 성능 → 성능 보정이 이 휴대폰에 맞는 품질을 골라 줘요.
+Get on the bike in an open spot, then turn it on: the player rides in circles and every egg in the party hatches (nicknames skipped). Any button stops it. − and ZL on a controller.	탁 트인 곳에서 자전거에 탄 뒤 켜세요. 플레이어가 원을 그리며 달리고 파티의 모든 알이 부화해요 (닉네임은 건너뜀). 아무 버튼이나 누르면 멈춰요. 컨트롤러에서는 −와 ZL.
+Graphics	그래픽
+Graphics driver	그래픽 드라이버
+Graphics engine	그래픽 엔진
+Gyro aiming	자이로 조준
+HD textures	HD 텍스처
+Half	절반
+Half: large textures at half size, less memory and GPU work	절반: 큰 텍스처를 절반 크기로, 메모리와 GPU 작업 감소
+Hidden	숨김
+Hide	숨기기
+Hide the HUD	HUD 숨기기
+Hide: no ZL / ZR on screen (a controller's still work)	숨기기: 화면에 ZL / ZR 없음 (컨트롤러의 ZL / ZR은 그대로 작동)
+Hide: the camera is turned with a finger only	숨기기: 카메라는 손가락으로만 돌려요
+High	높음
+High: TV mode, 1080p, full effects	높음: TV 모드, 1080p, 모든 효과
+How far grass and field details are drawn (from the next start). Lower: lighter and cooler. Higher: more detail in the distance, heavier on the GPU.	풀과 필드 디테일이 어디까지 그려지는지 정해요 (다음 실행부터). 낮게: 더 가볍고 시원해요. 높게: 먼 곳도 더 자세하지만 GPU 부담이 커요.
+How fast the right stick and the touch camera turn. Lower: slower and finer. Higher: full speed with less of the stick.	오른쪽 스틱과 터치 카메라가 도는 속도예요. 낮게: 더 느리고 섬세하게. 높게: 스틱을 조금만 움직여도 최고 속도.
+How much the upscaler sharpens the picture. Lower: softer, less shimmer on edges and grass. Higher: crisper detail.	업스케일러가 화면을 얼마나 선명하게 만들지 정해요. 낮게: 더 부드럽고 가장자리와 풀의 일렁임이 줄어요. 높게: 더 또렷한 디테일.
+Import Lossless.dll	Lossless.dll 가져오기
+Import a cheat file (.txt)	치트 파일(.txt) 가져오기
+Import a mod (.zip)	모드(.zip) 가져오기
+Import edited save data	편집한 세이브 데이터 가져오기
+Import save data	세이브 데이터 가져오기
+Imported %d cheat(s) from %s. Tap one to switch it on.	치트 %d개를 가져왔어요 (%s). 눌러서 켜세요.
+Imported %d save file(s) into %s (%s). Tap Play to load it; your current save is kept as a backup.	세이브 파일 %d개를 %s(%s)에 가져왔어요. 플레이를 눌러 불러오세요. 현재 세이브는 백업으로 보관돼요.
+Imported %d save file(s). Close the game and start it again to load it (your current save is kept as a backup).	세이브 파일 %d개를 가져왔어요. 불러오려면 게임을 닫고 다시 시작하세요 (현재 세이브는 백업으로 보관돼요).
+Importing save archive...	세이브 압축 파일 가져오는 중...
+In a den lobby	둥지 로비에 있음
+Inputs	입력값
+Inputs: every value the vertex shader hands over is limited. If the white goes away, tell us	입력값: 버텍스 셰이더가 넘기는 모든 값에 제한을 둬요. 흰 화면이 사라지면 알려 주세요
+Install a driver package (.zip)	드라이버 패키지(.zip) 설치
+It could also hold about %d fps (Frame rate in the menu).	약 %d fps도 유지할 수 있어요 (메뉴의 프레임 레이트).
+Join	참가
+Keep playing	계속 플레이
+Keep playing: the game and its sound go on in the background	계속 플레이: 게임과 소리가 백그라운드에서 계속돼요
+Keep the phone cooler: half the workers (setup takes longer)	휴대폰을 더 시원하게: 작업 수를 절반으로 (준비가 더 오래 걸려요)
+Keep unused depth in tile memory	쓰지 않는 깊이 값을 타일 메모리에 유지
+L3 / R3 buttons	L3 / R3 버튼
+Language	언어
+Last time, %s closed while starting its graphics on this phone's own driver (%s). 	지난번에 %s이(가) 이 휴대폰의 자체 드라이버(%s)로 그래픽을 시작하다가 종료됐어요. 
+Last time, the game stopped (%s). A debug report collects the logs and Android's crash record into one file for a GitHub issue. No game files or saves are included.	지난번에 게임이 멈췄어요 (%s). 디버그 리포트는 로그와 Android의 크래시 기록을 파일 하나로 모아 GitHub 이슈에 쓸 수 있게 해요. 게임 파일과 세이브는 포함되지 않아요.
+Later	나중에
+Leave room	방 나가기
+Leaving the game	게임 나가기
+Left: Auto, the game's own resolution. Lower: cooler and faster, the 3D softer; text and menus stay sharp.	왼쪽: 자동, 게임 원래 해상도. 낮게: 더 시원하고 빠르며 3D는 더 부드러워요. 글자와 메뉴는 선명하게 유지돼요.
+Left: Auto, what the Graphics setting gives, lowered by itself when the phone is hot. Lower: cooler and faster, the 3D softer; text and menus stay sharp.	왼쪽: 자동, 그래픽 설정이 정한 값이며 휴대폰이 뜨거우면 저절로 낮춰요. 낮게: 더 시원하고 빠르며 3D는 더 부드러워요. 글자와 메뉴는 선명하게 유지돼요.
+Like rumble	진동과 동일
+Like rumble: off when Rumble is Off	진동과 동일: 진동이 꺼짐이면 꺼져요
+Load order: higher wins	로드 순서: 높은 쪽이 우선
+Local play	로컬 플레이
+Local play (Online) must be on Solo or On for Invite Others to open.	다른 사람 초대가 열리려면 로컬 플레이(온라인)가 솔로 또는 켜짐이어야 해요.
+Local play is off while a cheat is on.	치트가 켜져 있는 동안은 로컬 플레이가 꺼져요.
+Local play: Solo	로컬 플레이: 솔로
+Locked for now	지금은 잠겨 있음
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves.	로그, Android 크래시 기록, 이 휴대폰의 GPU와 드라이버 정보를 Download의 파일 하나(debug-report.zip으로 끝나는 ZIP)로 모으고, 그 내용이 채워진 GitHub 이슈를 만들어요. 게임 파일과 세이브는 포함되지 않아요.
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip). No game files or saves.	로그, Android 크래시 기록, 이 휴대폰의 GPU와 드라이버 정보를 Download의 파일 하나(debug-report.zip으로 끝나는 ZIP)로 모아요. 게임 파일과 세이브는 포함되지 않아요.
+Look for updates when the app starts: off	앱을 시작할 때 업데이트 확인: 꺼짐
+Look for updates when the app starts: on	앱을 시작할 때 업데이트 확인: 켜짐
+Lossless Scaling imported. Choose it under Frame generation.	Lossless Scaling을 가져왔어요. 프레임 생성에서 선택하세요.
+Lossless Scaling pictures	Lossless Scaling 화면
+Lossless Scaling's frame generation can't run on this phone, so the app's own frame generation is used instead (see the log for why).	이 휴대폰에서는 Lossless Scaling의 프레임 생성을 실행할 수 없어서 앱 자체 프레임 생성을 대신 사용해요 (이유는 로그를 확인하세요).
+Lossless Scaling: the in-between picture made by your own copy of Lossless Scaling's frame generation (sharper motion, needs a faster GPU)	Lossless Scaling: 가지고 계신 Lossless Scaling의 프레임 생성으로 만든 중간 화면 (움직임이 더 선명하며 더 빠른 GPU 필요)
+Low	낮음
+Low: 3D at about 600p, lighter	낮음: 3D 약 600p, 더 가벼움
+Low: blockier shadows up close (most visible on hair and faces), lighter on the GPU (from the next start)	낮음: 가까운 곳의 그림자가 더 각져 보이고 (머리카락과 얼굴에서 가장 눈에 띔) GPU 부담이 줄어요 (다음 실행부터)
+Low: handheld mode, 720p, lighter	낮음: 휴대 모드, 720p, 더 가벼움
+Low: one shadow cascade, lighter on the GPU: shadows end nearer you and can look blocky up close (from the next start)	낮음: 그림자 캐스케이드 1개, GPU 부담 감소. 그림자가 더 가까운 곳에서 끝나고 가까이서는 각져 보일 수 있어요 (다음 실행부터)
+Low: softer shadow edges, lighter on the GPU (from the next start)	낮음: 그림자 가장자리가 더 부드럽고 GPU 부담이 줄어요 (다음 실행부터)
+Lower specs	낮은 사양
+Lowest	최저
+Lowest: 3D at 960x540, coolest	최저: 3D 960x540, 가장 시원함
+Lowest: blockier shadows near you only, far shadows off: the lightest (from the next start)	최저: 가까운 그림자만 더 각지게 표시하고 먼 그림자는 끔. 가장 가벼움 (다음 실행부터)
+Lowest: handheld mode, 3D at 960x540, coolest	최저: 휴대 모드, 3D 960x540, 가장 시원함
+Lowest: shorter draw distance and no shadows	최저: 시야 거리 단축, 그림자 없음
+Make a debug report	디버그 리포트 만들기
+Make a debug report (below) and attach it to your report: it holds the setup log.	디버그 리포트(아래)를 만들어 리포트에 첨부하세요. 준비 로그가 들어 있어요.
+Making the debug report…	디버그 리포트 만드는 중…
+Mali driver (PanVK) options	Mali 드라이버(PanVK) 옵션
+Mali: a test switch in the settings (%s) overrides the white-screen fix	Mali: 설정의 테스트 스위치(%s)가 흰 화면 수정보다 우선해요
+Mali: a test switch in the settings overrides the white-screen fix	Mali: 설정의 테스트 스위치가 흰 화면 수정보다 우선해요
+Mali: neither white-screen fix took; the next start offers the PanVK driver	Mali: 흰 화면 수정 두 가지 모두 적용되지 않았어요. 다음 실행 때 PanVK 드라이버를 안내해요
+Mali: the white-screen fix did not take; the next start tries the other fix again	Mali: 흰 화면 수정이 적용되지 않았어요. 다음 실행 때 다른 수정을 다시 시도해요
+Mali: the white-screen fix did not take; trying the second fix at the next start	Mali: 흰 화면 수정이 적용되지 않았어요. 다음 실행 때 두 번째 수정을 시도해요
+Medium	보통
+Memory	메모리
+Merge render passes	렌더 패스 병합
+Min / max as on the Switch	Switch와 같은 최소 / 최대
+Mod "%s" installed (%d files). It is used from the next start.	모드 "%s"을(를) 설치했어요 (파일 %d개). 다음 실행부터 사용돼요.
+Mode	방식
+Model tests (Adreno)	모델 테스트 (Adreno)
+Mods	모드
+Mods (%d)	모드 (%d)
+Mods change from the next start.	모드는 다음 실행부터 바뀌어요.
+Move down	아래로 이동
+Move the touch controls	터치 조작 이동
+Move up	위로 이동
+Movement stick sensitivity	이동 스틱 감도
+Multiplies	곱셈
+Multiplies: every multiply result is limited. If the white goes away, tell us	곱셈: 모든 곱셈 결과에 제한을 둬요. 흰 화면이 사라지면 알려 주세요
+Multiply by zero as on the Switch	Switch처럼 0 곱하기
+Multiply-adds	곱셈 덧셈
+Multiply-adds: every fused multiply-add result is limited. If the white goes away, tell us	곱셈 덧셈: 모든 융합 곱셈-덧셈 결과에 제한을 둬요. 흰 화면이 사라지면 알려 주세요
+My cheat	내 치트
+NaN fix	NaN 수정
+NaN fix + textures	NaN 수정 + 텍스처
+NaN fix + textures: the same, and broken values read from textures become 0 too. Tell us how it looks	NaN 수정 + 텍스처: 위와 같고, 텍스처에서 읽은 깨진 값도 0이 돼요. 어떻게 보이는지 알려 주세요
+NaN fix: broken values the shaders write become 0 instead of turning the picture white. Tell us how it looks	NaN 수정: 셰이더가 쓰는 깨진 값이 화면을 하얗게 만드는 대신 0이 돼요. 어떻게 보이는지 알려 주세요
+Name (when the codes have no [Name] line)	이름 ([이름] 줄이 코드에 없을 때)
+Natural	자연스러움
+Natural: the colours as the game draws them	자연스러움: 게임이 그리는 그대로의 색감
+New	신규
+New player	새 플레이어
+New: always the new renderer (from the next start)	신규: 항상 새 렌더러 (다음 실행부터)
+No app here can take the picture	사진을 받을 수 있는 앱이 없어요
+No backups yet: the first is made at the next start.	아직 백업이 없어요. 첫 백업은 다음 실행 때 만들어져요.
+No cheats yet.	아직 치트가 없어요.
+No codes to save.	저장할 코드가 없어요.
+No game files or keys come with this app; yours never leave the phone.	이 앱에는 게임 파일이나 키가 들어 있지 않아요. 내 파일은 휴대폰 밖으로 나가지 않아요.
+No mods yet.	아직 모드가 없어요.
+No notes.	메모 없음.
+No reflections	반사 없음
+No replacement driver supports this GPU yet. Please report it with the log in Documents, in the app's Logs folder (the -log-previous.txt file), so the app can be fixed for it.	이 GPU를 지원하는 대체 드라이버는 아직 없어요. 앱이 이 GPU에 맞게 고쳐질 수 있도록 Documents의 앱 Logs 폴더에 있는 로그(-log-previous.txt 파일)와 함께 제보해 주세요.
+Normal	표준
+Normal: as the game is made	표준: 게임 원래 설정
+Normal: as the game is made (from the next start)	표준: 게임 원래 설정 (다음 실행부터)
+Normal: as the game is made, shadows far into the distance (from the next start)	표준: 게임 원래 설정, 먼 곳까지 그림자 표시 (다음 실행부터)
+Normal: as the game is made, sharp shadows far into the distance (from the next start)	표준: 게임 원래 설정, 먼 곳까지 선명한 그림자 (다음 실행부터)
+Not in a den lobby: Invite Others at a Max Raid Den first	둥지 로비가 아니에요. 먼저 맥스레이드 둥지에서 다른 사람 초대를 누르세요
+Not used:	사용 안 함:
+Notes	메모
+Now in effect: %s	현재 적용 중: %s
+Now playing as %s.	지금은 %s(으)로 플레이해요.
+Off	꺼짐
+Off at 30 fps: frame generation needs the game at a locked 60 fps (Performance → Frame rate: 60).	30 fps에서는 꺼짐: 프레임 생성은 게임이 60 fps로 고정되어야 해요 (성능 → 프레임 레이트: 60).
+Off for every phone until the game holds a solid frame rate without it. It comes back after that.	게임이 이 기능 없이 안정적인 프레임 레이트를 유지할 때까지 모든 휴대폰에서 꺼져요. 그 뒤에 다시 켜져요.
+Off until the next start (see the log for why).	다음 실행까지 꺼짐 (이유는 로그를 확인하세요).
+Off: as before v0.35	꺼짐: v0.35 이전과 동일
+Off: even at its lightest it cost the game its own frames here (down to %s fps). Switch it off and on to try again.	꺼짐: 가장 가볍게 해도 여기서는 게임 자체 프레임이 깎였어요 (최저 %s fps). 껐다 켜서 다시 시도하세요.
+Off: every render target change starts a new pass	꺼짐: 렌더 타깃이 바뀔 때마다 새 패스가 시작돼요
+Off: moving the phone does nothing	꺼짐: 휴대폰을 움직여도 아무 일도 없어요
+Off: no L3 / R3 on screen (a controller's stick buttons still work)	꺼짐: 화면에 L3 / R3 없음 (컨트롤러의 스틱 버튼은 그대로 작동)
+Off: no full-screen animation as a strong or agile style move starts (it left grey boxes on many phones); the moves work as before	꺼짐: 강공·속공 스타일 기술이 시작될 때 전체 화면 애니메이션 없음 (많은 휴대폰에서 회색 상자가 남았어요). 기술은 이전처럼 작동해요
+Off: plain multiplies, as before v0.74	꺼짐: 일반 곱셈, v0.74 이전과 동일
+Off: the GPU reads the game's uniform data directly (a test for invisible characters and Pokémon; if the game then closes at start, set Auto again)	꺼짐: GPU가 게임의 유니폼 데이터를 직접 읽어요 (안 보이는 캐릭터와 포켓몬 테스트용. 이후 게임이 시작할 때 종료되면 다시 자동으로 두세요)
+Off: the framebuffer compression the driver chooses	꺼짐: 드라이버가 고르는 프레임버퍼 압축
+Off: the game says local play is unavailable.	꺼짐: 게임에서 로컬 플레이를 사용할 수 없다고 나와요.
+Off: the game's own textures (your HD texture mods stay installed)	꺼짐: 게임 자체 텍스처 (HD 텍스처 모드는 설치된 채로 유지돼요)
+Off: the graphics work runs on the game's own thread	꺼짐: 그래픽 작업이 게임 자체 스레드에서 실행돼요
+Off: the ground's full lighting detail (purple shadows in places)	꺼짐: 지면의 전체 조명 디테일 (군데군데 보라색 그림자)
+Off: the lit scene in its own packed format (R11G11B10F)	꺼짐: 조명 장면을 자체 압축 형식(R11G11B10F)으로
+Off: the phone's full speed, which drops when it gets hot	꺼짐: 휴대폰 최대 속도, 뜨거워지면 떨어져요
+Off: the screen only turns the camera; use the buttons (menus still take taps)	꺼짐: 화면은 카메라만 돌려요. 버튼을 사용하세요 (메뉴는 계속 탭할 수 있어요)
+Off: the shaders as before v0.52	꺼짐: 셰이더는 v0.52 이전과 동일
+Off: the shaders as before v0.57	꺼짐: 셰이더는 v0.57 이전과 동일
+Off: the stick only walks and runs	꺼짐: 스틱은 걷기와 달리기만 해요
+Off: the world as the game draws it	꺼짐: 게임이 그리는 그대로의 세계
+Off: this GPU needs %s ms for each picture, more than the game can spare. Switch it off and on to try again.	꺼짐: 이 GPU는 화면 한 장에 %s ms가 필요해서 게임이 감당할 수 있는 시간을 넘어요. 껐다 켜서 다시 시도하세요.
+Official build	공식 빌드
+Official downloads: %s	공식 다운로드: %s
+Old-driver mode (Vulkan 1.1)	구형 드라이버 모드 (Vulkan 1.1)
+Older	이전
+Older: the engine from before the new renderer. Try it if the picture flickers or the game crashes with the new one. Some settings change with it (from the next start)	이전: 새 렌더러 이전의 엔진. 새 엔진에서 화면이 깜빡이거나 게임이 종료되면 써 보세요. 일부 설정이 함께 바뀌어요 (다음 실행부터)
+On this phone's own Mali driver (%s), %s drew its lit scenes white, and both of the app's fixes were tried at earlier starts without success.	이 휴대폰의 자체 Mali 드라이버(%s)에서 %s이(가) 조명 장면을 하얗게 그렸고, 앱의 수정 두 가지를 이전 실행에서 모두 시도했지만 해결되지 않았어요.
+On: L3 and R3 above the sticks (move them with Move the touch controls)	켜짐: 스틱 위에 L3와 R3 표시 ('터치 조작 이동'으로 옮길 수 있어요)
+On: a multiply with a zero gives zero even when the other value is infinite, as the Switch's GPU does (a test for white or glowing surfaces; a little slower)	켜짐: 0을 곱하면 다른 값이 무한대여도 0이 돼요, Switch의 GPU처럼 (흰색이거나 빛나는 표면 테스트용, 조금 느려져요)
+On: a picture is made between each two of the game's frames, so 30 fps moves like 60. Only while the game holds its own frame rate; your input shows a little later	켜짐: 게임 프레임 사이마다 화면 한 장을 만들어 30 fps가 60처럼 움직여요. 게임이 자체 프레임 레이트를 유지할 때만 작동하며, 입력이 조금 늦게 반영돼요
+On: a speed the phone can hold for hours, fewer slowdowns when hot	켜짐: 휴대폰이 몇 시간이고 유지할 수 있는 속도, 뜨거울 때 느려짐이 줄어요
+On: data the game places off the driver's alignment is copied on the GPU, after what the GPU wrote before it, instead of on the CPU (a test for exploding polygons on older Adreno phones)	켜짐: 게임이 드라이버 정렬에 맞지 않게 둔 데이터를, GPU가 앞서 쓴 내용 뒤에 CPU 대신 GPU에서 복사해요 (구형 Adreno 휴대폰의 터지는 폴리곤 테스트용)
+On: depth that nothing reads afterwards is not written back to memory (faster on Mali; a test: tell us if anything flickers)	켜짐: 이후에 읽지 않는 깊이 값은 메모리에 다시 쓰지 않아요 (Mali에서 더 빠름, 테스트: 깜빡이는 게 있으면 알려 주세요)
+On: each draw's uniform data is copied when it is recorded, instead of the GPU reading the game's memory directly	켜짐: GPU가 게임 메모리를 직접 읽는 대신 각 드로우의 유니폼 데이터를 기록할 때 복사해요
+On: for a driver that skips the work of a pass with nothing to draw into (invisible characters and Pokémon)	켜짐: 그릴 대상이 없는 패스의 작업을 건너뛰는 드라이버용 (안 보이는 캐릭터와 포켓몬)
+On: fps, temperature, GPU, memory, battery	켜짐: fps, 온도, GPU, 메모리, 배터리
+On: link battles, trades and raids with phones on the same Wi-Fi.	켜짐: 같은 Wi-Fi의 휴대폰과 통신 대전, 교환, 레이드를 해요.
+On: push the stick past its ring to dash	켜짐: 스틱을 링 밖까지 밀면 대시해요
+On: shorter draw distance for Pokémon, people and trees, lighter shadows	켜짐: 포켓몬, 사람, 나무의 시야 거리 단축, 더 가벼운 그림자
+On: smooth ground lighting, no purple shadows	켜짐: 부드러운 지면 조명, 보라색 그림자 없음
+On: tap = A, swipe up = throw, left / right = L / R, down = X, taps on the item bubbles	켜짐: 탭 = A, 위로 스와이프 = 던지기, 왼쪽 / 오른쪽 = L / R, 아래 = X, 아이템 말풍선 탭
+On: the GPU notes each step it finishes, so when the graphics crash the log says where. A little slower: turn it on only to reproduce a crash, then make a debug report	켜짐: GPU가 끝낸 단계를 매번 기록해서 그래픽이 크래시하면 로그에 위치가 남아요. 조금 느려요. 크래시를 재현할 때만 켜고 디버그 리포트를 만드세요
+On: the controller's motor, else the phone's	켜짐: 컨트롤러의 모터, 없으면 휴대폰의 모터
+On: the game draws the way it does on phones with older graphics drivers (slower). For testing a problem other players have; turn it off afterwards	켜짐: 게임이 구형 그래픽 드라이버 휴대폰처럼 그려요 (더 느림). 다른 플레이어에게 있는 문제를 테스트할 때 쓰고, 끝나면 끄세요
+On: the game's own animation (grey boxes on some phones)	켜짐: 게임 자체 애니메이션 (일부 휴대폰에서 회색 상자)
+On: the graphics work runs on its own thread, next to the game's. Not tested on every phone yet: if the game misbehaves, turn it off and tell us on GitHub	켜짐: 그래픽 작업이 게임 스레드와 별도의 자체 스레드에서 실행돼요. 아직 모든 휴대폰에서 테스트하지 못했어요. 게임이 이상하면 끄고 GitHub에서 알려 주세요
+On: the lit scene is drawn in a format with more room (RGBA16F instead of R11G11B10F), a test for white or flickering pictures; uses a little more memory	켜짐: 조명 장면을 여유가 더 큰 형식(R11G11B10F 대신 RGBA16F)으로 그려요. 흰색이거나 깜빡이는 화면 테스트용이며 메모리를 조금 더 써요
+On: the lit scene keeps its format but is stored without the GPU's framebuffer compression (AFBC), a test for white pictures; uses more memory bandwidth	켜짐: 조명 장면은 형식을 유지하되 GPU 프레임버퍼 압축(AFBC) 없이 저장해요. 흰 화면 테스트용이며 메모리 대역폭을 더 써요
+On: your HD texture mods load (more memory, slower area loads)	켜짐: HD 텍스처 모드를 불러와요 (메모리 증가, 지역 로딩 느려짐)
+Online	온라인
+Online room	온라인 방
+Opacity	불투명도
+Open a GitHub issue	GitHub 이슈 열기
+Opening	오프닝
+Or hold − for 3 s on a controller. Hold − and + together for 1 s to open this menu.	또는 컨트롤러에서 −를 3초 동안 길게 누르세요. −와 +를 1초 동안 함께 길게 누르면 이 메뉴가 열려요.
+Or use the game from the %s app already on this phone (no dump or keys needed):	또는 이 휴대폰에 이미 있는 %s 앱의 게임을 사용하세요 (덤프나 키 필요 없음):
+Order and notes	순서와 메모
+Output	출력
+Output: what each shader writes is limited. If the white goes away, tell us	출력: 각 셰이더가 쓰는 값에 제한을 둬요. 흰 화면이 사라지면 알려 주세요
+Overlay	오버레이
+Own Lossless Scaling? Import its Lossless.dll (in the program's folder) to use its frame generation here.	Lossless Scaling이 있나요? 프로그램 폴더의 Lossless.dll을 가져오면 여기서 그 프레임 생성을 쓸 수 있어요.
+Paste codes from a cheat list for %s %s. Each code is 8 hex digits.	%s %s용 치트 목록의 코드를 붙여 넣으세요. 코드는 각각 16진수 8자리예요.
+Pause	일시정지
+Pause: the game stops while it is not on screen	일시정지: 화면에 없는 동안 게임이 멈춰요
+Paused: the game runs at %s fps here, under its own frame rate. Frame generation comes back on by itself once the game holds it again.	프레임 생성 일시정지: 여기서 게임이 %s fps로 실행되어 자체 프레임 레이트보다 낮아요. 게임이 다시 유지하면 프레임 생성이 저절로 다시 켜져요.
+Performance	성능
+Performance overlay	성능 오버레이
+Performance: handheld: 720p and the game's lighter settings: cooler and steadier	성능: 휴대 모드: 720p와 게임의 더 가벼운 설정, 더 시원하고 안정적
+Performance: the 3D at 720p: cooler and steadier (the HUD and text stay sharp)	성능: 3D 720p, 더 시원하고 안정적 (HUD와 글자는 선명하게 유지)
+Phone time	휴대폰 시간
+Picture	화질
+Play	플레이
+Play it	재생
+Play it: the opening with the logos, as on the console	재생: 로고가 나오는 오프닝, 본체와 동일
+Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto.	약 2분 동안 평소처럼 플레이하세요. 게임이 이 휴대폰이 얼마나 잘 처리하는지 측정하고 (로딩 화면과 뜨거운 상태는 제외) 30 fps를 안정적으로 유지하는 품질을 다음 실행부터 골라 줘요. 그래픽이 자동일 때 사용해요.
+Play the game's local link battles, trades and raids with friends anywhere: everyone enters the same room server and room code. Host your own server (dm/server in the project: Railway or any PC). Mods must be off.	어디서든 친구와 게임의 로컬 통신 대전, 교환, 레이드를 즐기세요. 모두 같은 방 서버와 방 코드를 입력해요. 직접 서버를 운영할 수 있어요 (프로젝트의 dm/server: Railway 또는 아무 PC). 모드는 꺼야 해요.
+Player %d	플레이어 %d
+Player: %s	플레이어: %s
+Player: %s. Players are changed on the setup screen, with the game closed.	플레이어: %s. 플레이어는 게임을 닫은 상태에서 준비 화면에서 바꿔요.
+Playing as %s. Tap Play, or change the player below.	%s(으)로 플레이해요. 플레이를 누르거나 아래에서 플레이어를 바꾸세요.
+Please wait for the current setup or file copy to finish.	진행 중인 준비나 파일 복사가 끝날 때까지 기다려 주세요.
+Power	전원
+Preparing the ground's lighting (No reflections)...	지면 조명 준비 중 (반사 없음)...
+Preparing...	준비 중...
+Press a key…	키를 누르세요…
+Previously copied selections are ready.	이전에 복사한 선택 항목이 준비되어 있어요.
+Put each mod in its own folder in Android/data/%s/%s/mods/ — <mod>/romfs for files, <mod>/exefs for .pchtxt code patches (they must be made for %s %s).	각 모드를 Android/data/%s/%s/mods/ 안의 자기 폴더에 넣으세요 — 파일은 <mod>/romfs, .pchtxt 코드 패치는 <mod>/exefs (%s %s용이어야 해요).
+Put this save back	이 세이브로 되돌리기
+Quality	품질
+Quality goes from %s to %s at the next start, for a steadier 30 fps.	더 안정적인 30 fps를 위해 다음 실행 때 품질이 %s에서 %s(으)로 바뀌어요.
+Quality: docked: 1080p and the game's full effects	품질: 독 모드: 1080p와 게임의 모든 효과
+Quick	빠른 메뉴
+Quit	종료
+Quit the game	게임 종료
+Quit the game? Progress you have not saved in the game is lost, as on the console.	게임을 종료할까요? 게임에서 저장하지 않은 진행 상황은 본체와 마찬가지로 사라져요.
+Reached outside the game's memory: it may be made for another version.	게임 메모리 범위를 벗어났어요. 다른 버전용일 수 있어요.
+Reading the shaders of your mods...	모드의 셰이더를 읽는 중...
+Ready: tap Play.	준비 완료: 플레이를 누르세요.
+Record the frame's passes	프레임의 패스 기록
+Recording in 3 seconds: close the menu.	3초 후 기록해요. 메뉴를 닫으세요.
+Remap controller buttons	컨트롤러 버튼 재설정
+Remove the Switch 2 Edition textures	Switch 2 Edition 텍스처 제거
+Removing the Switch 2 Edition textures...	Switch 2 Edition 텍스처 제거하는 중...
+Rename	이름 변경
+Rename player	플레이어 이름 변경
+Replaces %d of the same files as %s: that mod's are used (it is higher).	같은 파일 %d개가 %s와(과) 겹쳐요. 그 모드의 파일이 사용돼요 (순서가 더 높아요).
+Replaces %d of the same files as %s: this mod's are used (it is higher).	같은 파일 %d개가 %s와(과) 겹쳐요. 이 모드의 파일이 사용돼요 (순서가 더 높아요).
+Reroll den	둥지 다시 뽑기
+Reset all	모두 초기화
+Resolution	해상도
+Restart	다시 시작
+Restart now	지금 다시 시작
+Restart the game	게임 다시 시작
+Restart the game to use them now. Progress you have not saved in the game is lost, as on the console.	지금 사용하려면 게임을 다시 시작하세요. 게임에서 저장하지 않은 진행 상황은 본체와 마찬가지로 사라져요.
+Restart the game? Progress you have not saved in the game is lost, as on the console.	게임을 다시 시작할까요? 게임에서 저장하지 않은 진행 상황은 본체와 마찬가지로 사라져요.
+Restore	복원
+Restore the previous save	이전 세이브 복원
+Restore the previous save?	이전 세이브를 복원할까요?
+Ride button	라이드 버튼
+Right stick on screen	화면에 오른쪽 스틱
+Room: %s	방: %s
+Rumble	진동
+Running	실행 중
+Running for %s	%s 동안 실행 중
+SGSR	SGSR
+Save	저장
+Save backups	세이브 백업
+Save data	세이브 데이터
+Save folder	세이브 폴더
+Save for a bug report	버그 리포트용으로 저장
+Save in the game first: the export is the last save the game wrote.	먼저 게임에서 저장하세요. 내보내기는 게임이 마지막으로 쓴 세이브예요.
+Saved as %s. Open a GitHub issue (phone, GPU, version, driver and a crash summary are filled in), say what happened, and attach this file in the Logs box: GitHub cannot add it by itself.	%s(으)로 저장했어요. GitHub 이슈를 열고 (휴대폰, GPU, 버전, 드라이버, 크래시 요약이 채워져 있어요) 무슨 일이 있었는지 적은 뒤, Logs 칸에 이 파일을 첨부하세요. GitHub는 스스로 첨부할 수 없어요.
+Saved as %s. The project's issue page is closed, so this file is for your own use, or for someone helping you.	%s(으)로 저장했어요. 프로젝트의 이슈 페이지가 닫혀 있어서, 이 파일은 본인이 쓰거나 도와주는 사람에게 전달하는 용도예요.
+Saved: it goes into the next debug report (System → Make a debug report).	저장됨: 다음 디버그 리포트에 포함돼요 (시스템 → 디버그 리포트 만들기).
+Saves	세이브
+Screen	화면
+Screenshot could not be saved	스크린샷을 저장하지 못했어요
+Screenshot failed (%d)	스크린샷 실패 (%d)
+Screenshot saved to Pictures. To share it: ☰ → Quick.	스크린샷을 Pictures에 저장했어요. 공유하려면: ☰ → 빠른 메뉴.
+Screenshots	스크린샷
+See where the phone says your fingers are and which control each one presses: for buttons that press by themselves or stop responding	휴대폰이 인식한 손가락 위치와 각 손가락이 누르는 조작을 확인해요. 버튼이 저절로 눌리거나 반응하지 않을 때 쓰세요
+Send it to another app: a chat, social media, your files	다른 앱으로 보내기: 채팅, SNS, 내 파일
+Set the game up from your own dump. No game files or keys come with this app; yours never leave the phone.	내 덤프로 게임을 준비하세요. 이 앱에는 게임 파일이나 키가 들어 있지 않아요. 내 파일은 휴대폰 밖으로 나가지 않아요.
+Set up	준비하기
+Set up again	다시 준비하기
+Set up anyway	그래도 준비하기
+Set up anyway?	그래도 준비할까요?
+Set up from the installed app	설치된 앱으로 준비하기
+Set up or manage a game	게임 준비 또는 관리
+Set up the game	게임 준비하기
+Setting up	준비하는 중
+Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second.	설정(화질, 그래픽, 텍스처, 컨트롤러 버튼, 터치 조작, 모드)은 게임 안에 있어요. 화면 위쪽 − 옆의 ☰ 버튼을 누르거나 컨트롤러에서 −와 +를 1초 동안 함께 길게 누르세요.
+Settings and logs	설정과 로그
+Setup failed: %s	준비 실패: %s
+Setup finished	준비 완료
+Setup is still running in the background. Wait a few minutes, then close and reopen the app to see whether it has finished.	준비가 아직 백그라운드에서 진행 중이에요. 몇 분 기다린 뒤 앱을 닫았다가 다시 열어 끝났는지 확인하세요.
+Shaders at start	시작 시 셰이더
+Shadows	그림자
+Share the last screenshot	마지막 스크린샷 공유
+Share the screenshot	스크린샷 공유
+Sharp	선명
+Sharp: the picture upscaled with sharpening (lighter settings keep their detail)	선명: 선명화와 함께 업스케일링한 화면 (더 가벼운 설정에서도 디테일 유지)
+Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its .nup file. They need about 0.6 GB more storage, and 6 GB free while they are added.	내 Nintendo Switch 2 Edition 덤프의 더 선명한 텍스처: .nup 파일을 선택하세요. 저장 공간이 약 0.6 GB 더 필요하고, 추가하는 동안 여유 공간 6 GB가 필요해요.
+Sharpness	선명도
+Show	표시
+Show the license	라이선스 보기
+Show: ZL and ZR above L and R	표시: L과 R 위에 ZL과 ZR
+Shown	표시됨
+Signed with the %s release key.	%s 릴리스 키로 서명되었어요.
+Skip it	건너뛰기
+Skip it: straight to the title screen. From the next start	건너뛰기: 바로 타이틀 화면으로. 다음 실행부터
+Smooth	부드럽게
+Smooth: a plain stretch	부드럽게: 단순히 늘려요
+Snapdragon Game Super Resolution (Qualcomm's upscaler)	Snapdragon Game Super Resolution (Qualcomm의 업스케일러)
+Solo (den skip)	솔로 (둥지 스킵)
+Solo (den skip): "Invite Others" at a Max Raid Den opens a lobby on this phone only, with no Wi-Fi, and mods may stay on. Use it with the clock's +1 day (System).	솔로 (둥지 스킵): 맥스레이드 둥지에서 "다른 사람 초대"를 누르면 Wi-Fi 없이 이 휴대폰에서만 로비가 열리고, 모드는 켜 둔 채로도 돼요. 시계의 +1일(시스템)과 함께 쓰세요.
+Some changes apply from the next start	일부 변경은 다음 실행부터 적용돼요
+Speed	속도
+Start	시작
+Start anyway	그래도 시작
+Start over	처음부터 다시
+Start over?	처음부터 다시 시작할까요?
+Step %s of %s: %s	%s/%s단계: %s
+Stick	스틱
+Stick: where the finger lands is the centre; hold it away to keep turning, faster the further	스틱: 손가락이 닿은 곳이 중심이에요. 멀리 대고 있으면 계속 돌고, 멀수록 빨라요
+Stick: where the finger lands is the centre; hold it away to keep turning, faster the further (hold-to-lock-on is off)	스틱: 손가락이 닿은 곳이 중심이에요. 멀리 대고 있으면 계속 돌고, 멀수록 빨라요 (길게 눌러 고정은 꺼짐)
+Sticks	스틱
+Stop	중지
+Style move effects	스타일 기술 효과
+Support the project	프로젝트 후원
+Sustained performance	지속 성능
+Switch 2 Edition textures	Switch 2 Edition 텍스처
+Switch 2 Edition textures: %s	Switch 2 Edition 텍스처: %s
+System	시스템
+TV mode (docked)	TV 모드 (독)
+Take a screenshot	스크린샷 찍기
+Tap + to call a ride Pokémon, swipe it left / right to change Pokémon	+를 탭하면 라이드 포켓몬을 불러요. 왼쪽 / 오른쪽으로 스와이프하면 포켓몬이 바뀌어요
+Tap Clear and choose your files again.	지우기를 누르고 파일을 다시 선택하세요.
+Tap a button, then press the controller key you want for it.	버튼을 탭한 다음, 지정하려는 컨트롤러 키를 누르세요.
+Tap only	탭만
+Tap or swipe	탭 또는 스와이프
+Texture format	텍스처 형식
+Textures	텍스처
+Textures: every texture read is limited to a sane range. If the white goes away, tell us: a texture is read wrong	텍스처: 텍스처를 읽을 때마다 정상 범위로 제한해요. 흰 화면이 사라지면 알려 주세요. 텍스처가 잘못 읽히고 있어요
+That did not work: %s	실패했어요: %s
+That name is taken.	이미 사용 중인 이름이에요.
+The %s shortcut is on the home screen.	%s 바로가기가 홈 화면에 추가됐어요.
+The CPU is the limit on this phone, so lower graphics settings help it little.	이 휴대폰은 CPU가 한계라서 그래픽 설정을 낮춰도 별 도움이 안 돼요.
+The PanVK driver draws the game on many Mali phones: download its .zip and choose it as the graphics driver.	PanVK 드라이버는 많은 Mali 휴대폰에서 게임을 그려 줘요. .zip을 내려받아 그래픽 드라이버로 선택하세요.
+The Switch 2 Edition textures are in. They show from the next start.	Switch 2 Edition 텍스처를 적용했어요. 다음 실행부터 표시돼요.
+The Switch 2 Edition textures are removed.	Switch 2 Edition 텍스처를 제거했어요.
+The app can't read %s where it is: allow access to all files, then choose it again (it is not copied: it is several GB).	앱이 %s을(를) 제자리에서 읽을 수 없어요. 모든 파일 접근을 허용한 뒤 다시 선택하세요 (용량이 수 GB라 복사하지 않아요).
+The app can't read %s where it is: allow access to all files, then choose it again.	앱이 %s을(를) 제자리에서 읽을 수 없어요. 모든 파일 접근을 허용한 뒤 다시 선택하세요.
+The backup becomes the save again, and the save you have now becomes the backup, so you can switch back.	백업이 다시 세이브가 되고, 지금의 세이브는 백업이 돼서 언제든 되돌릴 수 있어요.
+The base game (.nsp or .xci), the %s update and any DLC. You can choose them all at once.	기본 게임(.nsp 또는 .xci), %s 업데이트, DLC 전부. 한 번에 모두 선택할 수 있어요.
+The damaged parts of your files are kept as they are. The game may crash or show glitches where it uses them. Copying your files again in full is the real fix.	파일의 손상된 부분은 그대로 유지돼요. 해당 부분을 쓰는 곳에서 게임이 종료되거나 오류가 보일 수 있어요. 파일을 처음부터 끝까지 다시 복사하는 것이 확실한 해결책이에요.
+The debug report could not be made: %s	디버그 리포트를 만들지 못했어요: %s
+The downloaded file is not an official %s release, so it was not installed.	내려받은 파일이 공식 %s 릴리스가 아니라서 설치하지 않았어요.
+The driver is checked again at the next start.	드라이버는 다음 실행 때 다시 확인해요.
+The few-second graphics driver check runs again the next time the game starts (it runs by itself after a system update or a driver change).	몇 초 걸리는 그래픽 드라이버 확인이 다음에 게임을 시작할 때 다시 실행돼요 (시스템 업데이트나 드라이버 변경 뒤에는 저절로 실행돼요).
+The file picker did not return a file. Try the phone's Files app and select a file from Downloads or Documents.	파일 선택기가 파일을 돌려주지 않았어요. 휴대폰의 파일 앱에서 Downloads 또는 Documents의 파일을 선택해 보세요.
+The file picker returned no selected file. Try the phone's Files app and select a file from Downloads or Documents.	파일 선택기가 선택한 파일을 돌려주지 않았어요. 휴대폰의 파일 앱에서 Downloads 또는 Documents의 파일을 선택해 보세요.
+The folders named save.auto-<date>	save.auto-<date> 이름의 폴더
+The folders of your save, backups, mods, cheats, logs and screenshots	세이브, 백업, 모드, 치트, 로그, 스크린샷 폴더
+The game closed unexpectedly	게임이 예기치 않게 종료됐어요
+The game closed while starting its graphics	그래픽을 시작하는 중에 게임이 종료됐어요
+The game starts at once and builds them as it goes: objects can be missing or stutter for the first minutes	게임이 바로 시작되고 진행하면서 셰이더를 만들어요. 처음 몇 분 동안 오브젝트가 빠지거나 끊길 수 있어요
+The game's date and time: %s. Move it on for day and night or the daily events; it stays until you set it back.	게임의 날짜와 시간: %s. 낮과 밤이나 일일 이벤트를 위해 앞으로 옮길 수 있어요. 되돌려 놓기 전까지 유지돼요.
+The game's date: %s. At a Max Raid Den: Invite Others, then Reroll den here (or − and R on a controller): a day on, out of the lobby and back to the den with a new Pokémon.	게임의 날짜: %s. 맥스레이드 둥지에서 다른 사람 초대를 누른 뒤 여기서 둥지 다시 뽑기를 선택하세요 (컨트롤러에서는 −와 R). 하루가 지나고 로비에서 나와 새 포켓몬이 있는 둥지로 돌아가요.
+The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller.	터치 조작이나 성능 표시줄 없이 게임 화면만 Pictures에 저장해요. 컨트롤러에서는 −와 Y.
+The last setup translated only part of the game's shaders, so parts of the game were not drawn. Tap Set up once more: it finishes them (the ones already done are kept).	지난 준비에서 게임 셰이더의 일부만 변환되어 게임의 일부가 그려지지 않았어요. 다시 준비하기를 누르면 나머지를 마저 끝내요 (이미 끝난 것은 유지돼요).
+The new driver is used from the next start.	새 드라이버는 다음 실행부터 사용돼요.
+The phone is hot: the picture is lighter until it cools.	휴대폰이 뜨거워요. 식을 때까지 화면이 더 가벼워져요.
+The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.	휴대폰이 뜨거워요. 식을 때까지 화면이 더 가벼워져요. 절전 모드(☰ → 성능 → 전원)를 쓰면 더 시원하게 유지돼요.
+The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed	휴대폰의 절전 모드가 켜져 있어요. CPU와 GPU가 느려져서 게임이 더 느리게 실행돼요. 최고 속도를 원하면 끄세요
+The phone's own driver	휴대폰 자체 드라이버
+The previous save is back.	이전 세이브로 되돌렸어요.
+The save from %s is used from the next start. Restart the game (System) to load it now.	%s의 세이브는 다음 실행부터 사용돼요. 지금 불러오려면 게임을 다시 시작하세요 (시스템).
+The saves of %s in every game in this app are deleted for good. Export them first if you want to keep them.	이 앱의 모든 게임에서 %s의 세이브가 완전히 삭제돼요. 보관하려면 먼저 내보내세요.
+The update could not be downloaded: %s	업데이트를 내려받지 못했어요: %s
+The update could not be installed: %s	업데이트를 설치하지 못했어요: %s
+The update is ready: confirm the installation on the screen that opens.	업데이트가 준비됐어요. 열리는 화면에서 설치를 확인하세요.
+There is no save yet: the game already starts from the beginning.	아직 세이브가 없어요. 게임은 이미 처음부터 시작돼요.
+These files are from different games (%s): set up one game at a time. Tap Clear and choose the files of one game.	이 파일들은 서로 다른 게임의 것이에요 (%s). 게임은 한 번에 하나씩 준비하세요. 지우기를 누르고 한 게임의 파일만 선택하세요.
+Third-party code	서드파티 코드
+This app version translates the game's shaders differently: choose your files and press Set up the game again (the save data is kept).	이 앱 버전은 게임 셰이더를 다르게 변환해요. 파일을 선택하고 게임 준비하기를 다시 누르세요 (세이브 데이터는 유지돼요).
+This copy was not signed by the %s project (signer %s). It may have been changed.	이 사본은 %s 프로젝트가 서명한 것이 아니에요 (서명자 %s). 변경되었을 수 있어요.
+This game's build ID: %s.	이 게임의 빌드 ID: %s.
+This is the latest version.	최신 버전이에요.
+This launcher cannot add shortcuts: long-press the app's icon for %s.	이 런처는 바로가기를 추가할 수 없어요. %s은(는) 앱 아이콘을 길게 누르세요.
+This phone has room: quality goes from %s to %s at the next start.	이 휴대폰은 여유가 있어요. 다음 실행 때 품질이 %s에서 %s(으)로 바뀌어요.
+This phone's GPU doesn't report its own time, so only frames that ran late could be judged.	이 휴대폰의 GPU는 자체 시간을 보고하지 않아서 늦게 실행된 프레임만 판단할 수 있었어요.
+This phone: %s	이 휴대폰: %s
+This takes a long time on a phone: keep this screen open, ideally plugged in.	휴대폰에서는 오래 걸려요. 이 화면을 켜 두고, 가능하면 충전기를 연결하세요.
+This version translates the game's shaders differently: updating them now. Your files aren't needed and your save is kept. Keep this screen open; it takes about as long as the shader step of a setup.	이 버전은 게임 셰이더를 다르게 변환해서 지금 업데이트하고 있어요. 파일은 필요 없고 세이브는 유지돼요. 이 화면을 켜 두세요. 준비의 셰이더 단계와 비슷한 시간이 걸려요.
+Title screen	타이틀 화면
+Touch anywhere. Each finger: where the phone reports it, and the control it presses. Back closes.	아무 곳이나 터치하세요. 손가락마다 휴대폰이 보고하는 위치와 누르는 조작이 표시돼요. 뒤로 가기를 누르면 닫혀요.
+Touch camera	터치 카메라
+Touch camera sensitivity	터치 카메라 감도
+Touch controls	터치 조작
+Touch gestures	터치 제스처
+Touch test	터치 테스트
+Try one at a time, restart the game, and tell us on GitHub whether the picture changed (a capture helps).	하나씩 시도하고 게임을 다시 시작한 뒤, 화면이 바뀌었는지 GitHub에서 알려 주세요 (캡처가 있으면 도움이 돼요).
+Turbo	터보
+Turbo off	터보 꺼짐
+Turbo on	터보 켜짐
+Turn off	끄기
+Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs.	먼저 휴대폰의 절전 모드를 끄세요. 휴대폰이 느려져서 보정이 필요 이상으로 낮은 품질을 고르게 돼요.
+Turn on	켜기
+Turnip options (from the next start)	Turnip 옵션 (다음 실행부터)
+Type a name.	이름을 입력하세요.
+Unofficial build	비공식 빌드
+Unofficial build: not supported. Official %s releases come only from %s/releases.	비공식 빌드: 지원되지 않아요. 공식 %s 릴리스는 %s/releases에서만 받을 수 있어요.
+Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller.	휴대폰이 유지할 수 있는 곳에서 게임 정상 속도로 최대 60 fps. 컨트롤러에서는 −와 ZR.
+Up to 60 fps: 60 / 40 / 30 as the phone holds them; game speed stays right	최대 60 fps: 휴대폰이 유지하는 대로 60 / 40 / 30. 게임 속도는 정상 유지
+Up to 60 fps: smoother where the phone can, the game keeps its real speed	최대 60 fps: 가능한 곳은 더 부드럽게, 게임은 실제 속도 유지
+Update now	지금 업데이트
+Updates	업데이트
+Updating the shaders	셰이더 업데이트 중
+Updating the shaders for this app version: your files aren't needed and your save is kept.	이 앱 버전에 맞게 셰이더를 업데이트하는 중: 파일은 필요 없고 세이브는 유지돼요.
+Upscaling	업스케일링
+Use it	사용
+Use the phone's own driver	휴대폰 자체 드라이버 사용
+Use the save from %s? It replaces your current save from the next start (the current one is kept as a backup).	%s의 세이브를 사용할까요? 다음 실행부터 현재 세이브를 대체해요 (현재 세이브는 백업으로 보관돼요).
+Uses a code the cheat engine does not know: left out.	치트 엔진이 모르는 코드를 사용해요: 제외됨.
+Version %s is available. The game closes when the update installs, so save first.	%s 버전을 사용할 수 있어요. 업데이트를 설치하면 게임이 종료되니 먼저 저장하세요.
+Vibrant	생생함
+Vibrant: muted colours lifted, a touch more contrast (less grey haze)	생생함: 칙칙한 색을 살리고 대비를 조금 높여요 (회색 안개 감소)
+Vibrate on press	누를 때 진동
+Wait for A	A 기다리기
+Wait for A: as on the console	A 기다리기: 본체와 동일
+Wait for the current setup to finish.	진행 중인 준비가 끝날 때까지 기다려 주세요.
+Welcome! To play, set up %s from your own Switch dump. It takes three steps.	환영해요! 플레이하려면 내 Switch 덤프로 %s을(를) 준비하세요. 세 단계면 돼요.
+Where are my files	내 파일은 어디에 있나요
+While aiming	조준하는 동안
+While aiming (ZL held): turn and tilt the phone to aim	조준하는 동안 (ZL 누름): 휴대폰을 돌리고 기울여 조준해요
+While playing	플레이하는 동안
+White screen on this phone's own driver	이 휴대폰 자체 드라이버의 흰 화면
+White screen tests (Mali)	흰 화면 테스트 (Mali)
+White-screen probe	흰 화면 점검
+Who is playing?	누가 플레이하나요?
+Widescreen	와이드스크린
+Widescreen: the game's camera made as wide as your screen, nothing stretched (Sword / Shield 1.3.2; the HUD is stretched)	와이드스크린: 게임 카메라를 화면만큼 넓혀서 아무것도 늘어나지 않아요 (소드·실드 1.3.2, HUD는 늘어남)
+Widescreen: the game's camera made as wide as your screen, nothing stretched; the HUD stays 16:9 in the middle	와이드스크린: 게임 카메라를 화면만큼 넓혀서 아무것도 늘어나지 않아요. HUD는 가운데에서 16:9로 유지돼요
+Your Graphics setting is your own choice and stays: set Graphics to Auto to use this.	그래픽 설정은 직접 고른 값이라 그대로 유지돼요. 이 기능을 쓰려면 그래픽을 자동으로 두세요.
+Your Nintendo Switch 2 Edition dump (.nup) can go in too: its sharper textures are added to the game. It does not replace the base game and update.	Nintendo Switch 2 Edition 덤프(.nup)도 함께 넣을 수 있어요. 더 선명한 텍스처가 게임에 추가돼요. 기본 게임과 업데이트를 대체하지는 않아요.
+Your current save is kept as a backup.	현재 세이브는 백업으로 보관돼요.
+Your files are %s: setting it up...	내 파일은 %s의 것이에요. 준비하는 중...
+Your files are the base game only: this app needs the %s update too. Choose the update (.nsp, its title ID ends in 800) as well.	기본 게임 파일만 있어요. 이 앱에는 %s 업데이트도 필요해요. 업데이트(.nsp, 타이틀 ID가 800으로 끝남)도 선택하세요.
+Your game files	내 게임 파일
+Your keys	내 키
+Your save	내 세이브
+Your save, settings and setup are kept. If this version translates the game's shaders differently, it updates them by itself at the first start, without your game files. A release that needs a new setup says so in its notes.	세이브, 설정, 준비한 게임은 그대로 유지돼요. 이 버전에서 게임 셰이더 변환 방식이 바뀌면 첫 실행 때 게임 파일 없이 자동으로 업데이트돼요. 다시 준비해야 하는 릴리스는 릴리스 노트에 적혀 있어요.
+ZL / ZR buttons	ZL / ZR 버튼
+a lighter picture while the phone is hot	휴대폰이 뜨거울 때는 더 가벼운 화면
+default	기본값
+env.txt holds the settings; log.txt is the last run's log	env.txt에는 설정이, log.txt에는 마지막 실행의 로그가 들어 있어요
+find the mods' shaders	모드의 셰이더 찾기
+find the shaders	셰이더 찾기
+finish	마무리
+free	여유
+handheld mode	휴대 모드
+hot	뜨거움
+its code patch %s is made for another game version: not applied	코드 패치 %s이(가) 다른 게임 버전용이라 적용되지 않았어요
+its code patch %s names no game version (@nsobid): not applied	코드 패치 %s에 게임 버전(@nsobid)이 지정되지 않아 적용되지 않았어요
+its code patch %s went in only partly (%s lines skipped): the mod may not work, or may crash the game	코드 패치 %s이(가) 일부만 적용됐어요 (%s줄 건너뜀). 모드가 작동하지 않거나 게임이 종료될 수 있어요
+never fade	페이드 안 함
+none chosen	선택 안 됨
+not needed for a .nup file	.nup 파일에는 필요 없음
+off	꺼짐
+off (local play on this Wi-Fi)	꺼짐 (이 Wi-Fi에서 로컬 플레이)
+pack the shaders	셰이더 묶기
+prod.keys from your own Switch (and title.keys if your dump needs it).	내 Switch의 prod.keys (덤프에 필요하면 title.keys도).
+quality tier: low	품질 등급: 낮음
+quality tier: middle	품질 등급: 보통
+quality tier: top	품질 등급: 최상
+read the captured shaders	캡처한 셰이더 읽기
+rewrite the code	코드 다시 쓰기
+room code	방 코드
+server (address:port)	서버 (주소:포트)
+shares files with %d other mod(s)	다른 모드 %d개와 파일을 공유해요
+the GPU stopped working	GPU가 작동을 멈췄어요
+the copy of %s stopped early (%s of %s MB): choose it again, ideally from the phone's own storage	%s 복사가 도중에 멈췄어요 (%s MB / %s MB). 가능하면 휴대폰 저장소에서 다시 선택하세요
+the game's own (100 %)	게임 자체 값 (100 %)
+the new renderer	새 렌더러
+the older engine	이전 엔진
+the phone's own Vulkan driver	휴대폰 자체 Vulkan 드라이버
+translate %s shaders	%s 셰이더 변환
+translate the shaders	셰이더 변환
+unpack the game	게임 압축 풀기
+up to %s fps	최대 %s fps
+warm	따뜻함
+✓ prod.keys	✓ prod.keys
+Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening.	가장자리 깜빡임이 불편하다면 눈이 더 편해져요. 켜져 있는 동안에는 선명도 대신 적용돼요.
+Edge smoothing	가장자리 부드럽게
+Light	약하게
+Light: jagged, shimmering edges softened a little	약하게: 들쭉날쭉하고 일렁이는 가장자리를 조금 부드럽게
+Off: edges as the game draws them	꺼짐: 게임이 그리는 그대로의 가장자리
+Strong	강하게
+Strong: the least shimmer on grass, fences and hair; the picture is softer	강하게: 풀, 울타리, 머리카락의 일렁임이 가장 적어요. 화면은 더 부드러워져요

@@ -106,6 +106,10 @@ static int edge_run(void) { if (g_edge_run < 0) { const char *e = getenv("DM_TOU
 static int ride_swipe(void) { if (g_ride_swipe < 0) { const char *e = getenv("DM_TOUCH_RIDE_SWIPE"); g_ride_swipe = ARC_MOVES && GESTURES_ON && !(e && !strcmp(e, "off")); } return g_ride_swipe; }
 static int g_l3r3 = -1;
 static int l3r3_on(void) { if (g_l3r3 < 0) { const char *e = getenv("DM_TOUCH_L3R3"); g_l3r3 = e && !strcmp(e, "on"); } return g_l3r3; }
+// ZL / ZR on screen (DM_TOUCH_ZLZR, Controls -> Touch controls; Galar #356 #410): "" the game's default (profile key touch_zlzr) and the layout editor's choice,
+//   "on" shown, "off" hidden, whatever the saved layout says. -2: not read yet
+static int g_zlzr = -2;
+static int zlzr_pref(void) { if (g_zlzr == -2) { const char *e = getenv("DM_TOUCH_ZLZR"); g_zlzr = e && !strcmp(e, "on") ? 1 : e && !strcmp(e, "off") ? 0 : -1; } return g_zlzr; }
 // Floating sticks (DM_TOUCH_STICKS=floating, Controls → Touch controls): the movement stick's base comes to wherever the thumb lands on the left half (below the top
 // row), and the right half is the camera alone, by dragging (no right stick on screen). Fixed (default): the sticks where the layout puts them, as on Joy-Cons.
 // Asked for by a player whose thumbs kept hitting the game's own touch buttons (the Poké Ball / satchel) around the fixed sticks
@@ -166,6 +170,7 @@ static void layout(float w, float h) {
     if (!g_ov[C_R3].set) { g_c[C_R3].cx = g_c[C_RSTICK].cx; g_c[C_R3].cy = clampf(g_c[C_RSTICK].cy - 0.21f * s, g_c[C_R3].r, h - g_c[C_R3].r); }
     { float k = size_k(); if (k != 1.0f) for (int c = 0; c < NCTL; c++) if (c != C_CAM && c != C_SEL && c != C_BACK) {
         g_c[c].r *= k; g_c[c].cx = clampf(g_c[c].cx, g_c[c].r, w - g_c[c].r); g_c[c].cy = clampf(g_c[c].cy, g_c[c].r, h - g_c[c].r); } }
+    if (zlzr_pref() >= 0) g_c[C_ZL].shown = g_c[C_ZR].shown = zlzr_pref();   // (the menu's ZL / ZR choice over the default and the editor's)
     if (!l3r3_on()) g_c[C_L3].shown = g_c[C_R3].shown = 0;   // (an option, off by default: the layout editor's own choice only counts while it is on)
     if (float_on()) g_c[C_RSTICK].shown = 0;   // (floating: the right half drags the camera; R3 stays where the stick was, when L3 / R3 are on: it vanished, Galar #410)
     { int rs_off(void); if (rs_off()) g_c[C_RSTICK].shown = g_c[C_R3].shown = 0; }   // (DM_TOUCH_RSTICK=off: the right stick hidden, whatever the saved layout says)
@@ -188,6 +193,9 @@ static int g_cam_pct = -1, g_cam_stick = -1, g_rs_off = -1;
 static int cam_pct(void) { if (g_cam_pct < 0) { const char *e = getenv("DM_TOUCH_CAM_SENS"); int v = e ? atoi(e) : 100; g_cam_pct = v < 25 || v > 300 ? 100 : v; } return g_cam_pct; }
 static int cam_stick(void) { if (g_cam_stick < 0) { const char *e = getenv("DM_TOUCH_CAMERA"); g_cam_stick = e && !strcmp(e, "stick"); } return g_cam_stick; }
 int rs_off(void) { if (g_rs_off < 0) { const char *e = getenv("DM_TOUCH_RSTICK"); g_rs_off = e && !strcmp(e, "off"); } return g_rs_off; }
+// The on-screen right stick tilts from where the thumb landed, as the left one does, not from its drawn centre: a thumb landing right of the centre turned the
+//   camera by itself for as long as it rested there (Galar #467). DM_TOUCH_RSTICK_REL=0: the offset from the drawn centre, as before
+static int rs_rel(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_TOUCH_RSTICK_REL"); v = !(e && !strcmp(e, "0")); } return v; }
 static int ctl_off(int c) { return ((c == C_L3 || c == C_R3) && !l3r3_on()) || ((c == C_RSTICK || c == C_R3) && rs_off()); }   // left out entirely, the layout editor too
 static int hit(int c, float x, float y, float slack) {
     const ctl *k = &g_c[c]; float dx = x - k->cx, dy = y - k->cy, r = k->r * slack;
@@ -360,7 +368,8 @@ static void recompute_locked(void) {
             if (d > r) { dx *= r / d; dy *= r / d; }
             float nx = dx / r, ny = -dy / r; if (nx * nx + ny * ny < 0.12f * 0.12f) nx = ny = 0;   // dead zone
             lx = nx; ly = ny; stick = 1; g_knob_x = g_stick_x + dx; g_knob_y = g_stick_y + dy; }
-        else if (c == C_RSTICK) { const ctl *k = &g_c[C_RSTICK]; float r = k->r, dx = g_ptr[i].x - k->cx, dy = g_ptr[i].y - k->cy, d = sqrtf(dx * dx + dy * dy);
+        else if (c == C_RSTICK) { const ctl *k = &g_c[C_RSTICK]; float r = k->r, bx = rs_rel() ? g_ptr[i].x0 : k->cx, by = rs_rel() ? g_ptr[i].y0 : k->cy;
+            float dx = g_ptr[i].x - bx, dy = g_ptr[i].y - by, d = sqrtf(dx * dx + dy * dy);
             if (d > r) { dx *= r / d; dy *= r / d; }
             float nx = dx / r, ny = -dy / r; if (nx * nx + ny * ny < 0.12f * 0.12f) nx = ny = 0;
             rx = nx; ry = ny; rstick = 1; g_rknob_x = k->cx + dx; g_rknob_y = k->cy + dy; }
@@ -624,6 +633,18 @@ void touch_ui_event(const AInputEvent *e, float w, float h, uint64_t *btn, int32
     pthread_mutex_unlock(&g_mu);
 }
 void touch_ui_hide(void) { pthread_mutex_lock(&g_mu); g_visible = 0; pthread_mutex_unlock(&g_mu); }
+// The menu's Touch test (GameMenu.java touchTest, android_main.c): the controls as laid out now ("name x y radius shown" a line, window pixels) and what a finger
+//   landing at (x, y) would hold. Read only: no finger, button or stick of the game changes
+int touch_ui_probe(char *out, int n) {
+    pthread_mutex_lock(&g_mu); int k = 0; out[0] = 0;
+    if (g_w > 0) for (int c = 0; c < NCTL && k < n; c++) { if (c == C_CAM || c == C_SEL || (c == C_BACK && !g_c[c].shown)) continue;
+        k += snprintf(out + k, (size_t)(n - k), "%s %.0f %.0f %.0f %d\n", CTL_NAME[c], g_c[c].cx, g_c[c].cy, g_c[c].r, g_c[c].shown && !ctl_off(c)); }
+    pthread_mutex_unlock(&g_mu); return k < n ? k : n - 1;
+}
+const char *touch_ui_target_name(float x, float y) {
+    pthread_mutex_lock(&g_mu); int t = g_w > 0 ? target_at(x, y) : -2; pthread_mutex_unlock(&g_mu);
+    return t == -2 ? "" : t < 0 ? "none" : CTL_NAME[t];
+}
 // The app lost focus or went to the background (android_main.c): every finger let go. Android does not always send the lift or a cancel for fingers down when a
 //   panel opens over the game (the notification shade, Game Booster, the ☰ menu), and the buttons they held stayed pressed
 void touch_ui_release(void) {
@@ -652,7 +673,15 @@ static void frame_input_locked(void) {
     uint64_t b0 = g_btn; int32_t l0 = g_lx, l1 = g_ly, r0 = g_rx, r1 = g_ry;
     { double t = now_s();   // a button held by a finger for 5 s, once a finger (a palm or a resting thumb on Down / Up: the ghost presses of #7)
       for (int i = 0; i < 10; i++) if (g_ptr[i].id >= 0 && !g_ptr[i].held_log && g_ptr[i].target >= C_A && g_ptr[i].target != C_THROW && t - g_ptr[i].t0 > 5.0) { g_ptr[i].held_log = 1;
-          static int nl; if (nl++ < 30) fprintf(stderr, "[touch] control %d held 5 s by a finger at (%.0f, %.0f) of %.0fx%.0f\n", g_ptr[i].target, g_ptr[i].x, g_ptr[i].y, g_w, g_h); } }
+          static int nl; if (nl++ < 30) fprintf(stderr, "[touch] control %d held 5 s by a finger at (%.0f, %.0f) of %.0fx%.0f\n", g_ptr[i].target, g_ptr[i].x, g_ptr[i].y, g_w, g_h); }
+      // a button held 30 s with no touch event at all (no finger moved, none landed or lifted): a finger Android lost track of without telling us (Arceus #49
+      //   #62 #82, touch dead after a save until a restart; #7 ghost presses). A real one that rests 30 s on a button alone is let go too: lift and touch again.
+      //   Fingers on the sticks and the camera are left alone (a thumb can rest on a stick)
+      if (t - g_touch_t > 30.0) for (int i = 0; i < 10; i++) if (g_ptr[i].id >= 0 && g_ptr[i].target >= C_A && g_ptr[i].target != C_THROW && g_ptr[i].target != C_SEL) {
+          int only = 1; for (int j = 0; j < 10; j++) if (j != i && g_ptr[j].id >= 0 && g_ptr[j].target < C_A) only = 0;
+          if (!only) continue;
+          static int nr; if (nr++ < 20) fprintf(stderr, "[touch] control %d held 30 s with no touch event: let go (a finger the system lost)\n", g_ptr[i].target);
+          g_ptr[i].id = -1; g_held_until[g_ptr[i].target] = 0; } }
     recompute_locked();
     if (g_btn != b0 || g_lx != l0 || g_ly != l1 || g_rx != r0 || g_ry != r1) dm_input_set(g_btn, g_lx, g_ly, g_rx, g_ry);   // (the left stick too: a menu drag lets go of it at a list's edge)
 }
@@ -740,6 +769,7 @@ void touch_ui_setting(const char *key, const char *value) {
     else if (!strcmp(key, "DM_TOUCH_RIDE_SWIPE")) g_ride_swipe = ARC_MOVES && GESTURES_ON && !(value && !strcmp(value, "off"));
     else if (!strcmp(key, "DM_TOUCH_SIZE")) { float v = value ? (float)atof(value) : 100.0f; g_size = (v < 80 || v > 130 ? 100.0f : v) / 100.0f; g_w = g_h = 0; }   // (laid out again at the next frame)
     else if (!strcmp(key, "DM_TOUCH_L3R3")) { g_l3r3 = value && !strcmp(value, "on"); g_w = g_h = 0; }   // (laid out again on the next frame)
+    else if (!strcmp(key, "DM_TOUCH_ZLZR")) { g_zlzr = value && !strcmp(value, "on") ? 1 : value && !strcmp(value, "off") ? 0 : -1; g_w = g_h = 0; }
     else if (!strcmp(key, "DM_TOUCH_STICKS")) { g_float = value && !strcmp(value, "floating"); g_w = g_h = 0; }
     else if (!strcmp(key, "DM_TOUCH_CAM_SENS")) { int v = value ? atoi(value) : 100; g_cam_pct = v < 25 || v > 300 ? 100 : v; }
     else if (!strcmp(key, "DM_TOUCH_CAMERA")) g_cam_stick = value && !strcmp(value, "stick");

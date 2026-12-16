@@ -577,3 +577,251 @@ Support the project	プロジェクトを支援
 %s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%sは無料で、これからも無料です。気に入って感謝を伝えたいときは、開発者にコーヒーをおごることができます。必須ではありません。
 Buy me a coffee	コーヒーをおごる
 Stick: where the finger lands is the centre; hold it away to keep turning, faster the further	スティック：指を置いた位置が中心になり、離して押さえ続けると回り続けます。離すほど速くなります
+ + title.keys	 + title.keys
+%s fps	%s fps
+%s holds no cheats for this game version (it is named after another build).	%sには、このバージョン用のチートがありません（別のビルド用の名前です）。
+%s is not a .nup file: choose your Switch 2 Edition dump.	%sは.nupファイルではありません。Switch 2 Editionのダンプを選んでください。
+%s is not a Switch game file (.nsp, .xci or .nup).	%sはSwitchのゲームファイル（.nsp、.xci、.nup）ではありません。
+%s quality suits this phone: nothing changes.	この端末には%sの画質が合っています。変更はありません。
+(the files of your last setup)	（前回のセットアップのファイル）
++1 day	+1日
++1 hour	+1時間
+40 fps, held steady; game speed stays right (needs a 120 Hz screen)	40 fpsで安定。ゲーム速度は正しく保たれます（120 Hzの画面が必要）
+70 % (default)	70 %（デフォルト）
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	.nupファイルはゲーム全体を含みます。それだけを選んでください。「クリア」をタップして、.nupファイルだけを選び直してください。
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Switch 2のダンプ（.nup）はゲーム全体を含む1つのファイルです。それだけを選んでください。キーは不要です。
+A copy of your save from each of the last 8 starts that played	直近8回のプレイ起動ごとのセーブのコピー
+A copy of your save is made each time the game starts after you played. Put one back and the game uses it from the next start; your current save is kept as a backup too.	起動後にプレイするたびに、セーブのコピーを作ります。戻すと次回起動からそのセーブが使われ、今のセーブもバックアップとして残ります。
+Add cheats	チートを追加
+Added %d shader(s) the game makes itself: restart the game to see everything	ゲームが自分で作るシェーダーを%d個追加しました：すべて反映するにはゲームを再起動してください
+Adding the Switch 2 Edition textures (a few minutes)...	Switch 2 Editionのテクスチャを追加中（数分）...
+All before playing	プレイ前にすべて
+Always	常に
+Always on	常にオン
+Always: turning the phone turns the camera	常に：端末を回すとカメラが回ります
+Android hides Android/data from most file managers on the phone; a PC over USB shows it. Saves in Documents (Saves → Save folder) are visible everywhere.	Android/dataはAndroidの仕様で多くのファイル管理アプリに表示されません。USB接続したPCなら表示されます。Documents内のセーブ（セーブ → セーブの保存先）はどこからでも見られます。
+At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller.	マックスレイドバトルの巣穴で：ほかの人を誘う（ローカル通信をソロに）、次に「巣穴を引き直す」：1日進めてロビーを出て、新しいポケモンで巣穴に戻ります。コントローラーでは−とR。
+Auto egg-walk	タマゴ自動歩行
+Auto egg-walk off	タマゴ自動歩行オフ
+Auto egg-walk on: get on the bike; any button stops it	タマゴ自動歩行オン：自転車に乗ってください。どれかのボタンで止まります
+Auto: 40 fps (30 on a screen without 120 Hz)	自動：40 fps（120 Hzでない画面では30）
+Auto: as the game is made, on every phone (from the next start)	自動：すべての端末でゲーム本来の設定（次回起動から）
+Auto: the new renderer, or the older engine if the new one fails on this phone (from the next start)	自動：新レンダラー。この端末で新レンダラーが失敗したときは旧エンジン（次回起動から）
+Back to phone time	端末の時刻に戻す
+Building the shaders before the game starts: %d / %d	ゲーム開始前にシェーダーを作成中：%d / %d
+Calibrate performance	パフォーマンスをキャリブレーション
+Calibrating: close the menu and play normally for about two minutes. The result shows when it's done.	キャリブレーション中：メニューを閉じて、2分ほど普通にプレイしてください。終わると結果が表示されます。
+Calibration	キャリブレーション
+Calibration done	キャリブレーション完了
+Cheats	チート
+Cheats (%d on)	チート（%d個オン）
+Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/%s/cheats/.	Atmosphère形式のチート（[名前]の後にコード）、%s %s用。ファイルはAndroid/data/%s/%s/cheats/に置きます。
+Cheats saved and switched on.	チートを保存してオンにしました。
+Check the graphics driver again	グラフィックドライバーを再確認
+Checking the graphics driver (once, a few seconds)…	グラフィックドライバーを確認中（1回のみ、数秒）…
+Choose the Switch 2 Edition's .nup	Switch 2 Editionの.nupを選択
+Clock	時計
+Clock (den skip)	時計（巣穴スキップ）
+Closes the game and opens it again: for settings that apply from the next start	ゲームを閉じて開き直します：次回起動から反映される設定用
+Continue at once	すぐ続ける
+Continue at once: your save loads by itself, unless you press a button first. From the next start	すぐ続ける：先にボタンを押さない限り、セーブが自動で読み込まれます。次回起動から
+Controller shortcuts: hold − and press Y for a screenshot, or X to show or hide the performance overlay.	コントローラーのショートカット：−を押しながらYでスクリーンショット、Xでパフォーマンス表示の表示／非表示。
+Converting the textures for this phone's graphics chip (once, a few minutes)...	この端末のグラフィックチップ向けにテクスチャを変換中（1回のみ、数分）...
+Copied: %s	コピーしました：%s
+Copy	コピー
+Could not add the Switch 2 Edition textures (%s); the game plays as before.	Switch 2 Editionのテクスチャを追加できませんでした（%s）。ゲームは以前のまま遊べます。
+Could not convert the textures ahead (%s); the game converts them as they load.	テクスチャを事前に変換できませんでした（%s）。ゲームが読み込み時に変換します。
+Could not copy the backup: %s	バックアップをコピーできませんでした：%s
+Could not import the cheats: %s	チートを取り込めませんでした：%s
+Could not remove the Switch 2 Edition textures (%s).	Switch 2 Editionのテクスチャを削除できませんでした（%s）。
+Could not save the cheats: %s	チートを保存できませんでした：%s
+Debug report ready	デバッグレポートの準備完了
+Debug reports and frame captures	デバッグレポートとフレーム記録
+Default: as the game uses them (shown in Legends: Arceus and Scarlet / Violet), or as you set them in Move the touch controls	デフォルト：ゲームの設定どおり（Pokémon LEGENDS アルセウスとスカーレット／バイオレットで表示）、または「タッチ操作の配置を変更」での設定どおり
+Delete %s from the phone?	%sを端末から削除しますか？
+Den reroll: a day on, out of the lobby and back to the den	巣穴の引き直し：1日進めて、ロビーを出て巣穴に戻る
+Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).	1フレームにCPUで%s ms、GPUで%s msかかりました（30 fpsでは1フレーム33 ms）。
+Every shader this phone has used is built before the game starts, on all cores: a short wait, then nothing missing or stuttering	この端末で使ったシェーダーをすべて、全コアでゲーム開始前に作成します：少し待てば、欠けやカクつきはなくなります
+Fingers down: %d	触れている指：%d
+For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show.	スクリーンショット用：再び表示するまで、HUD・案内・メニューを描画しません。コントローラーでは−とL。タッチ操作では、ここに戻って「表示」をタップ。
+Frame rate and resolution	フレームレートと解像度
+GPU crash tracing	GPUクラッシュの追跡
+Game clock	ゲーム内時計
+Game clock: +%d d	ゲーム内時計：+%d日
+Game clock: phone time	ゲーム内時計：端末の時刻
+Game running	ゲーム実行中
+Game slow or the phone hot? ☰ → Performance → Calibrate performance picks the quality this phone holds.	ゲームが重い、端末が熱い？ ☰ → パフォーマンス → パフォーマンスをキャリブレーション で、この端末が保てる画質を選びます。
+Get on the bike in an open spot, then turn it on: the player rides in circles and every egg in the party hatches (nicknames skipped). Any button stops it. − and ZL on a controller.	広い場所で自転車に乗ってからオンにすると、プレイヤーが円を描いて走り、手持ちのタマゴがすべて孵化します（ニックネームはスキップ）。どれかのボタンで止まります。コントローラーでは−とZL。
+Graphics engine	グラフィックエンジン
+Gyro aiming	ジャイロ操作での照準
+Hidden	非表示
+Hide the HUD	HUDを隠す
+Hide: no ZL / ZR on screen (a controller's still work)	非表示：画面にZL / ZRを表示しない（コントローラーのものは使えます）
+How much the upscaler sharpens the picture. Lower: softer, less shimmer on edges and grass. Higher: crisper detail.	アップスケーラーが画像をどれだけシャープにするかです。低い：やわらかく、輪郭や草のちらつきが減ります。高い：細部がくっきりします。
+Import a cheat file (.txt)	チートファイルを取り込む（.txt）
+Imported %d cheat(s) from %s. Tap one to switch it on.	%d個のチートを%sから取り込みました。タップでオンにできます。
+In a den lobby	巣穴のロビー内
+It could also hold about %d fps (Frame rate in the menu).	約%d fpsも保てそうです（メニューのフレームレート）。
+Keep unused depth in tile memory	未使用の深度をタイルメモリに保持
+Last time, the game stopped (%s). A debug report collects the logs and Android's crash record into one file for a GitHub issue. No game files or saves are included.	前回、ゲームが停止しました（%s）。デバッグレポートは、ログとAndroidのクラッシュ記録を1つのファイルにまとめ、GitHubのissue用にします。ゲームファイルやセーブは含まれません。
+Later	あとで
+Local play (Online) must be on Solo or On for Invite Others to open.	「ほかの人を誘う」を開くには、ローカル通信（オンライン）をソロかオンにしてください。
+Local play is off while a cheat is on.	チートがオンの間、ローカル通信はオフです。
+Local play: Solo	ローカル通信：ソロ
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves.	ログ、Androidのクラッシュ記録、この端末のGPUとドライバー情報を、Downloadの1つのファイル（debug-report.zipで終わるZIP）にまとめ、入力済みのGitHub issueも作ります。ゲームファイルやセーブは含まれません。
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip). No game files or saves.	ログ、Androidのクラッシュ記録、この端末のGPUとドライバー情報を、Downloadの1つのファイル（debug-report.zipで終わるZIP）にまとめます。ゲームファイルやセーブは含まれません。
+Low: blockier shadows up close (most visible on hair and faces), lighter on the GPU (from the next start)	低：近くの影が粗くなります（髪や顔で目立ちます）、GPUの負荷が減ります（次回起動から）
+Low: one shadow cascade, lighter on the GPU: shadows end nearer you and can look blocky up close (from the next start)	低：影のカスケードは1つでGPUが軽く、影が近くで途切れ、近くで粗く見えることがあります（次回起動から）
+Low: softer shadow edges, lighter on the GPU (from the next start)	低：影の縁がやわらかく、GPUが軽くなります（次回起動から）
+Lowest: blockier shadows near you only, far shadows off: the lightest (from the next start)	最低：近くの影だけ（粗め）、遠くの影なし：最も軽い（次回起動から）
+Make a debug report	デバッグレポートを作成
+Make a debug report (below) and attach it to your report: it holds the setup log.	デバッグレポート（下）を作成して、報告に添付してください。セットアップのログが入っています。
+Making the debug report…	デバッグレポートを作成中…
+Medium	中
+Movement stick sensitivity	移動スティックの感度
+Multiply by zero as on the Switch	Switchと同じゼロ乗算
+My cheat	マイチート
+Name (when the codes have no [Name] line)	名前（コードに[Name]の行がない場合）
+New	新
+New: always the new renderer (from the next start)	新：常に新レンダラー（次回起動から）
+No app here can take the picture	画像を受け取れるアプリがありません
+No backups yet: the first is made at the next start.	バックアップはまだありません。最初のものは次回起動時に作られます。
+No cheats yet.	チートはまだありません。
+No codes to save.	保存するコードがありません。
+Normal: as the game is made (from the next start)	標準：ゲーム本来の設定（次回起動から）
+Normal: as the game is made, shadows far into the distance (from the next start)	標準：ゲーム本来の設定、遠くまで影を描画（次回起動から）
+Normal: as the game is made, sharp shadows far into the distance (from the next start)	標準：ゲーム本来の設定、遠くまでくっきりした影（次回起動から）
+Not in a den lobby: Invite Others at a Max Raid Den first	巣穴のロビーにいません：先にマックスレイドバトルの巣穴で「ほかの人を誘う」を選んでください
+Now in effect: %s	現在有効：%s
+Off: moving the phone does nothing	オフ：端末を動かしても何も起きません
+Off: the screen only turns the camera; use the buttons (menus still take taps)	オフ：画面ではカメラを回すだけです。ボタンを使ってください（メニューはタップできます）
+Old-driver mode (Vulkan 1.1)	旧ドライバーモード（Vulkan 1.1）
+Older	旧
+Older: the engine from before the new renderer. Try it if the picture flickers or the game crashes with the new one. Some settings change with it (from the next start)	旧：新レンダラー以前のエンジン。画面がちらつく、または新しい方でゲームが落ちるときに試してください。一部の設定が変わります（次回起動から）
+On: a multiply with a zero gives zero even when the other value is infinite, as the Switch's GPU does (a test for white or glowing surfaces; a little slower)	オン：ゼロとの乗算は、もう一方が無限大でもゼロになります。SwitchのGPUと同じ動作です（白い面や光る面のテスト。少し遅くなります）
+On: depth that nothing reads afterwards is not written back to memory (faster on Mali; a test: tell us if anything flickers)	オン：あとで読まれない深度はメモリに書き戻しません（Maliで高速化。テスト：ちらつきがあれば教えてください）
+On: tap = A, swipe up = throw, left / right = L / R, down = X, taps on the item bubbles	オン：タップ = A、上にスワイプ = 投げる、左／右 = L / R、下 = X、アイテムの吹き出しはタップ
+On: the GPU notes each step it finishes, so when the graphics crash the log says where. A little slower: turn it on only to reproduce a crash, then make a debug report	オン：GPUが終えた各ステップを記録するので、グラフィックがクラッシュしたとき、ログで場所がわかります。少し遅くなります：クラッシュを再現するときだけオンにして、デバッグレポートを作成してください
+On: the game draws the way it does on phones with older graphics drivers (slower). For testing a problem other players have; turn it off afterwards	オン：古いグラフィックドライバーの端末と同じ描画方法にします（遅くなります）。ほかのプレイヤーの問題をテストするためのものです。終わったらオフにしてください
+Open a GitHub issue	GitHub issueを開く
+Opening	オープニング
+Paste codes from a cheat list for %s %s. Each code is 8 hex digits.	%s %s用のチートリストからコードを貼り付けてください。各コードは16進数8桁です。
+Phone time	端末の時刻
+Play it	再生する
+Play it: the opening with the logos, as on the console	再生する：ロゴ付きのオープニング（本体と同じ）
+Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto.	2分ほど普通にプレイしてください。ゲームがこの端末の処理能力を測り（読み込み画面や高温時は対象外）、30 fpsを安定して保てる画質を選びます。次回起動から。グラフィックが自動のときのみ。
+Put this save back	このセーブに戻す
+Quality goes from %s to %s at the next start, for a steadier 30 fps.	次回起動時に画質を%sから%sに変更し、30 fpsをより安定させます。
+Quick	クイック
+Reached outside the game's memory: it may be made for another version.	ゲームのメモリの範囲外に届きました：別のバージョン用かもしれません。
+Remove the Switch 2 Edition textures	Switch 2 Editionのテクスチャを削除
+Removing the Switch 2 Edition textures...	Switch 2 Editionのテクスチャを削除中...
+Reroll den	巣穴を引き直す
+Restart	再起動
+Restart now	今すぐ再起動
+Restart the game	ゲームを再起動
+Restart the game to use them now. Progress you have not saved in the game is lost, as on the console.	今すぐ反映するにはゲームを再起動してください。ゲーム内でセーブしていない進行状況は、本体と同じく失われます。
+Restart the game? Progress you have not saved in the game is lost, as on the console.	ゲームを再起動しますか？ゲーム内でセーブしていない進行状況は、本体と同じく失われます。
+Running	実行中
+Save backups	セーブのバックアップ
+Save for a bug report	不具合報告用に保存
+Saved as %s. Open a GitHub issue (phone, GPU, version, driver and a crash summary are filled in), say what happened, and attach this file in the Logs box: GitHub cannot add it by itself.	%sとして保存しました。GitHub issueを開き（端末、GPU、バージョン、ドライバー、クラッシュの概要は入力済み）、何が起きたかを書いて、このファイルをLogs欄に添付してください。GitHubが自動で添付することはできません。
+Saved as %s. The project's issue page is closed, so this file is for your own use, or for someone helping you.	%sとして保存しました。プロジェクトのissueページは閉鎖されているため、このファイルはご自身用、またはサポートしてくれる人に渡す用です。
+Saved: it goes into the next debug report (System → Make a debug report).	保存しました：次のデバッグレポートに含まれます（システム → デバッグレポートを作成）。
+Screenshot could not be saved	スクリーンショットを保存できませんでした
+Screenshot failed (%d)	スクリーンショットに失敗しました（%d）
+Screenshot saved to Pictures. To share it: ☰ → Quick.	スクリーンショットをPicturesに保存しました。共有：☰ → クイック
+Screenshots	スクリーンショット
+See where the phone says your fingers are and which control each one presses: for buttons that press by themselves or stop responding	端末が認識している指の位置と、それぞれが押しているコントロールを確認できます：勝手に押される、または反応しなくなるボタンの調査用
+Send it to another app: a chat, social media, your files	別のアプリに送る：チャット、SNS、ファイル
+Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second.	設定（画面、グラフィック、テクスチャ、コントローラーのボタン、タッチ操作、Mod）はゲーム内にあります：画面上部の−の隣の☰ボタンをタップするか、コントローラーで−と+を同時に1秒押してください。
+Settings and logs	設定とログ
+Setup finished	セットアップ完了
+Shaders at start	起動時のシェーダー
+Share the last screenshot	最後のスクリーンショットを共有
+Share the screenshot	スクリーンショットを共有
+Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its .nup file. They need about 0.6 GB more storage, and 6 GB free while they are added.	ご自身でダンプしたNintendo Switch 2 Editionのよりシャープなテクスチャ：その.nupファイルを選んでください。約0.6 GBの追加容量が必要で、追加中は6 GBの空きが必要です。
+Sharpness	シャープネス
+Show: ZL and ZR above L and R	表示：LとRの上にZLとZR
+Shown	表示
+Skip it	スキップ
+Skip it: straight to the title screen. From the next start	スキップ：そのままタイトル画面へ。次回起動から
+Solo (den skip)	ソロ（巣穴スキップ）
+Solo (den skip): "Invite Others" at a Max Raid Den opens a lobby on this phone only, with no Wi-Fi, and mods may stay on. Use it with the clock's +1 day (System).	ソロ（巣穴スキップ）：マックスレイドバトルの巣穴の「ほかの人を誘う」で、この端末だけのロビーを開きます。Wi-Fiは不要で、Modもオンのままにできます。時計の+1日（システム）と合わせて使います。
+Some changes apply from the next start	一部の変更は次回起動から反映されます
+Start	開始
+Stop	停止
+Switch 2 Edition textures	Switch 2 Editionのテクスチャ
+Switch 2 Edition textures: %s	Switch 2 Editionのテクスチャ：%s
+TV mode (docked)	TVモード（ドック）
+Take a screenshot	スクリーンショットを撮る
+The CPU is the limit on this phone, so lower graphics settings help it little.	この端末ではCPUが限界のため、グラフィック設定を下げてもあまり効果がありません。
+The Switch 2 Edition textures are in. They show from the next start.	Switch 2 Editionのテクスチャを追加しました。次回起動から反映されます。
+The Switch 2 Edition textures are removed.	Switch 2 Editionのテクスチャを削除しました。
+The app can't read %s where it is: allow access to all files, then choose it again (it is not copied: it is several GB).	アプリは%sをその場所から読み込めません：すべてのファイルへのアクセスを許可してから、もう一度選んでください（数GBあるため、コピーはされません）。
+The app can't read %s where it is: allow access to all files, then choose it again.	アプリは%sをその場所から読み込めません：すべてのファイルへのアクセスを許可してから、もう一度選んでください。
+The debug report could not be made: %s	デバッグレポートを作成できませんでした：%s
+The driver is checked again at the next start.	ドライバーは次回起動時に再確認されます。
+The few-second graphics driver check runs again the next time the game starts (it runs by itself after a system update or a driver change).	数秒のグラフィックドライバー確認が、次回のゲーム起動時にもう一度行われます（システムアップデートやドライバー変更の後は自動で行われます）。
+The folders named save.auto-<date>	save.auto-<日付>という名前のフォルダー
+The folders of your save, backups, mods, cheats, logs and screenshots	セーブ、バックアップ、Mod、チート、ログ、スクリーンショットのフォルダー
+The game closed unexpectedly	ゲームが予期せず終了しました
+The game starts at once and builds them as it goes: objects can be missing or stutter for the first minutes	ゲームはすぐに始まり、進めながら作成します：最初の数分はオブジェクトが欠けたりカクついたりすることがあります
+The game's date and time: %s. Move it on for day and night or the daily events; it stays until you set it back.	ゲーム内の日時：%s。昼夜や毎日のイベントのために進められます。元に戻すまでそのままです。
+The game's date: %s. At a Max Raid Den: Invite Others, then Reroll den here (or − and R on a controller): a day on, out of the lobby and back to the den with a new Pokémon.	ゲーム内の日付：%s。マックスレイドバトルの巣穴で「ほかの人を誘う」を選び、ここで「巣穴を引き直す」（またはコントローラーの−とR）：1日進めてロビーを出て、新しいポケモンで巣穴に戻ります。
+The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller.	タッチ操作やパフォーマンス表示なしのゲーム画面をPicturesに保存します。コントローラーでは−とY。
+The phone is hot: the picture is lighter until it cools.	端末が熱くなっています：冷めるまで画質を軽くします。
+The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.	端末が熱くなっています：冷めるまで画質を軽くします。バッテリー節約（☰ → パフォーマンス → 電力）で発熱を抑えられます。
+The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed	端末のバッテリー節約がオンです：CPUとGPUが遅くなり、ゲームも遅くなります。全速で遊ぶにはオフにしてください
+The save from %s is used from the next start. Restart the game (System) to load it now.	%sのセーブは次回起動から使われます。今すぐ読み込むにはゲームを再起動してください（システム）。
+This game's build ID: %s.	このゲームのビルドID：%s。
+This phone has room: quality goes from %s to %s at the next start.	この端末には余裕があります：次回起動時に画質を%sから%sに上げます。
+This phone's GPU doesn't report its own time, so only frames that ran late could be judged.	この端末のGPUは処理時間を報告しないため、遅れたフレームだけで判定しました。
+Title screen	タイトル画面
+Touch anywhere. Each finger: where the phone reports it, and the control it presses. Back closes.	画面のどこでもタッチしてください。各指について、端末が報告する位置と押しているコントロールを表示します。戻るで閉じます。
+Touch gestures	タッチジェスチャー
+Touch test	タッチテスト
+Turbo	ターボ
+Turbo off	ターボオフ
+Turbo on	ターボオン
+Turn off	オフにする
+Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs.	先に端末のバッテリー節約をオフにしてください：端末が遅くなり、キャリブレーションでこの端末に必要以上に低い画質が選ばれてしまいます。
+Turn on	オンにする
+Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller.	端末が保てる場面では、ゲーム本来の速度で最大60 fps。コントローラーでは−とZR。
+Up to 60 fps: 60 / 40 / 30 as the phone holds them; game speed stays right	最大60 fps：端末が保てる60 / 40 / 30で動作。ゲーム速度は正しく保たれます
+Use it	使う
+Use the save from %s? It replaces your current save from the next start (the current one is kept as a backup).	%sのセーブを使いますか？次回起動から現在のセーブと置き換わります（現在のセーブはバックアップとして残ります）。
+Uses a code the cheat engine does not know: left out.	チートエンジンが対応していないコードを使っているため、除外しました。
+Wait for A	Aを待つ
+Wait for A: as on the console	Aを待つ：本体と同じ
+Where are my files	ファイルの場所
+While aiming	照準中
+While aiming (ZL held): turn and tilt the phone to aim	照準中（ZLを押している間）：端末を回したり傾けたりして狙います
+While playing	プレイ中
+Your Graphics setting is your own choice and stays: set Graphics to Auto to use this.	グラフィック設定はご自身の選択のまま変わりません：これを使うにはグラフィックを自動にしてください。
+Your Nintendo Switch 2 Edition dump (.nup) can go in too: its sharper textures are added to the game. It does not replace the base game and update.	Nintendo Switch 2 Editionのダンプ（.nup）も使えます：よりシャープなテクスチャがゲームに追加されます。本編と更新データの代わりにはなりません。
+Your save	セーブ
+Your save, settings and setup are kept. If this version translates the game's shaders differently, it updates them by itself at the first start, without your game files. A release that needs a new setup says so in its notes.	セーブ、設定、セットアップはそのまま残ります。このバージョンでゲームのシェーダーの変換方法が変わる場合は、最初の起動時に自動で更新されます（ゲームファイルは不要）。新しいセットアップが必要なリリースは、そのリリースノートに記載されます。
+ZL / ZR buttons	ZL / ZR ボタン
+a lighter picture while the phone is hot	端末が熱いときは画質を軽くする
+env.txt holds the settings; log.txt is the last run's log	env.txtは設定、log.txtは前回実行時のログです
+handheld mode	携帯モード
+its code patch %s is made for another game version: not applied	コードパッチ%sは別のゲームバージョン用のため、適用しませんでした
+its code patch %s names no game version (@nsobid): not applied	コードパッチ%sにゲームバージョン（@nsobid）の指定がないため、適用しませんでした
+its code patch %s went in only partly (%s lines skipped): the mod may not work, or may crash the game	コードパッチ%sは一部しか適用されませんでした（%s行をスキップ）：Modが動作しないか、ゲームが落ちる可能性があります
+not needed for a .nup file	.nupファイルには不要
+quality tier: low	画質ランク：低
+quality tier: middle	画質ランク：中
+quality tier: top	画質ランク：高
+the GPU stopped working	GPUが動作を停止しました
+the new renderer	新レンダラー
+the older engine	旧エンジン
+up to %s fps	最大%s fps
+✓ prod.keys	✓ prod.keys
+Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening.	輪郭のちらつきが気になる場合、目への負担が軽くなります。オンの間はシャープネスの代わりに使われます。
+Edge smoothing	エッジスムージング
+Light	弱
+Light: jagged, shimmering edges softened a little	弱：ギザギザしてちらつく輪郭を少しなめらかにします
+Off: edges as the game draws them	オフ：ゲームが描くままの輪郭
+Strong	強
+Strong: the least shimmer on grass, fences and hair; the picture is softer	強：草、柵、髪のちらつきが最も少なくなります。画面はやわらかくなります

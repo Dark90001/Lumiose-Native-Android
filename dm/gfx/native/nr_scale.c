@@ -15,6 +15,7 @@
 extern volatile int dm_scaler_mode __attribute__((weak));        // (nvn_vk.c; android_main.c sets them from the menu. Absent (golden_play_native): DM_SCALER)
 extern volatile float dm_scaler_sharpness __attribute__((weak));
 extern volatile int dm_color_mode __attribute__((weak));
+extern volatile float dm_scaler_aa __attribute__((weak));   // (gfx_state.c: the menu's Edge smoothing; nvn_vk.c scale_aa)
 
 static int scaler_mode(void) {   // 0 sharp, 1 SGSR, 2 smooth, 3 FSR 1 (sharp here)
     if (&dm_scaler_mode && dm_scaler_mode >= 0) return dm_scaler_mode;
@@ -25,9 +26,17 @@ static int scaler_mode(void) {   // 0 sharp, 1 SGSR, 2 smooth, 3 FSR 1 (sharp he
 static float scale_sharpness(void) {   // -1: off (smooth)
     if (&dm_scaler_sharpness && dm_scaler_sharpness > -2) return dm_scaler_sharpness;
     const char *e = getenv("DM_SCALER");
+    // the menu's Sharpness slider (DM_SCALER_SHARPNESS, 0 to 2; Sharp and FSR): before it, a saved value was set live only and every start went back to 0.7
+    { const char *ss = getenv("DM_SCALER_SHARPNESS"); if (ss && *ss && !(e && (!strcmp(e, "smooth") || !strcmp(e, "off")))) { float v = (float)atof(ss); if (v >= 0 && v <= 2) {if (&dm_scaler_sharpness) dm_scaler_sharpness = v; return v; } } }
     float s = !e || !*e || !strcmp(e, "sharp") || !strcmp(e, "fsr") || !strcmp(e, "sgsr") ? 0.7f : !strcmp(e, "smooth") || !strcmp(e, "off") ? -1.0f : fminf(2.0f, fmaxf(0.0f, (float)atof(e)));
     if (&dm_scaler_sharpness) dm_scaler_sharpness = s;
     return s;
+}
+static float scale_aa(void) {   // edge smoothing: 0 off, else its strength (light 0.6, strong 1); scale.frag smooths when given it negated
+    if (&dm_scaler_aa && dm_scaler_aa >= 0) return dm_scaler_aa;
+    const char *e = getenv("DM_SCALER_AA"); float a = !e || !*e ? 0 : !strcmp(e, "light") ? 0.6f : !strcmp(e, "strong") ? 1.0f : fminf(1.0f, fmaxf(0.0f, (float)atof(e)));
+    if (&dm_scaler_aa) dm_scaler_aa = a;
+    return a;
 }
 static int color_mode(void) {
     if (&dm_color_mode && dm_color_mode >= 0) return dm_color_mode;
@@ -133,19 +142,20 @@ int nr_scale_ready(VkFormat fmt) { VkPipeline p; VkRenderPass rp; return sc_base
 // The picture src (crop cx cy cw ch in its pixels, flipped when its origin is lower left) drawn into box (x y w h) of swapchain image dst (fmt, ext), which is in
 // TRANSFER_DST layout (cleared black) and is left so. set: which of the NSETS descriptor sets (its slot's fence waited on). 0: nothing recorded, the caller blits
 int nr_scale_draw(VkCommandBuffer cb, nr_img *src, int32_t cx, int32_t cy, int32_t cw, int32_t ch, int flip, VkImage dst, VkFormat fmt, VkExtent2D ext, const int32_t box[4], int set) {
-    int mode = scaler_mode(); float sh = scale_sharpness(); int col = color_mode();
+    int mode = scaler_mode(); float sh = scale_sharpness(); int col = color_mode(); float aa = scale_aa();
     int up = box[2] > cw && box[3] > ch, rot = nr_sc_rot();
-    if (!col && !rot && (mode == 2 || sh < 0 || !up)) return 0;   // the plain stretch chosen, or not scaling up (with a colour chosen the sharp shader always runs: it grades; a turned swapchain always draws here: a blit cannot turn)
+    if (!col && !rot && !(aa > 0) && (mode == 2 || sh < 0 || !up)) return 0;   // the plain stretch chosen, or not scaling up (with a colour chosen the sharp shader always runs: it grades; a turned swapchain always draws here: a blit cannot turn)
     if (!src || !src->img || src->is3d || !(src->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || !(src->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || set < 0 || set >= NSETS) return 0;
     if (!sc_base()) return 0;
     VkImageView sv = nr_view_get(src, VK_IMAGE_VIEW_TYPE_2D, src->fmt, 0, 1, 0, 1, NULL, VK_IMAGE_ASPECT_COLOR_BIT); if (!sv) return 0;
-    int which = mode == 1 && !col && up ? 1 : 0;   // (SGSR has no colour grade: with one chosen, the sharp upscaler)
+    int which = mode == 1 && !col && up && !(aa > 0) ? 1 : 0;   // (SGSR has no colour grade: with one chosen, the sharp upscaler)
     VkPipeline p; VkRenderPass rp;
     if (!sc_pipe(which, fmt, &p, &rp)) { if (!which || !sc_pipe(0, fmt, &p, &rp)) return 0; which = 0; }
     VkImageView view = sc_view(dst, fmt); if (!view) return 0;
     VkFramebuffer fbuf = rp ? sc_fb(view, rp, ext) : VK_NULL_HANDLE; if (rp && !fbuf) return 0;
     if (mode == 2 || sh < 0 || mode == 1) sh = mode == 1 ? 0.7f : 0;   // (graded but smooth: plain bilinear; SGSR chosen with a colour: the sharp default)
     if (rot && !col && (mode == 2 || !up)) sh = 0;   // (only here for the turn: the plain picture)
+    if (aa > 0) sh = -aa;   // (edge smoothing: scale.frag smooths instead of sharpening, scaled up or not)
     VkDescriptorImageInfo di = { S.samp, sv, VK_IMAGE_LAYOUT_GENERAL };
     VkWriteDescriptorSet w = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = S.ds[set], .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &di };
     nrv.vkUpdateDescriptorSets(N.dev, 1, &w, 0, NULL);

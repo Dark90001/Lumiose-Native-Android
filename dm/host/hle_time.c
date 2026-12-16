@@ -20,6 +20,36 @@ static int64_t fixed_time(void) {
                    if (v >= 0) LOG("DM_FIXED_TIME=%lld: the user clock returns a fixed value", (long long)v); }
     return v;
 }
+// Virtual RTC offset (DM_RTC_OFFSET=seconds, live via menu): shifts user/adjustable wall-clock queries without disturbing StandardSteadyClock.
+static _Atomic int64_t g_rtc_offset_seconds = 0;
+static pthread_once_t g_rtc_once = PTHREAD_ONCE_INIT;
+static void rtc_init(void) {
+    const char *e = getenv("DM_RTC_OFFSET");
+    if (e && *e) {
+        char *end = NULL;
+        long long v = strtoll(e, &end, 10);
+        if (end != e && *end == '\0') atomic_store(&g_rtc_offset_seconds, (int64_t)v);
+    }
+}
+int64_t dm_rtc_get_offset_seconds(void) {
+    pthread_once(&g_rtc_once, rtc_init);
+    return atomic_load(&g_rtc_offset_seconds);
+}
+void dm_rtc_set_offset_seconds(int64_t offset_seconds) {
+    pthread_once(&g_rtc_once, rtc_init);
+    atomic_store(&g_rtc_offset_seconds, offset_seconds);
+    LOG("time: virtual RTC offset set to %+lld s (%+lld day(s))", (long long)offset_seconds, (long long)(offset_seconds / 86400LL));
+}
+int64_t dm_rtc_advance_days(int32_t days) {
+    pthread_once(&g_rtc_once, rtc_init);
+    int64_t delta = (int64_t)days * 86400LL;
+    int64_t next = atomic_fetch_add(&g_rtc_offset_seconds, delta) + delta;
+    LOG("time: virtual RTC advanced by %+d day(s) -> %+lld s (%+lld day(s))", days, (long long)next, (long long)(next / 86400LL));
+    return next;
+}
+static int64_t user_wall_seconds(void) {
+    return (int64_t)time(NULL) + dm_rtc_get_offset_seconds();
+}
 HLE_FORCE("_ZN2nn4time10InitializeEv", "connect to the time service; clocks come from the host system time instead", Result, h_time_Initialize, void) { return RES_OK; }
 HLE_FORCE("_ZN2nn4time13IsInitializedEv", "the time service is taken over, always initialized", int, h_time_IsInitialized, void) { return 1; }
 // Steady clock (seconds + a clock source ID, a 16-byte UUID). A Switch's runs on through sleep and power-off and only goes forward, so games keep its time points in their
@@ -82,8 +112,8 @@ HLE_FORCE("_ZN2nn4time14GetSpanBetweenEPlRKNS0_20SteadyClockTimePointES4_", "ste
 // The SDK's now() asks the time service object, which the host never makes (Initialize is taken over): it returned 0 every time. Sword / Shield call it from 19 places
 // (main+0x10f65c4, +0x11182b4 ...): their real-time timers stood still
 HLE_FORCE("_ZN2nn4time19StandardSteadyClock3nowEv", "steady clock seconds (the time service is not opened: the SDK's returned 0)", int64_t, h_time_SteadyNowS, void) { return steady_secs(); }
-HLE_FORCE("_ZN2nn4time23StandardUserSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", "user clock → host time()", Result, h_time_GetCurrentTime, int64_t *out) {
-    int64_t ft = fixed_time(); *out = ft >= 0 ? ft : time(NULL); return RES_OK;
+HLE_FORCE("_ZN2nn4time23StandardUserSystemClock14GetCurrentTimeEPNS0_9PosixTimeE", "user clock → host time() + virtual RTC offset", Result, h_time_GetCurrentTime, int64_t *out) {
+    int64_t ft = fixed_time(); *out = ft >= 0 ? ft : user_wall_seconds(); return RES_OK;
 }
 // The C library's real-time clock (SDK 17): clock_gettime(CLOCK_REALTIME) calls the source that nntimeStartup selects once time::Initialize succeeds (sdk+0x8e414: 1 = the standard user clock,
 // 2 = the adjustable one; 0, the system tick, before that), and std::chrono::system_clock::now() throws on its failure. The SDK's getters ask the time service: Ace Attorney Investigations
@@ -91,7 +121,7 @@ HLE_FORCE("_ZN2nn4time23StandardUserSystemClock14GetCurrentTimeEPNS0_9PosixTimeE
 static int h_time_timespec(int64_t *ts) {
     int64_t ft = fixed_time();
     if (ft >= 0) { ts[0] = ft; ts[1] = 0; return 0; }
-    struct timespec t; clock_gettime(CLOCK_REALTIME, &t); ts[0] = t.tv_sec; ts[1] = t.tv_nsec; return 0;
+    struct timespec t; clock_gettime(CLOCK_REALTIME, &t); ts[0] = (int64_t)t.tv_sec + dm_rtc_get_offset_seconds(); ts[1] = t.tv_nsec; return 0;
 }
 HLE_FORCE("_ZN2nn4time41GetStandardUserSystemClockCurrentTimespecEP8timespec", "C library real-time clock from the user clock → host real time", int, h_time_StdTimespec, int64_t *ts) { return h_time_timespec(ts); }
 HLE_FORCE("_ZN2nn4time43GetAdjustableUserSystemClockCurrentTimespecEP8timespec", "C library real-time clock from the adjustable user clock → host real time", int, h_time_AdjTimespec, int64_t *ts) { return h_time_timespec(ts); }
@@ -114,8 +144,8 @@ HLE_FORCE("_ZN2nn4time23StandardUserSystemClock21GetSystemClockContextEPNS0_18Sy
     pthread_mutex_unlock(&mu);
     return RES_OK;
 }
-HLE_FORCE("_ZN2nn4time23StandardUserSystemClock3nowEv", "user clock → host time()", int64_t, h_time_now, void) {
-    int64_t ft = fixed_time(); return ft >= 0 ? ft : time(NULL); }
+HLE_FORCE("_ZN2nn4time23StandardUserSystemClock3nowEv", "user clock → host time() + virtual RTC offset", int64_t, h_time_now, void) {
+    int64_t ft = fixed_time(); return ft >= 0 ? ft : user_wall_seconds(); }
 HLE_FORCE("_ZN2nn4time23StandardUserSystemClock9to_time_tERKNSt3__16chrono10time_pointINS0_17SystemClockTraitsENS3_8durationIlNS2_5ratioILl1ELl1EEEEEEE",
           "the SDK implementation pairs with now(), taken over with it", int64_t, h_time_to_time_t, const int64_t *tp) { return *tp; }
 HLE_FORCE("_ZN2nn4time14ToCalendarTimeEPNS0_12CalendarTimeEPNS0_22CalendarAdditionalInfoERKNS0_9PosixTimeE",

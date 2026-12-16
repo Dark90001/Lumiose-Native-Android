@@ -6,13 +6,14 @@ import java.util.Locale;
 import java.util.Map;
 
 // Controller button remapping, as the settings screen keeps it in env.txt: DM_PAD_MAPPING=<Switch button>:<Android key code>,... on top of DM_PAD_LAYOUT
-// (position / labels). android_main.c pad_map_init reads both; a button named here leaves whatever key it had
+// (position / labels). android_main.c pad_map_init reads both; a button named here leaves whatever key it had. CAPTURE is no Switch button: its key takes a
+// screenshot (default: the media record key, an Xbox pad's Share button)
 final class PadMapping {
     // the Switch buttons, by the names android_main.c uses, with what the settings screen calls them
     static final String[][] BUTTONS = {
         { "A", "A" }, { "B", "B" }, { "X", "X" }, { "Y", "Y" }, { "L", "L" }, { "R", "R" }, { "ZL", "ZL" }, { "ZR", "ZR" },
         { "LS", "Left stick press" }, { "RS", "Right stick press" }, { "PLUS", "+" }, { "MINUS", "−" },
-        { "UP", "D-pad up" }, { "DOWN", "D-pad down" }, { "LEFT", "D-pad left" }, { "RIGHT", "D-pad right" },
+        { "UP", "D-pad up" }, { "DOWN", "D-pad down" }, { "LEFT", "D-pad left" }, { "RIGHT", "D-pad right" }, { "CAPTURE", "Capture (screenshot)" },
     };
 
     static Map<String, Integer> parse(String s) {

@@ -202,13 +202,13 @@ public final class SetupActivity extends Activity {
     // The setup screen, in the launcher's look: what a player sees first after installing. Three numbered steps (game files, keys, set up), then Play once the game is
     //   set up; the rest (which game, save data, the home screen shortcut, the graphics driver) under them, the driver folded away until asked for
     private float dp;
-    private LinearLayout more, saveBox; private Button clear, anyway; private volatile boolean offerAnyway;
+    private LinearLayout more, saveBox; private Button clear, anyway, report; private volatile boolean offerAnyway;
     private void setupScreen(boolean official) {
         dp = getResources().getDisplayMetrics().density;
         if (getActionBar() != null) getActionBar().hide();
         boolean first = readyGames().isEmpty(), many = GameSettings.games(this).size() > 1; int acc = accent(game()[0]);
         getWindow().setStatusBarColor(0xFF0B0C10); getWindow().setNavigationBarColor(0xFF0B0C10);
-        restoreImported();
+        restoreImported(); restoreFiles();
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setPadding(px(20), px(28), px(20), px(28));
         logo = new ImageView(this); logo.setVisibility(android.view.View.GONE); logo.setScaleType(ImageView.ScaleType.CENTER_CROP); logo.setClipToOutline(true);
@@ -255,6 +255,9 @@ public final class SetupActivity extends Activity {
             .setMessage(T.t(this, "The damaged parts of your files are kept as they are. The game may crash or show glitches where it uses them. Copying your files again in full is the real fix."))
             .setPositiveButton(T.t(this, "Set up anyway"), (d, w) -> startSetup(true)).setNegativeButton(T.t(this, "Cancel"), null).show());
         ((LinearLayout.LayoutParams) anyway.getLayoutParams()).topMargin = px(8); anyway.setVisibility(android.view.View.GONE);
+        // a failed setup: the debug report one tap away (its log is in setup_work, which Android 11+ file managers cannot open)
+        report = pill(c3, T.t(this, "Make a debug report"), 0xFF2A2E37, 0xFFF2F3F5, v -> DebugBundle.run(this));
+        ((LinearLayout.LayoutParams) report.getLayoutParams()).topMargin = px(8); report.setVisibility(android.view.View.GONE);
         play = pill(root, T.t(this, "Play"), acc, 0xFFFFFFFF, v -> { if (pendingWork(this, gameDir())) startCaptures(); else startGame(); }); play.setTextSize(18);   // (as a start would: shaders captured last time first)
         ((LinearLayout.LayoutParams) play.getLayoutParams()).topMargin = px(16);
         // the rest
@@ -302,7 +305,7 @@ public final class SetupActivity extends Activity {
         // setup's own heat (#262: an 8+ Gen 1 ran hot through a 2 h 43 min setup): half the workers, from the next setup or shader update
         LinearLayout cs = card(more, null, T.t(this, "Setting up"), acc);
         check(cs, T.t(this, "Keep the phone cooler: half the workers (setup takes longer)"), "DM_SETUP_COOL", "1");
-        TextView sn = text(more, T.t(this, "Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the menu button at the top left, or hold − on a controller for 3 seconds for the controller buttons."), 13, 0xFF8A909B, false);
+        TextView sn = text(more, T.t(this, "Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second."), 13, 0xFF8A909B, false);
         sn.setPadding(px(4), px(16), px(4), 0);
         ScrollView sv = new ScrollView(this); sv.setFillViewport(true); sv.addView(root);
         sv.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { mix(acc, 0xFF0B0C10, 0.8f), 0xFF0B0C10, 0xFF0B0C10 }));
@@ -483,7 +486,7 @@ public final class SetupActivity extends Activity {
                                   if (maliBox != null) maliBox.setVisibility(MaliDriver.isPanvk(d) ? android.view.View.VISIBLE : android.view.View.GONE); }
         if (!running) { List<String> n = new ArrayList<>(); for (String g : games) n.add("✓ " + new File(g).getName());
             if (hiresFile != null) n.add("✓ " + T.t(this, "Switch 2 Edition textures: %s", new File(hiresFile).getName()));
-            gameText.setText(n.isEmpty() ? T.t(this, "none chosen") : String.join("\n", n)); }
+            gameText.setText(n.isEmpty() ? T.t(this, "none chosen") : String.join("\n", n) + (remembered ? "\n" + T.t(this, "(the files of your last setup)") : "")); }
         if (hiresBox != null) { hiresBox.setVisibility(setUp() ? android.view.View.VISIBLE : android.view.View.GONE);
             hiresBtn.setText(hiresOn() ? T.t(this, "Remove the Switch 2 Edition textures") : T.t(this, "Choose the Switch 2 Edition's .nup")); on(hiresBtn, !running); }
         boolean keys = new File(keysDir(), "prod.keys").exists();
@@ -507,7 +510,7 @@ public final class SetupActivity extends Activity {
     // all-files access, asked for once a screen: back from Android's settings the picker opens by itself; refused, the files chosen are copied into the app instead
     private boolean askedAccess, pickAfterAccess;
     @Override protected void onResume() {
-        super.onResume();
+        super.onResume(); inFront = true;
         if (pickAfterAccess) { pickAfterAccess = false; pick(PICK_GAME, true); }
     }
     private void pick(int what, boolean multi) {
@@ -528,6 +531,7 @@ public final class SetupActivity extends Activity {
         List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) for (int k = 0; k < data.getClipData().getItemCount(); k++) uris.add(data.getClipData().getItemAt(k).getUri()); else if (data.getData() != null) uris.add(data.getData());
         if (uris.isEmpty()) { status.setText(T.t(this, "The file picker did not return a file. Try the phone's Files app and select a file from Downloads or Documents.")); return; }
+        if (req == PICK_GAME && remembered) { games.clear(); remembered = false; }   // (files chosen now replace the last setup's, not join them)
         List<PickedGame> imports = new ArrayList<>(); List<String> problems = new ArrayList<>();
         for (Uri u : uris) {
             String name = nameOf(u);
@@ -626,7 +630,7 @@ public final class SetupActivity extends Activity {
     private void clearGames() {
         if (running) return;
         for (File f : importedGames) f.delete();
-        importedGames.clear(); games.clear(); hiresFile = null; status.setText(""); refresh();
+        importedGames.clear(); games.clear(); remembered = false; hiresFile = null; status.setText(""); refresh();
     }
     // Legends: Z-A: the Switch 2 Edition's textures on a game set up already (setup_game.py --hires-only / --hires-undo)
     private boolean hiresOn() { return new File(gameDir(), "RomFS/arc/.hires_s2_undo").isDirectory(); }
@@ -907,7 +911,7 @@ public final class SetupActivity extends Activity {
     private void startSetup(boolean allowDamaged) {
         if (running || games.isEmpty()) return;
         shadersOnlyRun = false;
-        offerAnyway = false; anyway.setVisibility(android.view.View.GONE);
+        offerAnyway = false; anyway.setVisibility(android.view.View.GONE); report.setVisibility(android.view.View.GONE);
         String mixed = mixedGames(); if (mixed != null) { status.setText(mixed); return; }
         for (String g : games) if (!new File(g).canRead()) { status.setText(T.t(this, "Could not read %s.", new File(g).getName()) + " " + T.t(this, "Tap Clear and choose your files again.")); return; }
         // Sword and Shield run on update 1.3.2 only: a base game named [v0] chosen without any update is said now, not after the unpacking (only for .nsp files named
@@ -933,6 +937,7 @@ public final class SetupActivity extends Activity {
     //   started again with --resume, up to 3 times, with half the workers each time; the setup goes on from the translation (setup_game.py resume.json)
     private int resumes, workerCap;
     private void runFullSetup(List<String> cmd) {
+        askNotify();
         runSetup(cmd, err -> {
             if (err != null && err.contains("(137)") && resumes < 3) {
                 resumes++; workerCap = Math.max(1, (workerCap > 0 ? workerCap : setupWorkers()) / 2);
@@ -940,9 +945,12 @@ public final class SetupActivity extends Activity {
                 List<String> again = new ArrayList<>(cmd); if (!again.contains("--resume")) again.add("--resume"); runFullSetup(again); return;
             }
             if (err != null && offerAnyway) anyway.setVisibility(android.view.View.VISIBLE);
+            if (report != null) report.setVisibility(err != null ? android.view.View.VISIBLE : android.view.View.GONE);
             bar.setProgress(err == null ? 600 : bar.getProgress());
-            status.setText(err == null ? T.t(this, "Ready: tap Play.") : T.t(this, "Setup failed: %s", err) + "\n" + T.t(this, "The setup log is in Android/data/%s/files/setup_work.", getPackageName()));
+            status.setText(err == null ? T.t(this, "Ready: tap Play.") : T.t(this, "Setup failed: %s", err) + "\n" + T.t(this, "Make a debug report (below) and attach it to your report: it holds the setup log."));
+            notifyDone(err);
             if (err == null) {
+                rememberFiles();
                 for (File file : importedGames) file.delete();
                 importedGames.clear();
                 importDir().delete(); games.clear(); hiresFile = null;
@@ -951,6 +959,43 @@ public final class SetupActivity extends Activity {
         });
     }
     private int workers() { return workerCap > 0 ? workerCap : setupWorkers(); }
+    // Setup or a shader update finished or failed while the player was in another app: a notification says so (before, only the silent "Running" one went away, and
+    //   the screen said to close and reopen the app to see). Android 13+: the permission is asked for when such a run starts
+    private boolean inFront;
+    @Override protected void onPause() { inFront = false; super.onPause(); }
+    private void askNotify() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            try { requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 41); } catch (RuntimeException e) { }
+    }
+    private void notifyDone(String err) {
+        if (inFront) return;
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE); if (nm == null) return;
+            android.app.Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) { nm.createNotificationChannel(new android.app.NotificationChannel("nxnative_setup", T.t(this, "Setup finished"), android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                b = new android.app.Notification.Builder(this, "nxnative_setup"); } else b = new android.app.Notification.Builder(this);
+            Intent open = new Intent(this, SetupActivity.class).putExtra("setup", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 42, open, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+            nm.notify(7102, b.setSmallIcon(getApplicationInfo().icon).setContentTitle(gameName())
+                .setContentText(err == null ? T.t(this, "Ready: tap Play.") : T.t(this, "Setup failed: %s", err)).setContentIntent(pi).setAutoCancel(true).build());
+        } catch (RuntimeException e) { }
+    }
+    // The files of the last setup that finished (read in place, not copies): chosen again on this screen, so a "Set up again" after an update or a failed start is one
+    //   tap (players chose their dump again each time, #141 #423). Kept per game folder; a file moved or deleted since is left out
+    private File lastFiles() { return new File(gameDir(), "last_files.txt"); }
+    private void rememberFiles() {
+        List<String> keep = new ArrayList<>(); for (String g : games) { boolean copy = false; for (File f : importedGames) if (f.getPath().equals(g)) copy = true; if (!copy) keep.add(g); }
+        if (keep.isEmpty()) return;
+        try (FileWriter w = new FileWriter(lastFiles())) { for (String g : keep) w.write(g + "\n"); } catch (IOException e) { }
+    }
+    private boolean remembered;
+    private void restoreFiles() {
+        if (running || !games.isEmpty()) return;
+        List<String> got = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(lastFiles()))) { String l; while ((l = r.readLine()) != null) { l = l.trim(); if (!l.isEmpty() && new File(l).canRead()) got.add(l); } } catch (IOException e) { return; }
+        if (got.isEmpty()) return;
+        games.addAll(got); remembered = true;
+    }
     // shaders the game saved on an earlier run (nvn_capture/<key>.code) and no setup has translated yet (captures_done lists those already done)
     private List<String> pendingCaptures() { return pendingCaptures(gameDir()); }
     static List<String> pendingCaptures(File gameDir) {   // GameActivity asks too

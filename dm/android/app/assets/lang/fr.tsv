@@ -577,3 +577,251 @@ Support the project	Soutenir le projet
 %s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%s est gratuit et le restera. Si vous l'appréciez et voulez dire merci, vous pouvez offrir un café au développeur. Ce n'est jamais obligatoire.
 Buy me a coffee	Offrez-moi un café
 Stick: where the finger lands is the centre; hold it away to keep turning, faster the further	Stick : l'endroit où le doigt se pose est le centre ; maintenez-le écarté pour continuer à tourner, plus vite plus il est loin
+ + title.keys	 + title.keys
+%s fps	%s fps
+%s holds no cheats for this game version (it is named after another build).	%s ne contient aucun cheat pour cette version du jeu (il porte le nom d'une autre version).
+%s is not a .nup file: choose your Switch 2 Edition dump.	%s n'est pas un fichier .nup : choisissez votre dump de la Switch 2 Edition.
+%s is not a Switch game file (.nsp, .xci or .nup).	%s n'est pas un fichier de jeu Switch (.nsp, .xci ou .nup).
+%s quality suits this phone: nothing changes.	La qualité %s convient à ce téléphone : rien ne change.
+(the files of your last setup)	(les fichiers de votre dernière installation)
++1 day	+1 jour
++1 hour	+1 heure
+40 fps, held steady; game speed stays right (needs a 120 Hz screen)	40 fps stables ; la vitesse du jeu reste correcte (nécessite un écran 120 Hz)
+70 % (default)	70 % (par défaut)
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	Un fichier .nup contient tout le jeu : choisissez-le seul. Touchez Effacer, puis choisissez uniquement le fichier .nup.
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Un dump Switch 2 (.nup) est un seul fichier qui contient tout le jeu : choisissez-le seul. Il ne demande pas de clés.
+A copy of your save from each of the last 8 starts that played	Une copie de votre sauvegarde à chacun des 8 derniers lancements où vous avez joué
+A copy of your save is made each time the game starts after you played. Put one back and the game uses it from the next start; your current save is kept as a backup too.	Une copie de votre sauvegarde est faite à chaque lancement du jeu après une partie. Remettez-en une et le jeu l'utilise dès le prochain lancement ; votre sauvegarde actuelle est aussi gardée en secours.
+Add cheats	Ajouter des cheats
+Added %d shader(s) the game makes itself: restart the game to see everything	%d shader(s) créé(s) par le jeu ajouté(s) : redémarrez le jeu pour tout voir
+Adding the Switch 2 Edition textures (a few minutes)...	Ajout des textures de la Switch 2 Edition (quelques minutes)...
+All before playing	Tout avant de jouer
+Always	Toujours
+Always on	Toujours activé
+Always: turning the phone turns the camera	Toujours : tourner le téléphone fait tourner la caméra
+Android hides Android/data from most file managers on the phone; a PC over USB shows it. Saves in Documents (Saves → Save folder) are visible everywhere.	Android masque Android/data dans la plupart des gestionnaires de fichiers du téléphone ; un PC en USB l'affiche. Les sauvegardes dans Documents (Sauvegardes → Dossier de sauvegarde) sont visibles partout.
+At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller.	Dans un Repaire Dynamax : Inviter d'autres joueurs (Jeu local sur Solo), puis Relancer le repaire : un jour de plus, hors du salon et retour au repaire avec un nouveau Pokémon. − et R sur une manette.
+Auto egg-walk	Marche auto des œufs
+Auto egg-walk off	Marche auto des œufs désactivée
+Auto egg-walk on: get on the bike; any button stops it	Marche auto des œufs activée : montez sur le vélo ; n'importe quel bouton l'arrête
+Auto: 40 fps (30 on a screen without 120 Hz)	Auto : 40 fps (30 sur un écran sans 120 Hz)
+Auto: as the game is made, on every phone (from the next start)	Auto : comme le jeu est conçu, sur tous les téléphones (dès le prochain lancement)
+Auto: the new renderer, or the older engine if the new one fails on this phone (from the next start)	Auto : le nouveau moteur de rendu, ou l'ancien si le nouveau échoue sur ce téléphone (dès le prochain lancement)
+Back to phone time	Revenir à l'heure du téléphone
+Building the shaders before the game starts: %d / %d	Construction des shaders avant le lancement du jeu : %d / %d
+Calibrate performance	Calibrer les performances
+Calibrating: close the menu and play normally for about two minutes. The result shows when it's done.	Calibrage en cours : fermez le menu et jouez normalement pendant environ deux minutes. Le résultat s'affichera à la fin.
+Calibration	Calibrage
+Calibration done	Calibrage terminé
+Cheats	Cheats
+Cheats (%d on)	Cheats (%d activés)
+Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/%s/cheats/.	Cheats au format Atmosphère ([Nom], puis ses codes), faits pour %s %s. Les fichiers vont dans Android/data/%s/%s/cheats/.
+Cheats saved and switched on.	Cheats enregistrés et activés.
+Check the graphics driver again	Revérifier le pilote graphique
+Checking the graphics driver (once, a few seconds)…	Vérification du pilote graphique (une fois, quelques secondes)…
+Choose the Switch 2 Edition's .nup	Choisissez le .nup de la Switch 2 Edition
+Clock	Horloge
+Clock (den skip)	Horloge (saut de repaire)
+Closes the game and opens it again: for settings that apply from the next start	Ferme le jeu et le rouvre : pour les réglages qui s'appliquent au prochain lancement
+Continue at once	Continuer tout de suite
+Continue at once: your save loads by itself, unless you press a button first. From the next start	Continuer tout de suite : votre sauvegarde se charge toute seule, sauf si vous appuyez d'abord sur un bouton. Dès le prochain lancement
+Controller shortcuts: hold − and press Y for a screenshot, or X to show or hide the performance overlay.	Raccourcis manette : maintenez − et appuyez sur Y pour une capture d'écran, ou sur X pour afficher ou masquer l'overlay de performances.
+Converting the textures for this phone's graphics chip (once, a few minutes)...	Conversion des textures pour la puce graphique de ce téléphone (une fois, quelques minutes)...
+Copied: %s	Copié : %s
+Copy	Copier
+Could not add the Switch 2 Edition textures (%s); the game plays as before.	Impossible d'ajouter les textures de la Switch 2 Edition (%s) ; le jeu fonctionne comme avant.
+Could not convert the textures ahead (%s); the game converts them as they load.	Impossible de convertir les textures à l'avance (%s) ; le jeu les convertit au fur et à mesure.
+Could not copy the backup: %s	Impossible de copier la sauvegarde de secours : %s
+Could not import the cheats: %s	Impossible d'importer les cheats : %s
+Could not remove the Switch 2 Edition textures (%s).	Impossible de retirer les textures de la Switch 2 Edition (%s).
+Could not save the cheats: %s	Impossible d'enregistrer les cheats : %s
+Debug report ready	Rapport de débogage prêt
+Debug reports and frame captures	Rapports de débogage et captures d'image
+Default: as the game uses them (shown in Legends: Arceus and Scarlet / Violet), or as you set them in Move the touch controls	Par défaut : comme le jeu les utilise (affichés dans Legends: Arceus et Scarlet / Violet), ou comme vous les réglez dans Déplacer les commandes tactiles
+Delete %s from the phone?	Supprimer %s du téléphone ?
+Den reroll: a day on, out of the lobby and back to the den	Relance du repaire : un jour de plus, hors du salon et retour au repaire
+Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).	Chaque image a pris %s ms de CPU et %s ms de GPU (une image dure 33 ms à 30 fps).
+Every shader this phone has used is built before the game starts, on all cores: a short wait, then nothing missing or stuttering	Chaque shader utilisé par ce téléphone est construit avant le lancement du jeu, sur tous les cœurs : une courte attente, puis rien ne manque ni ne saccade
+Fingers down: %d	Doigts posés : %d
+For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show.	Pour les captures d'écran : l'interface, les invites et les menus ne s'affichent plus jusqu'à ce que vous les réaffichiez. − et L sur une manette. Au toucher : revenez ici et touchez Afficher.
+Frame rate and resolution	Fréquence d'images et résolution
+GPU crash tracing	Traçage des plantages du GPU
+Game clock	Horloge du jeu
+Game clock: +%d d	Horloge du jeu : +%d j
+Game clock: phone time	Horloge du jeu : heure du téléphone
+Game running	Jeu en cours
+Game slow or the phone hot? ☰ → Performance → Calibrate performance picks the quality this phone holds.	Le jeu est lent ou le téléphone chauffe ? ☰ → Performances → Calibrer les performances choisit la qualité que ce téléphone tient.
+Get on the bike in an open spot, then turn it on: the player rides in circles and every egg in the party hatches (nicknames skipped). Any button stops it. − and ZL on a controller.	Montez sur le vélo dans un endroit dégagé, puis activez-la : le joueur tourne en rond et tous les œufs de l'équipe éclosent (sans surnoms). N'importe quel bouton l'arrête. − et ZL sur une manette.
+Graphics engine	Moteur graphique
+Gyro aiming	Visée au gyroscope
+Hidden	Masqués
+Hide the HUD	Masquer l'interface
+Hide: no ZL / ZR on screen (a controller's still work)	Masquer : pas de ZL / ZR à l'écran (ceux d'une manette fonctionnent toujours)
+How much the upscaler sharpens the picture. Lower: softer, less shimmer on edges and grass. Higher: crisper detail.	Intensité de la netteté appliquée par l'upscaler. Plus bas : plus doux, moins de scintillement sur les bords et l'herbe. Plus haut : détails plus nets.
+Import a cheat file (.txt)	Importer un fichier de cheats (.txt)
+Imported %d cheat(s) from %s. Tap one to switch it on.	%d cheat(s) importé(s) depuis %s. Touchez-en un pour l'activer.
+In a den lobby	Dans un salon de repaire
+It could also hold about %d fps (Frame rate in the menu).	Il pourrait aussi tenir environ %d fps (Fréquence d'images dans le menu).
+Keep unused depth in tile memory	Garder la profondeur inutilisée en mémoire de tuile
+Last time, the game stopped (%s). A debug report collects the logs and Android's crash record into one file for a GitHub issue. No game files or saves are included.	La dernière fois, le jeu s'est arrêté (%s). Un rapport de débogage rassemble les journaux et le registre de plantages d'Android dans un seul fichier pour une issue GitHub. Aucun fichier de jeu ni sauvegarde n'est inclus.
+Later	Plus tard
+Local play (Online) must be on Solo or On for Invite Others to open.	Le jeu local (En ligne) doit être sur Solo ou Activé pour qu'Inviter d'autres joueurs s'ouvre.
+Local play is off while a cheat is on.	Le jeu local est désactivé tant qu'un cheat est activé.
+Local play: Solo	Jeu local : Solo
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves.	Les journaux, les registres de plantages d'Android et les détails du GPU et du pilote de ce téléphone dans un fichier dans Download (un ZIP finissant par debug-report.zip), et une issue GitHub déjà remplie. Aucun fichier de jeu ni sauvegarde.
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip). No game files or saves.	Les journaux, les registres de plantages d'Android et les détails du GPU et du pilote de ce téléphone dans un fichier dans Download (un ZIP finissant par debug-report.zip). Aucun fichier de jeu ni sauvegarde.
+Low: blockier shadows up close (most visible on hair and faces), lighter on the GPU (from the next start)	Basses : ombres plus pixelisées de près (visible sur les cheveux et les visages), moins de charge GPU (au prochain démarrage)
+Low: one shadow cascade, lighter on the GPU: shadows end nearer you and can look blocky up close (from the next start)	Faible : une seule cascade d'ombres, plus léger pour le GPU : les ombres s'arrêtent plus près de vous et peuvent paraître pixelisées de près (dès le prochain lancement)
+Low: softer shadow edges, lighter on the GPU (from the next start)	Faible : bords d'ombres plus doux, plus léger pour le GPU (dès le prochain lancement)
+Lowest: blockier shadows near you only, far shadows off: the lightest (from the next start)	Minimales : ombres plus pixelisées seulement près de vous, pas d'ombres lointaines : le plus léger (au prochain démarrage)
+Make a debug report	Créer un rapport de débogage
+Make a debug report (below) and attach it to your report: it holds the setup log.	Créez un rapport de débogage (ci-dessous) et joignez-le à votre signalement : il contient le journal d'installation.
+Making the debug report…	Création du rapport de débogage…
+Medium	Moyen
+Movement stick sensitivity	Sensibilité du joystick de déplacement
+Multiply by zero as on the Switch	Multiplier par zéro comme sur la Switch
+My cheat	Mon cheat
+Name (when the codes have no [Name] line)	Nom (quand les codes n'ont pas de ligne [Nom])
+New	Nouveau
+New: always the new renderer (from the next start)	Nouveau : toujours le nouveau moteur de rendu (dès le prochain lancement)
+No app here can take the picture	Aucune application ne peut recevoir l'image
+No backups yet: the first is made at the next start.	Pas encore de sauvegarde de secours : la première sera créée au prochain lancement.
+No cheats yet.	Pas encore de cheats.
+No codes to save.	Aucun code à enregistrer.
+Normal: as the game is made (from the next start)	Normal : comme le jeu est conçu (dès le prochain lancement)
+Normal: as the game is made, shadows far into the distance (from the next start)	Normal : comme le jeu est conçu, ombres loin à l'horizon (dès le prochain lancement)
+Normal: as the game is made, sharp shadows far into the distance (from the next start)	Normal : comme le jeu est conçu, ombres nettes loin à l'horizon (dès le prochain lancement)
+Not in a den lobby: Invite Others at a Max Raid Den first	Pas dans un salon de repaire : faites d'abord Inviter d'autres joueurs dans un Repaire Dynamax
+Now in effect: %s	Actuellement actif : %s
+Off: moving the phone does nothing	Désactivé : bouger le téléphone ne fait rien
+Off: the screen only turns the camera; use the buttons (menus still take taps)	Désactivé : l'écran ne fait que tourner la caméra ; utilisez les boutons (les menus répondent toujours au toucher)
+Old-driver mode (Vulkan 1.1)	Mode ancien pilote (Vulkan 1.1)
+Older	Ancien
+Older: the engine from before the new renderer. Try it if the picture flickers or the game crashes with the new one. Some settings change with it (from the next start)	Ancien : le moteur d'avant le nouveau moteur de rendu. Essayez-le si l'image scintille ou si le jeu plante avec le nouveau. Certains réglages changent avec lui (dès le prochain lancement)
+On: a multiply with a zero gives zero even when the other value is infinite, as the Switch's GPU does (a test for white or glowing surfaces; a little slower)	Activé : une multiplication par zéro donne zéro même si l'autre valeur est infinie, comme le GPU de la Switch (un test pour les surfaces blanches ou lumineuses ; un peu plus lent)
+On: depth that nothing reads afterwards is not written back to memory (faster on Mali; a test: tell us if anything flickers)	Activé : la profondeur que rien ne lit ensuite n'est pas réécrite en mémoire (plus rapide sur Mali ; un test : dites-nous si quelque chose scintille)
+On: tap = A, swipe up = throw, left / right = L / R, down = X, taps on the item bubbles	Activé : toucher = A, glisser vers le haut = lancer, gauche / droite = L / R, bas = X, touchers sur les bulles d'objets
+On: the GPU notes each step it finishes, so when the graphics crash the log says where. A little slower: turn it on only to reproduce a crash, then make a debug report	Activé : le GPU note chaque étape terminée, pour que le journal indique où les graphismes plantent. Un peu plus lent : activez-le seulement pour reproduire un plantage, puis créez un rapport de débogage
+On: the game draws the way it does on phones with older graphics drivers (slower). For testing a problem other players have; turn it off afterwards	Activé : le jeu dessine comme sur les téléphones à pilotes graphiques anciens (plus lent). Pour tester un problème rencontré par d'autres joueurs ; désactivez-le ensuite
+Open a GitHub issue	Ouvrir une issue GitHub
+Opening	Ouverture
+Paste codes from a cheat list for %s %s. Each code is 8 hex digits.	Collez des codes d'une liste de cheats pour %s %s. Chaque code compte 8 chiffres hexadécimaux.
+Phone time	Heure du téléphone
+Play it	Le jouer
+Play it: the opening with the logos, as on the console	Le jouer : l'ouverture avec les logos, comme sur la console
+Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto.	Jouez normalement pendant environ deux minutes : le jeu mesure comment ce téléphone s'en sort (les écrans de chargement et un téléphone chaud ne comptent pas) et choisit la qualité qui tient 30 fps de façon stable, dès le prochain lancement. Avec Graphismes sur Auto.
+Put this save back	Remettre cette sauvegarde
+Quality goes from %s to %s at the next start, for a steadier 30 fps.	La qualité passe de %s à %s au prochain lancement, pour des 30 fps plus stables.
+Quick	Rapide
+Reached outside the game's memory: it may be made for another version.	Accès hors de la mémoire du jeu : il est peut-être fait pour une autre version.
+Remove the Switch 2 Edition textures	Retirer les textures de la Switch 2 Edition
+Removing the Switch 2 Edition textures...	Retrait des textures de la Switch 2 Edition...
+Reroll den	Relancer le repaire
+Restart	Redémarrer
+Restart now	Redémarrer maintenant
+Restart the game	Redémarrer le jeu
+Restart the game to use them now. Progress you have not saved in the game is lost, as on the console.	Redémarrez le jeu pour les utiliser maintenant. La progression non sauvegardée dans le jeu est perdue, comme sur la console.
+Restart the game? Progress you have not saved in the game is lost, as on the console.	Redémarrer le jeu ? La progression non sauvegardée dans le jeu est perdue, comme sur la console.
+Running	En cours
+Save backups	Sauvegardes de secours
+Save for a bug report	Enregistrer pour un signalement de bug
+Saved as %s. Open a GitHub issue (phone, GPU, version, driver and a crash summary are filled in), say what happened, and attach this file in the Logs box: GitHub cannot add it by itself.	Enregistré sous %s. Ouvrez une issue GitHub (téléphone, GPU, version, pilote et résumé du plantage sont préremplis), dites ce qui s'est passé et joignez ce fichier dans la case Logs : GitHub ne peut pas l'ajouter tout seul.
+Saved as %s. The project's issue page is closed, so this file is for your own use, or for someone helping you.	Enregistré sous %s. La page d'issues du projet est fermée : ce fichier est donc pour votre usage, ou pour quelqu'un qui vous aide.
+Saved: it goes into the next debug report (System → Make a debug report).	Enregistré : il ira dans le prochain rapport de débogage (Système → Créer un rapport de débogage).
+Screenshot could not be saved	Impossible d'enregistrer la capture d'écran
+Screenshot failed (%d)	Échec de la capture d'écran (%d)
+Screenshot saved to Pictures. To share it: ☰ → Quick.	Capture d'écran enregistrée dans Pictures. Pour la partager : ☰ → Rapide.
+Screenshots	Captures d'écran
+See where the phone says your fingers are and which control each one presses: for buttons that press by themselves or stop responding	Voyez où le téléphone place vos doigts et quelle commande chacun active : pour les boutons qui s'activent tout seuls ou ne répondent plus
+Send it to another app: a chat, social media, your files	Envoyez-la à une autre application : une discussion, un réseau social, vos fichiers
+Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second.	Les réglages (image, graphismes, textures, boutons de la manette, commandes tactiles, mods) sont dans le jeu : touchez le bouton ☰ en haut de l'écran, à côté de −, ou maintenez − et + ensemble sur une manette pendant 1 seconde.
+Settings and logs	Réglages et journaux
+Setup finished	Installation terminée
+Shaders at start	Shaders au lancement
+Share the last screenshot	Partager la dernière capture
+Share the screenshot	Partager la capture d'écran
+Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its .nup file. They need about 0.6 GB more storage, and 6 GB free while they are added.	Textures plus nettes à partir de votre propre dump de la Nintendo Switch 2 Edition : choisissez son fichier .nup. Elles demandent environ 0,6 Go de stockage en plus, et 6 Go libres pendant leur ajout.
+Sharpness	Netteté
+Show: ZL and ZR above L and R	Afficher : ZL et ZR au-dessus de L et R
+Shown	Affichés
+Skip it	Le passer
+Skip it: straight to the title screen. From the next start	Le passer : directement à l'écran-titre. Dès le prochain lancement
+Solo (den skip)	Solo (saut de repaire)
+Solo (den skip): "Invite Others" at a Max Raid Den opens a lobby on this phone only, with no Wi-Fi, and mods may stay on. Use it with the clock's +1 day (System).	Solo (saut de repaire) : « Inviter d'autres joueurs » dans un Repaire Dynamax ouvre un salon sur ce téléphone seulement, sans Wi-Fi, et les mods peuvent rester activés. À utiliser avec le +1 jour de l'horloge (Système).
+Some changes apply from the next start	Certains changements s'appliquent au prochain lancement
+Start	Démarrer
+Stop	Arrêter
+Switch 2 Edition textures	Textures de la Switch 2 Edition
+Switch 2 Edition textures: %s	Textures de la Switch 2 Edition : %s
+TV mode (docked)	Mode TV (sur dock)
+Take a screenshot	Faire une capture d'écran
+The CPU is the limit on this phone, so lower graphics settings help it little.	Le CPU est le facteur limitant sur ce téléphone : baisser les réglages graphiques l'aide donc peu.
+The Switch 2 Edition textures are in. They show from the next start.	Les textures de la Switch 2 Edition sont installées. Elles s'afficheront dès le prochain lancement.
+The Switch 2 Edition textures are removed.	Les textures de la Switch 2 Edition ont été retirées.
+The app can't read %s where it is: allow access to all files, then choose it again (it is not copied: it is several GB).	L'app ne peut pas lire %s à son emplacement : autorisez l'accès à tous les fichiers, puis choisissez-le à nouveau (il n'est pas copié : il fait plusieurs Go).
+The app can't read %s where it is: allow access to all files, then choose it again.	L'app ne peut pas lire %s à son emplacement : autorisez l'accès à tous les fichiers, puis choisissez-le à nouveau.
+The debug report could not be made: %s	Impossible de créer le rapport de débogage : %s
+The driver is checked again at the next start.	Le pilote sera revérifié au prochain lancement.
+The few-second graphics driver check runs again the next time the game starts (it runs by itself after a system update or a driver change).	La vérification du pilote graphique, de quelques secondes, se relancera au prochain démarrage du jeu (elle se lance toute seule après une mise à jour du système ou un changement de pilote).
+The folders named save.auto-<date>	Les dossiers nommés save.auto-<date>
+The folders of your save, backups, mods, cheats, logs and screenshots	Les dossiers de votre sauvegarde, des copies de secours, des mods, des cheats, des journaux et des captures d'écran
+The game closed unexpectedly	Le jeu s'est fermé de façon inattendue
+The game starts at once and builds them as it goes: objects can be missing or stutter for the first minutes	Le jeu démarre tout de suite et les construit au fur et à mesure : des objets peuvent manquer ou saccader pendant les premières minutes
+The game's date and time: %s. Move it on for day and night or the daily events; it stays until you set it back.	Date et heure du jeu : %s. Avancez-les pour le jour et la nuit ou les événements quotidiens ; elles restent ainsi jusqu'à ce que vous les remettiez.
+The game's date: %s. At a Max Raid Den: Invite Others, then Reroll den here (or − and R on a controller): a day on, out of the lobby and back to the den with a new Pokémon.	Date du jeu : %s. Dans un Repaire Dynamax : Inviter d'autres joueurs, puis Relancer le repaire ici (ou − et R sur une manette) : un jour de plus, hors du salon et retour au repaire avec un nouveau Pokémon.
+The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller.	L'image du jeu sans les commandes tactiles ni la ligne de performances, enregistrée dans Pictures. − et Y sur une manette.
+The phone is hot: the picture is lighter until it cools.	Le téléphone chauffe : l'image est allégée jusqu'à ce qu'il refroidisse.
+The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.	Le téléphone chauffe : l'image est allégée jusqu'à ce qu'il refroidisse. L'économie de batterie (☰ → Performances → Alimentation) le garde plus frais.
+The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed	L'économie de batterie du téléphone est activée : elle ralentit le CPU et le GPU, donc le jeu tourne moins vite. Désactivez-la pour la vitesse maximale
+The save from %s is used from the next start. Restart the game (System) to load it now.	La sauvegarde du %s sera utilisée dès le prochain lancement. Redémarrez le jeu (Système) pour la charger maintenant.
+This game's build ID: %s.	ID de build de ce jeu : %s.
+This phone has room: quality goes from %s to %s at the next start.	Ce téléphone a de la marge : la qualité passe de %s à %s au prochain lancement.
+This phone's GPU doesn't report its own time, so only frames that ran late could be judged.	Le GPU de ce téléphone ne signale pas son propre temps, seules les images en retard ont donc pu être évaluées.
+Title screen	Écran-titre
+Touch anywhere. Each finger: where the phone reports it, and the control it presses. Back closes.	Touchez n'importe où. Chaque doigt : où le téléphone le signale, et la commande qu'il active. Retour ferme.
+Touch gestures	Gestes tactiles
+Touch test	Test tactile
+Turbo	Turbo
+Turbo off	Turbo désactivé
+Turbo on	Turbo activé
+Turn off	Désactiver
+Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs.	Désactivez d'abord l'économie de batterie du téléphone : elle le ralentit, et le calibrage choisirait une qualité plus basse que nécessaire.
+Turn on	Activer
+Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller.	Jusqu'à 60 fps à la vitesse normale du jeu, là où le téléphone le tient. − et ZR sur une manette.
+Up to 60 fps: 60 / 40 / 30 as the phone holds them; game speed stays right	Jusqu'à 60 fps : 60 / 40 / 30 selon ce que le téléphone tient ; la vitesse du jeu reste correcte
+Use it	L'utiliser
+Use the save from %s? It replaces your current save from the next start (the current one is kept as a backup).	Utilisez la sauvegarde du %s ? Elle remplace votre sauvegarde actuelle dès le prochain lancement (l'actuelle est gardée en secours).
+Uses a code the cheat engine does not know: left out.	Utilise un code que le moteur de cheats ne connaît pas : ignoré.
+Wait for A	Attendre A
+Wait for A: as on the console	Attendre A : comme sur la console
+Where are my files	Où sont mes fichiers
+While aiming	En visant
+While aiming (ZL held): turn and tilt the phone to aim	En visant (ZL maintenu) : tournez et inclinez le téléphone pour viser
+While playing	En jouant
+Your Graphics setting is your own choice and stays: set Graphics to Auto to use this.	Votre réglage Graphismes est votre choix et reste : mettez Graphismes sur Auto pour l'utiliser.
+Your Nintendo Switch 2 Edition dump (.nup) can go in too: its sharper textures are added to the game. It does not replace the base game and update.	Votre dump de la Nintendo Switch 2 Edition (.nup) peut aussi être ajouté : ses textures plus nettes sont ajoutées au jeu. Il ne remplace pas le jeu de base ni la mise à jour.
+Your save	Votre sauvegarde
+Your save, settings and setup are kept. If this version translates the game's shaders differently, it updates them by itself at the first start, without your game files. A release that needs a new setup says so in its notes.	Votre sauvegarde, vos réglages et l'installation sont conservés. Si cette version traduit les shaders du jeu autrement, elle les met à jour d'elle-même au premier lancement, sans vos fichiers du jeu. Une version qui demande une nouvelle installation le dit dans ses notes.
+ZL / ZR buttons	Boutons ZL / ZR
+a lighter picture while the phone is hot	une image plus légère tant que le téléphone chauffe
+env.txt holds the settings; log.txt is the last run's log	env.txt contient les réglages ; log.txt est le journal de la dernière exécution
+handheld mode	mode portable
+its code patch %s is made for another game version: not applied	son patch de code %s est fait pour une autre version du jeu : non appliqué
+its code patch %s names no game version (@nsobid): not applied	son patch de code %s n'indique aucune version du jeu (@nsobid) : non appliqué
+its code patch %s went in only partly (%s lines skipped): the mod may not work, or may crash the game	son patch de code %s n'a été appliqué qu'en partie (%s lignes ignorées) : le mod peut ne pas marcher, ou faire planter le jeu
+not needed for a .nup file	inutiles pour un fichier .nup
+quality tier: low	niveau de qualité : faible
+quality tier: middle	niveau de qualité : moyen
+quality tier: top	niveau de qualité : élevé
+the GPU stopped working	le GPU a cessé de fonctionner
+the new renderer	le nouveau moteur de rendu
+the older engine	l'ancien moteur
+up to %s fps	jusqu'à %s fps
+✓ prod.keys	✓ prod.keys
+Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening.	Plus reposant pour les yeux si les bords qui scintillent vous gênent. Tant qu'il est activé, il remplace la netteté.
+Edge smoothing	Lissage des bords
+Light	Léger
+Light: jagged, shimmering edges softened a little	Léger : les bords crénelés et scintillants sont un peu adoucis
+Off: edges as the game draws them	Désactivé : les bords tels que le jeu les dessine
+Strong	Fort
+Strong: the least shimmer on grass, fences and hair; the picture is softer	Fort : le moins de scintillement sur l'herbe, les clôtures et les cheveux ; l'image est plus douce

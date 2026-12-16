@@ -30,6 +30,13 @@ final class MaliLadder {
             if ("mali-try-b".equals(k)) t = T.t(a, "Mali: the white-screen fix did not take; trying the second fix at the next start");
             else if ("mali-retry".equals(k)) t = T.t(a, "Mali: the white-screen fix did not take; the next start tries the other fix again");
             else if ("mali-panvk".equals(k)) t = T.t(a, "Mali: neither white-screen fix took; the next start offers the PanVK driver");
+            else if ("turbo-on".equals(k)) t = T.t(a, "Turbo on");
+            else if ("turbo-off".equals(k)) t = T.t(a, "Turbo off");
+            else if ("egg-on".equals(k)) t = T.t(a, "Auto egg-walk on: get on the bike; any button stops it");
+            else if ("egg-off".equals(k)) t = T.t(a, "Auto egg-walk off");
+            else if ("den-reroll".equals(k)) t = T.t(a, "Den reroll: a day on, out of the lobby and back to the den");
+            else if ("heat".equals(k)) t = GameSettings.arceus(a) ? T.t(a, "The phone is hot: the picture is lighter until it cools.")   // (Legends: Arceus: no Power setting in its menu)
+                : T.t(a, "The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.");
             else if ("mali-env".equals(k)) {
                 StringBuilder names = new StringBuilder();
                 for (String e : kn[1].split(",")) {

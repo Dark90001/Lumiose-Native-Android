@@ -541,3 +541,285 @@ the phone's own Vulkan driver	本机自带 Vulkan 驱动
 translate %s shaders	转换 %s 个着色器
 translate the shaders	转换着色器
 warm	偏热
+ + title.keys	 + title.keys
+%s fps	%s fps
+%s holds no cheats for this game version (it is named after another build).	%s 中没有适用于此游戏版本的金手指（文件名对应其他版本）。
+%s is compressed (NSZ): decompress it to .nsp / .xci first, then choose that.	%s 是压缩格式（NSZ）：请先解压为 .nsp / .xci，再选择解压后的文件。
+%s is free and will stay free. If you enjoy it and want to say thanks, you can buy the developer a coffee. It's never required.	%s 免费，并将一直免费。如果你喜欢它，想表达谢意，可以请开发者喝杯咖啡，完全自愿。
+%s is incomplete: it holds %s of its %s MB. It was cut short while being copied or downloaded: copy the whole file again.	%s 不完整：%s MB，应为 %s MB。复制或下载时中断了，请重新完整复制该文件。
+%s is not a .nup file: choose your Switch 2 Edition dump.	%s 不是 .nup 文件：请选择你的 Switch 2 Edition 转储。
+%s is not a Switch game file (.nsp, .xci or .nup).	%s 不是 Switch 游戏文件（.nsp、.xci 或 .nup）。
+%s is not a game file: choose it under Your keys.	%s 不是游戏文件：请在“你的密钥”中选择它。
+%s is not a key file: choose prod.keys (and title.keys).	%s 不是密钥文件：请选择 prod.keys（以及 title.keys）。
+%s quality suits this phone: nothing changes.	%s 画质适合这台手机：无需更改。
+(kept in the app's private storage)	（保存在应用私有存储中）
+(the files of your last setup)	（上次初始化的文件）
++1 day	+1 天
++1 hour	+1 小时
+40 fps, held steady; game speed stays right (needs a 120 Hz screen)	40 fps，稳定保持；游戏速度正常（需要 120 Hz 屏幕）
+70 % (default)	70%（默认）
+A .nup file holds the whole game: choose it alone. Tap Clear, then choose only the .nup file.	.nup 文件包含整个游戏：请只选择它。点击“清空”，然后只选择 .nup 文件。
+A Switch 2 dump (.nup) is one file that holds the whole game: choose it alone. It needs no keys.	Switch 2 转储（.nup）是包含整个游戏的单个文件：请只选择它。不需要密钥。
+A copy of your save from each of the last 8 starts that played	保留最近 8 次有游玩的启动时的存档副本
+A copy of your save is made each time the game starts after you played. Put one back and the game uses it from the next start; your current save is kept as a backup too.	每次游玩后启动游戏时，都会备份一份存档。放回其中一份，游戏会在下次启动时使用它；当前存档也会作为备份保留。
+Add cheats	添加金手指
+Added %d shader(s) the game makes itself: restart the game to see everything	已添加 %d 个游戏自行生成的着色器：重启游戏即可完整显示
+Adding the Switch 2 Edition textures (a few minutes)...	正在添加 Switch 2 Edition 贴图（需要几分钟）……
+All before playing	全部在游玩前
+Allow access to all files so the app can read your dump where it is (it is several GB; nothing is copied).	请允许访问所有文件，应用才能直接读取你的转储文件（有数 GB，不会被复制）。
+Always	始终
+Always on	始终开启
+Always: turning the phone turns the camera	始终：转动手机即转动视角
+Android hides Android/data from most file managers on the phone; a PC over USB shows it. Saves in Documents (Saves → Save folder) are visible everywhere.	Android 会对大多数手机文件管理器隐藏 Android/data；用 USB 连接电脑即可看到。文档中的存档（存档 → 存档保存位置）在任何地方都能看到。
+At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller.	在极巨巢穴：选“邀请其他人”（本地联机设为“单人”），然后点“重置巢穴”：日期加一天，退出大厅并带着新的宝可梦回到巢穴。手柄操作：− 加 R。
+Auto egg-walk	自动孵蛋行走
+Auto egg-walk off	自动孵蛋行走已关闭
+Auto egg-walk on: get on the bike; any button stops it	自动孵蛋行走已开启：请骑上自行车；按任意键停止
+Auto: 40 fps (30 on a screen without 120 Hz)	自动：40 fps（不支持 120 Hz 的屏幕为 30）
+Auto: as the game is made on a fast phone, lighter on the others (from the next start)	自动：高性能手机按游戏原始设置，其他手机更轻量（下次启动生效）
+Auto: as the game is made, on every phone (from the next start)	自动：所有手机均按游戏原始设置（下次启动生效）
+Auto: the new renderer, or the older engine if the new one fails on this phone (from the next start)	自动：使用新渲染器；若新渲染器在本机失败则改用旧引擎（下次启动生效）
+Back to phone time	恢复手机时间
+Building the shaders before the game starts: %d / %d	游戏启动前正在构建着色器：%d / %d
+Buy me a coffee	请我喝咖啡
+Calibrate performance	校准性能
+Calibrating: close the menu and play normally for about two minutes. The result shows when it's done.	校准中：请关闭菜单，正常游玩约两分钟，完成后会显示结果。
+Calibration	校准
+Calibration done	校准完成
+Cheats	金手指
+Cheats (%d on)	金手指（已开启 %d 个）
+Cheats in the Atmosphère format ([Name], then its codes), made for %s %s. Files go in Android/data/%s/%s/cheats/.	Atmosphère 格式的金手指（[名称]，随后是代码），适用于 %s %s。文件放在 Android/data/%s/%s/cheats/。
+Cheats saved and switched on.	金手指已保存并开启。
+Check the graphics driver again	重新检测图形驱动
+Checking the graphics driver (once, a few seconds)…	正在检测图形驱动（仅一次，需几秒）…
+Choose game files	选择游戏文件
+Choose keys	选择密钥
+Choose the Switch 2 Edition's .nup	选择 Switch 2 Edition 的 .nup
+Clock	时钟
+Clock (den skip)	时钟（跳巢穴）
+Closes the game and opens it again: for settings that apply from the next start	关闭游戏并重新打开：用于下次启动才生效的设置
+Continue at once	立即继续
+Continue at once: your save loads by itself, unless you press a button first. From the next start	立即继续：自动读取存档，除非你先按键。下次启动生效
+Controller shortcuts: hold − and press Y for a screenshot, or X to show or hide the performance overlay.	手柄快捷键：按住 − 并按 Y 截图，按 X 显示或隐藏性能悬浮显示。
+Converting the textures for this phone's graphics chip (once, a few minutes)...	正在为本机图形芯片转换贴图（仅一次，需几分钟）……
+Copied: %s	已复制：%s
+Copy	复制
+Copying %d selected file(s) into app storage...	正在将已选的 %d 个文件复制到应用存储……
+Copying %d selected game file(s) into app storage; large files need extra free space...	正在将已选的 %d 个游戏文件复制到应用存储；大文件需要额外的可用空间……
+Could not add the Switch 2 Edition textures (%s); the game plays as before.	无法添加 Switch 2 Edition 贴图（%s）；游戏照常运行。
+Could not convert the textures ahead (%s); the game converts them as they load.	无法提前转换贴图（%s）；游戏将在加载时转换。
+Could not copy the backup: %s	无法复制备份：%s
+Could not import game file: %s	无法导入游戏文件：%s
+Could not import the cheats: %s	无法导入金手指：%s
+Could not remove the Switch 2 Edition textures (%s).	无法移除 Switch 2 Edition 贴图（%s）。
+Could not save the cheats: %s	无法保存金手指：%s
+Debug report ready	调试报告已就绪
+Debug reports and frame captures	调试报告与帧捕获
+Default: as the game uses them (shown in Legends: Arceus and Scarlet / Violet), or as you set them in Move the touch controls	默认：按游戏原样显示（传说 阿尔宙斯 和 朱 / 紫 中会显示），或按“调整触控按键位置”中的设置
+Delete %s from the phone?	要从手机中删除 %s 吗？
+Den reroll: a day on, out of the lobby and back to the den	重置巢穴：日期加一天，退出大厅并回到巢穴
+Each frame took %s ms of CPU and %s ms of GPU time (a frame has 33 ms at 30 fps).	每帧耗时：CPU %s ms，GPU %s ms（30 fps 下每帧为 33 ms）。
+Every shader this phone has used is built before the game starts, on all cores: a short wait, then nothing missing or stuttering	游戏用到的所有着色器会在启动前用全部核心构建完毕：稍等片刻，之后不会缺失或卡顿
+Fingers down: %d	按下的手指数：%d
+For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show.	用于截图：再次显示前，HUD、提示和菜单都不会绘制。手柄操作：− 加 L。触屏：返回此处点“显示”。
+Frame rate and resolution	帧率与分辨率
+GPU crash tracing	GPU 崩溃追踪
+Game clock	游戏时钟
+Game clock: +%d d	游戏时钟：+%d 天
+Game clock: phone time	游戏时钟：手机时间
+Game file(s) copied into app storage and selected.	游戏文件已复制到应用存储并选中。
+Game running	游戏运行中
+Game slow or the phone hot? ☰ → Performance → Calibrate performance picks the quality this phone holds.	游戏卡顿或手机发热？☰ → 性能 → 校准性能，可选出本机能稳定保持的画质。
+Get on the bike in an open spot, then turn it on: the player rides in circles and every egg in the party hatches (nicknames skipped). Any button stops it. − and ZL on a controller.	在空旷处骑上自行车，然后开启：玩家会绕圈骑行，队伍中所有蛋都会孵化（跳过昵称）。按任意键停止。手柄操作：− 加 ZL。
+Graphics engine	图形引擎
+Gyro aiming	体感瞄准
+Hidden	已隐藏
+Hide the HUD	隐藏 HUD
+Hide: no ZL / ZR on screen (a controller's still work)	隐藏：屏幕不显示 ZL / ZR（手柄按键仍可用）
+How much the upscaler sharpens the picture. Lower: softer, less shimmer on edges and grass. Higher: crisper detail.	放大器对画面的锐化程度。调低：更柔和，边缘和草地闪烁更少；调高：细节更清晰。
+Import a cheat file (.txt)	导入金手指文件（.txt）
+Imported %d cheat(s) from %s. Tap one to switch it on.	已导入 %d 个金手指，来自 %s。点按其中一个即可开启。
+In a den lobby	在巢穴大厅
+It could also hold about %d fps (Frame rate in the menu).	本机也能达到约 %d fps（菜单中的帧率）。
+Keep unused depth in tile memory	不使用的深度数据保留在 tile 内存中
+Last time, the game stopped (%s). A debug report collects the logs and Android's crash record into one file for a GitHub issue. No game files or saves are included.	上次游戏意外停止（%s）。调试报告会把日志和 Android 的崩溃记录收集到一个文件中，用于提交 GitHub 问题。不含游戏文件和存档。
+Later	稍后
+Local play (Online) must be on Solo or On for Invite Others to open.	要打开“邀请其他人”，本地联机（在线）必须设为“单人”或“开启”。
+Local play is off while a cheat is on.	开启金手指时本地联机关闭。
+Local play: Solo	本地联机：单人
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves.	日志、Android 崩溃记录以及本机 GPU 和驱动信息，合并为下载目录中的一个文件（以 debug-report.zip 结尾的 ZIP），并生成已填好信息的 GitHub 问题。不含游戏文件和存档。
+Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip). No game files or saves.	日志、Android 崩溃记录以及本机 GPU 和驱动信息，合并为下载目录中的一个文件（以 debug-report.zip 结尾的 ZIP）。不含游戏文件和存档。
+Low: blockier shadows up close (most visible on hair and faces), lighter on the GPU (from the next start)	低：近处阴影更粗糙（头发和脸上较明显），降低 GPU 负载（下次启动生效）
+Low: one shadow cascade, lighter on the GPU: shadows end nearer you and can look blocky up close (from the next start)	低：单级阴影层，GPU 负载更轻：阴影在离你更近处终止，近看可能有块状感（下次启动生效）
+Low: softer shadow edges, lighter on the GPU (from the next start)	低：阴影边缘更柔和，GPU 负载更轻（下次启动生效）
+Lowest: blockier shadows near you only, far shadows off: the lightest (from the next start)	最低：仅近处有阴影（较粗糙），关闭远景阴影，性能最优（下次启动生效）
+Make a debug report	生成调试报告
+Make a debug report (below) and attach it to your report: it holds the setup log.	请生成调试报告（见下方）并附在反馈中：其中包含初始化日志。
+Making the debug report…	正在生成调试报告…
+Medium	中
+Movement stick sensitivity	移动摇杆灵敏度
+Multiply by zero as on the Switch	与 Switch 一样，乘以零
+My cheat	我的金手指
+Name (when the codes have no [Name] line)	名称（代码中没有 [Name] 行时使用）
+New	新
+New: always the new renderer (from the next start)	新：始终使用新渲染器（下次启动生效）
+No app here can take the picture	没有可接收图片的应用
+No backups yet: the first is made at the next start.	暂无备份：第一份将在下次启动时生成。
+No cheats yet.	暂无金手指。
+No codes to save.	没有可保存的代码。
+No game files or keys come with this app; yours never leave the phone.	本应用不附带任何游戏文件或密钥；你的文件绝不会离开手机。
+Normal: as the game is made (from the next start)	标准：游戏原始设置（下次启动生效）
+Normal: as the game is made, shadows far into the distance (from the next start)	标准：游戏原始设置，远处也有阴影（下次启动生效）
+Normal: as the game is made, sharp shadows far into the distance (from the next start)	标准：游戏原始设置，远处也有清晰阴影（下次启动生效）
+Not in a den lobby: Invite Others at a Max Raid Den first	不在巢穴大厅：请先在极巨巢穴选择“邀请其他人”
+Now in effect: %s	当前生效：%s
+Off: moving the phone does nothing	关闭：移动手机无效果
+Off: the screen only turns the camera; use the buttons (menus still take taps)	关闭：屏幕仅用于转动视角；请使用按键（菜单仍可点按）
+Old-driver mode (Vulkan 1.1)	旧驱动模式（Vulkan 1.1）
+Older	旧
+Older: the engine from before the new renderer. Try it if the picture flickers or the game crashes with the new one. Some settings change with it (from the next start)	旧：新渲染器之前的引擎。如果新渲染器下画面闪烁或游戏崩溃，可以试试。部分设置会随之变化（下次启动生效）
+On: a multiply with a zero gives zero even when the other value is infinite, as the Switch's GPU does (a test for white or glowing surfaces; a little slower)	开启：乘以零时结果为零，即使另一个值为无穷大，与 Switch 的 GPU 一致（用于测试白色或发光表面；略慢）
+On: depth that nothing reads afterwards is not written back to memory (faster on Mali; a test: tell us if anything flickers)	开启：之后无人读取的深度数据不再写回内存（Mali 上更快；测试项：如有闪烁请告诉我们）
+On: tap = A, swipe up = throw, left / right = L / R, down = X, taps on the item bubbles	开启：点按 = A，上滑 = 投掷，左 / 右 = L / R，下 = X，点按物品气泡
+On: the GPU notes each step it finishes, so when the graphics crash the log says where. A little slower: turn it on only to reproduce a crash, then make a debug report	开启：GPU 记录每个完成的步骤，图形崩溃时日志会指出位置。略慢：仅在复现崩溃时开启，然后生成调试报告
+On: the game draws the way it does on phones with older graphics drivers (slower). For testing a problem other players have; turn it off afterwards	开启：游戏按旧版图形驱动手机上的方式绘制（较慢）。用于测试其他玩家遇到的问题；之后请关闭
+Open a GitHub issue	打开 GitHub 问题
+Opening	开场
+Or use the game from the %s app already on this phone (no dump or keys needed):	或者使用本机已安装的 %s 应用来玩（无需转储文件和密钥）：
+Paste codes from a cheat list for %s %s. Each code is 8 hex digits.	粘贴 %s %s 的金手指列表代码。每条代码为 8 位十六进制数字。
+Phone time	手机时间
+Play it	播放
+Play it: the opening with the logos, as on the console	播放：带标志的开场，和主机一样
+Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto.	正常游玩约两分钟：游戏会测量本机的运行表现（加载画面和手机发热期间不计入），并选出能稳定保持 30 fps 的画质，下次启动生效。需要图像设置为自动。
+Previously copied selections are ready.	之前复制的选择已就绪。
+Put this save back	放回此存档
+Quality goes from %s to %s at the next start, for a steadier 30 fps.	画质将在下次启动时从 %s 调整为 %s，让 30 fps 更稳定。
+Quick	快速
+Reached outside the game's memory: it may be made for another version.	访问了游戏内存之外的地址：可能是为其他版本制作的。
+Remove the Switch 2 Edition textures	移除 Switch 2 Edition 贴图
+Removing the Switch 2 Edition textures...	正在移除 Switch 2 Edition 贴图……
+Reroll den	重置巢穴
+Restart	重启
+Restart now	立即重启
+Restart the game	重启游戏
+Restart the game to use them now. Progress you have not saved in the game is lost, as on the console.	重启游戏即可立即使用。游戏内未存档的进度会丢失，和主机一致。
+Restart the game? Progress you have not saved in the game is lost, as on the console.	重启游戏？游戏内未存档的进度会丢失，和主机一致。
+Running	运行中
+Save backups	存档备份
+Save for a bug report	保存以便反馈问题
+Saved as %s. Open a GitHub issue (phone, GPU, version, driver and a crash summary are filled in), say what happened, and attach this file in the Logs box: GitHub cannot add it by itself.	已保存为 %s。请打开 GitHub 问题（已填好手机、GPU、版本、驱动和崩溃摘要），说明发生了什么，并在“Logs”框中附上此文件：GitHub 无法自动添加。
+Saved as %s. The project's issue page is closed, so this file is for your own use, or for someone helping you.	已保存为 %s。该项目的问题页面已关闭，因此此文件仅供你自己使用，或交给帮你的人。
+Saved: it goes into the next debug report (System → Make a debug report).	已保存：将包含在下一份调试报告中（系统 → 生成调试报告）。
+Screenshot could not be saved	无法保存截图
+Screenshot failed (%d)	截图失败（%d）
+Screenshot saved to Pictures. To share it: ☰ → Quick.	截图已保存到“图片”。分享：☰ → 快速。
+Screenshots	截图
+See where the phone says your fingers are and which control each one presses: for buttons that press by themselves or stop responding	查看手机报告的手指位置，以及每根手指按下的控制：用于排查按键自动按下或失灵
+Send it to another app: a chat, social media, your files	发送到其他应用：聊天、社交媒体、你的文件
+Set the game up from your own dump. No game files or keys come with this app; yours never leave the phone.	用你自己的转储文件设置游戏。本应用不附带任何游戏文件或密钥；你的文件绝不会离开手机。
+Set up anyway	仍然初始化
+Set up anyway?	仍然初始化？
+Settings (picture, graphics, textures, controller buttons, touch controls, mods) are in the game: tap the ☰ button at the top of the screen, next to −, or hold − and + together on a controller for 1 second.	设置（画面、图像、贴图、手柄按键、触控按键、模组）在游戏中：点按屏幕顶部与 − 相邻的 ☰ 按钮，或在手柄上同时按住 − 和 + 1 秒。
+Settings and logs	设置与日志
+Setup finished	初始化完成
+Shaders at start	启动时着色器
+Share the last screenshot	分享最近的截图
+Share the screenshot	分享截图
+Sharper textures from your own dump of the Nintendo Switch 2 Edition: choose its .nup file. They need about 0.6 GB more storage, and 6 GB free while they are added.	使用你自己的 Nintendo Switch 2 Edition 转储获得更清晰的贴图：选择其 .nup 文件。需要额外约 0.6 GB 存储空间，添加期间需有 6 GB 可用空间。
+Sharpness	锐度
+Show: ZL and ZR above L and R	显示：ZL 和 ZR 位于 L 和 R 上方
+Shown	已显示
+Skip it	跳过
+Skip it: straight to the title screen. From the next start	跳过：直接进入标题画面。下次启动生效
+Solo (den skip)	单人（跳巢穴）
+Solo (den skip): "Invite Others" at a Max Raid Den opens a lobby on this phone only, with no Wi-Fi, and mods may stay on. Use it with the clock's +1 day (System).	单人（跳巢穴）：在极巨巢穴点“邀请其他人”，只在这台手机上开启大厅，无需 Wi-Fi，模组可保持开启。配合时钟的“+1 天”使用（系统）。
+Some changes apply from the next start	部分更改下次启动生效
+Start	开始
+Stop	停止
+Support the project	支持本项目
+Switch 2 Edition textures	Switch 2 Edition 贴图
+Switch 2 Edition textures: %s	Switch 2 Edition 贴图：%s
+TV mode (docked)	电视模式（底座）
+Take a screenshot	截取屏幕
+Textures: every texture read is limited to a sane range. If the white goes away, tell us: a texture is read wrong	贴图：每次读取贴图都限制在合理范围内。如果白色消失，请告诉我们：说明有贴图被读错
+The CPU is the limit on this phone, so lower graphics settings help it little.	本机的瓶颈在 CPU，因此调低图像设置帮助不大。
+The Switch 2 Edition textures are in. They show from the next start.	Switch 2 Edition 贴图已加入，下次启动后显示。
+The Switch 2 Edition textures are removed.	Switch 2 Edition 贴图已移除。
+The app can't read %s where it is: allow access to all files, then choose it again (it is not copied: it is several GB).	应用无法在原位置读取 %s：请允许访问所有文件，然后重新选择（不会被复制：有数 GB）。
+The app can't read %s where it is: allow access to all files, then choose it again.	应用无法在原位置读取 %s：请允许访问所有文件，然后重新选择。
+The base game (.nsp or .xci), the %s update and any DLC. You can choose them all at once.	基础游戏（.nsp 或 .xci）、%s 更新和所有 DLC。可以一次全部选中。
+The damaged parts of your files are kept as they are. The game may crash or show glitches where it uses them. Copying your files again in full is the real fix.	文件中的损坏部分将保持原样。游戏在用到这些部分时可能崩溃或出现异常。彻底的解决办法是重新完整复制文件。
+The debug report could not be made: %s	无法生成调试报告：%s
+The driver is checked again at the next start.	驱动将在下次启动时重新检测。
+The few-second graphics driver check runs again the next time the game starts (it runs by itself after a system update or a driver change).	几秒钟的图形驱动检测会在游戏下次启动时再次运行（系统更新或驱动变更后会自动运行）。
+The file picker did not return a file. Try the phone's Files app and select a file from Downloads or Documents.	文件选择器未返回文件。请试试手机的“文件”应用，从“下载”或“文档”中选择文件。
+The file picker returned no selected file. Try the phone's Files app and select a file from Downloads or Documents.	文件选择器未返回所选文件。请试试手机的“文件”应用，从“下载”或“文档”中选择文件。
+The folders named save.auto-<date>	名为 save.auto-<date> 的文件夹
+The folders of your save, backups, mods, cheats, logs and screenshots	存档、备份、模组、金手指、日志和截图所在的文件夹
+The game closed unexpectedly	游戏意外关闭
+The game starts at once and builds them as it goes: objects can be missing or stutter for the first minutes	游戏立即启动，边玩边构建：开始几分钟内物体可能缺失或卡顿
+The game's date and time: %s. Move it on for day and night or the daily events; it stays until you set it back.	游戏的日期和时间：%s。往后调可体验昼夜或每日活动；设置会保持，直到你调回。
+The game's date: %s. At a Max Raid Den: Invite Others, then Reroll den here (or − and R on a controller): a day on, out of the lobby and back to the den with a new Pokémon.	游戏日期：%s。在极巨巢穴：选“邀请其他人”，然后在此点“重置巢穴”（或手柄 − 加 R）：日期加一天，退出大厅并带着新的宝可梦回到巢穴。
+The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller.	不含触控按键和性能显示行的游戏画面，保存到“图片”。手柄操作：− 加 Y。
+The phone is hot: the picture is lighter until it cools.	手机发热：画面会变轻量，直到降温。
+The phone is hot: the picture is lighter until it cools. Battery saver (☰ → Performance → Power) keeps it cooler.	手机发热：画面会变轻量，直到降温。省电（☰ → 性能 → 功耗）可让手机更凉爽。
+The phone's battery saver is on: it slows the CPU and GPU, so the game runs slower. Turn it off for full speed	手机的省电模式已开启：它会降低 CPU 和 GPU 速度，游戏会变慢。请关闭以获得全速
+The save from %s is used from the next start. Restart the game (System) to load it now.	来自 %s 的存档将在下次启动时使用。重启游戏（系统）可立即载入。
+These files are from different games (%s): set up one game at a time. Tap Clear and choose the files of one game.	这些文件来自不同的游戏（%s）：一次只能初始化一个游戏。点击“清空”，然后选择同一个游戏的文件。
+This game's build ID: %s.	本游戏的构建 ID：%s。
+This phone has room: quality goes from %s to %s at the next start.	本机还有余力：画质将在下次启动时从 %s 调整为 %s。
+This phone's GPU doesn't report its own time, so only frames that ran late could be judged.	本机 GPU 不报告自身耗时，因此只能判断超时的帧。
+Title screen	标题画面
+Touch anywhere. Each finger: where the phone reports it, and the control it presses. Back closes.	触摸屏幕任意位置。每根手指：显示手机报告的位置及其按下的控制。返回键关闭。
+Touch gestures	触控手势
+Touch test	触控测试
+Turbo	加速
+Turbo off	加速已关闭
+Turbo on	加速已开启
+Turn off	关闭
+Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs.	请先关闭手机的省电模式：它会让手机降速，校准会选出比本机实际所需更低的画质。
+Turn on	开启
+Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller.	游戏正常速度下最高 60 fps（手机能保持时）。手柄操作：− 加 ZR。
+Up to 60 fps: 60 / 40 / 30 as the phone holds them; game speed stays right	最高 60 fps：按手机能保持的情况在 60 / 40 / 30 间切换；游戏速度正常
+Use it	使用
+Use the save from %s? It replaces your current save from the next start (the current one is kept as a backup).	使用来自 %s 的存档？从下次启动起会替换当前存档（当前存档保留为备份）。
+Uses a code the cheat engine does not know: left out.	使用了金手指引擎不认识的代码：已忽略。
+Wait for A	等待 A
+Wait for A: as on the console	等待 A：和主机一致
+Welcome! To play, set up %s from your own Switch dump. It takes three steps.	欢迎！要游玩，请用你自己的 Switch 转储来初始化 %s。共三步。
+Where are my files	我的文件在哪里
+While aiming	瞄准时
+While aiming (ZL held): turn and tilt the phone to aim	瞄准时（按住 ZL）：转动并倾斜手机来瞄准
+While playing	游玩时
+Your Graphics setting is your own choice and stays: set Graphics to Auto to use this.	你的图像设置由你自己决定，不会改变：把图像设为自动才会使用此功能。
+Your Nintendo Switch 2 Edition dump (.nup) can go in too: its sharper textures are added to the game. It does not replace the base game and update.	也可以放入你的 Nintendo Switch 2 Edition 转储（.nup）：其更清晰的贴图会加入游戏。它不会取代基础游戏和更新。
+Your files are the base game only: this app needs the %s update too. Choose the update (.nsp, its title ID ends in 800) as well.	你的文件只有基础游戏：本应用还需要 %s 更新。请同时选择更新文件（.nsp，其标题 ID 以 800 结尾）。
+Your keys	你的密钥
+Your save	你的存档
+Your save, settings and setup are kept. If this version translates the game's shaders differently, it updates them by itself at the first start, without your game files. A release that needs a new setup says so in its notes.	你的存档、设置和初始化内容都会保留。如果此版本转换游戏着色器的方式不同，会在首次启动时自动更新，无需游戏文件。需要重新初始化的版本会在更新说明中写明。
+ZL / ZR buttons	ZL / ZR 按键
+a lighter picture while the phone is hot	手机发热时使用更轻量的画面
+env.txt holds the settings; log.txt is the last run's log	env.txt 保存设置；log.txt 是上次运行的日志
+handheld mode	掌机模式
+its code patch %s is made for another game version: not applied	其代码补丁 %s 是为其他游戏版本制作的：未应用
+its code patch %s names no game version (@nsobid): not applied	其代码补丁 %s 未指明游戏版本（@nsobid）：未应用
+its code patch %s went in only partly (%s lines skipped): the mod may not work, or may crash the game	其代码补丁 %s 仅部分应用（跳过 %s 行）：模组可能无法工作，或导致游戏崩溃
+not needed for a .nup file	.nup 文件不需要
+prod.keys from your own Switch (and title.keys if your dump needs it).	你自己 Switch 的 prod.keys（如果转储需要，还有 title.keys）。
+quality tier: low	画质档位：低
+quality tier: middle	画质档位：中
+quality tier: top	画质档位：高
+the GPU stopped working	GPU 停止工作
+the copy of %s stopped early (%s of %s MB): choose it again, ideally from the phone's own storage	%s 的副本提前中断（%s / %s MB）：请重新选择，最好从手机自身存储中选
+the new renderer	新渲染器
+the older engine	旧引擎
+unpack the game	解包游戏
+up to %s fps	最高 %s fps
+✓ prod.keys	✓ prod.keys
+Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening.	如果边缘闪烁让你不适，开启后眼睛会更舒服。开启时会代替锐化。
+Edge smoothing	边缘平滑
+Light	轻度
+Light: jagged, shimmering edges softened a little	轻度：锯齿和闪烁的边缘稍微柔化
+Off: edges as the game draws them	关闭：边缘保持游戏原样
+Strong	强
+Strong: the least shimmer on grass, fences and hair; the picture is softer	强：草地、栅栏和头发的闪烁最少；画面更柔和

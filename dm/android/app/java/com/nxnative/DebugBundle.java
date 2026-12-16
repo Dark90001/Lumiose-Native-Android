@@ -67,7 +67,7 @@ final class DebugBundle {
             file(z, "logs/log.txt", new File(dir, "log.txt"));
             file(z, "logs/log.prev.txt", new File(dir, "log.prev.txt"));
             file(z, "logs/setup.log", new File(new File(dir, "setup_work"), "setup.log"));
-            for (String n : new String[] { "boot_state", "safe_start", "gpu.txt", "notice.txt", "ready", "captures_done" }) file(z, "logs/" + n, new File(dir, n));
+            for (String n : new String[] { "boot_state", "safe_start", "gpu.txt", "notice.txt", "ready", "captures_done", "touch_test.txt" }) file(z, "logs/" + n, new File(dir, n));
             file(z, "logs/save_place.txt", new File(GameSettings.saveRoot(c), "save_place.txt"));   // (the chosen player's: Profiles)
             loadProfiles(c, z);
             exits(c, z);
@@ -445,6 +445,10 @@ final class DebugBundle {
         try { u.append('&').append(k).append('=').append(java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20")); } catch (java.io.UnsupportedEncodingException e) { }
     }
 
+    // The repository's issue page is switched off (12-16), so the report is made and saved as before, but no issue is offered (the link would open a page that
+    //   no longer exists) and no report is offered after a crash. true: as before
+    static final boolean ISSUES_OPEN = false;
+
     // ---------- from the menu / after a crash ----------
     // Makes the report in the background, then says where it is and offers the pre-filled issue
     static void run(Activity a) {
@@ -458,6 +462,9 @@ final class DebugBundle {
                 if (a.isFinishing() || a.isDestroyed()) return;
                 if (zf == null) { android.widget.Toast.makeText(a, T.t(a, "The debug report could not be made: %s", er), android.widget.Toast.LENGTH_LONG).show(); return; }
                 String where = zf.getParent() != null && zf.getParent().equals(DL) ? "Download/" + zf.getName() : zf.getPath();
+                if (!ISSUES_OPEN) { new android.app.AlertDialog.Builder(a).setTitle(T.t(a, "Debug report ready"))
+                    .setMessage(T.t(a, "Saved as %s. The project's issue page is closed, so this file is for your own use, or for someone helping you.", where))
+                    .setPositiveButton(T.t(a, "Close"), null).show(); return; }
                 new android.app.AlertDialog.Builder(a).setTitle(T.t(a, "Debug report ready"))
                     .setMessage(T.t(a, "Saved as %s. Open a GitHub issue (phone, GPU, version, driver and a crash summary are filled in), say what happened, and attach this file in the Logs box: GitHub cannot add it by itself.", where))
                     .setPositiveButton(T.t(a, "Open a GitHub issue"), (dl, w) -> { try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(a, zf)))); } catch (Exception e) { } })
@@ -477,6 +484,7 @@ final class DebugBundle {
         } catch (IOException e) { return false; }
     }
     static boolean offerAfterCrash(Activity a, Runnable play) {
+        if (!ISSUES_OPEN) return false;
         List<ApplicationExitInfo> l = exitList(a, 1); if (l.isEmpty() || !crashed(l.get(0))) return false;
         long t = l.get(0).getTimestamp(); File mark = new File(GameSettings.root(a), "debug_offered");
         long seen = 0; try { seen = Long.parseLong(first(mark)); } catch (NumberFormatException e) { }

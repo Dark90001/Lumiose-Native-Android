@@ -185,6 +185,28 @@ void front_note(const char *key) {
     char *k = strdup(key ? key : ""); pthread_t th;
     if (k && !pthread_create(&th, NULL, note_main, k)) pthread_detach(th); else free(k);
 }
+// A controller hotkey's action in the app (GameActivity.hotkey: the screenshot, the performance overlay), on a thread of its own as note_main
+static void *hotkey_main(void *p) {
+    char *key = p; JavaVM *vm = g_app->activity->vm; JNIEnv *e;
+    if ((*vm)->AttachCurrentThread(vm, &e, NULL)) { free(key); return NULL; }
+    jobject act = g_app->activity->clazz; jclass ac = (*e)->GetObjectClass(e, act);
+    jobject cl = (*e)->CallObjectMethod(e, act, (*e)->GetMethodID(e, ac, "getClassLoader", "()Ljava/lang/ClassLoader;"));
+    jclass clc = (*e)->FindClass(e, "java/lang/ClassLoader");
+    jclass ga = (jclass)(*e)->CallObjectMethod(e, cl, (*e)->GetMethodID(e, clc, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"), (*e)->NewStringUTF(e, "com.nxnative.GameActivity"));
+    jmethodID m = NULL; if (!(*e)->ExceptionCheck(e) && ga) m = (*e)->GetStaticMethodID(e, ga, "hotkey", "(Landroid/app/Activity;Ljava/lang/String;)V");
+    if ((*e)->ExceptionCheck(e) || !m) { (*e)->ExceptionClear(e); fprintf(stderr, "[RED] hotkey: com.nxnative.GameActivity.hotkey missing\n"); }
+    else { (*e)->CallStaticVoidMethod(e, ga, m, act, (*e)->NewStringUTF(e, key)); if ((*e)->ExceptionCheck(e)) { (*e)->ExceptionDescribe(e); (*e)->ExceptionClear(e); } }
+    (*vm)->DetachCurrentThread(vm); free(key);
+    return NULL;
+}
+static void front_hotkey(const char *key) { char *k = strdup(key); pthread_t th; if (k && !pthread_create(&th, NULL, hotkey_main, k)) pthread_detach(th); else free(k); }
+// The phone got hot and the picture was made lighter while playing (heat_guard, graphics_auto): said once a session (GameActivity: a toast with the way to
+//   Battery saver), so a softer picture is not taken for a bug. g_heat_live: lighter for heat right now (the menu's Performance page says so)
+static _Atomic int g_heat_said, g_heat_live;
+static void heat_lowered(int on) {
+    atomic_store(&g_heat_live, on);
+    if (on && !atomic_exchange(&g_heat_said, 1)) front_note("heat");
+}
 void front_open_menu(int what) {
     static _Atomic long long last_ms; struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); long long t = ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
     if (t - atomic_load(&last_ms) < 500) return;   // one dialog per press
@@ -205,10 +227,29 @@ static int pad_slot(int32_t dev) {
     return NPAD - 1;
 }
 static int32_t strongest(int32_t a, int32_t b) { return abs(b) > abs(a) ? b : a; }
+// − with another button on a controller (Sword / Shield's helpers): − and R the den reroll (in a solo den lobby), − and ZR turbo on / off, − and ZL the auto egg-walk
+//   on / off. Once per press; the −-hold timers are stopped so a combo never also opens a menu
+static int g_combo_fired; void front_note(const char *key);
+int dm_ldn_solo_lobby(void) __attribute__((weak)); int dm_den_reroll(int delay_ms) __attribute__((weak));   // hle_ldn.c
+extern _Atomic int dm_turbo __attribute__((weak)); extern _Atomic int dm_hide_ui __attribute__((weak)); extern _Atomic int dm_eggwalk __attribute__((weak)); void dm_eggwalk_set(int on) __attribute__((weak));
+static int display_galar(void);
+// Every game: − and Y a clean screenshot (GameActivity.shot), − and X the performance overlay on / off
+static void pad_combo(uint64_t b) {
+    if (g_combo_fired) return;
+    if (b & DM_BTN_Y) { front_hotkey("shot"); fprintf(stderr, "hotkey: screenshot (− and Y)\n"); g_combo_fired = 1; return; }
+    if (b & DM_BTN_X) { front_hotkey("overlay"); fprintf(stderr, "hotkey: performance overlay (− and X)\n"); g_combo_fired = 1; return; }
+    if (!display_galar()) return;
+    if (b & DM_BTN_R) { if (dm_den_reroll && dm_ldn_solo_lobby && dm_ldn_solo_lobby() && dm_den_reroll(300)) { front_note("den-reroll"); fprintf(stderr, "[den] reroll: − and R\n"); } g_combo_fired = 1; }
+    else if (b & DM_BTN_ZR) { if (&dm_turbo) { int on = !atomic_load(&dm_turbo); atomic_store(&dm_turbo, on); front_note(on ? "turbo-on" : "turbo-off"); fprintf(stderr, "turbo: %s (− and ZR)\n", on ? "on" : "off"); } g_combo_fired = 1; }
+    else if (b & DM_BTN_ZL) { if (dm_eggwalk_set) { int on = !atomic_load(&dm_eggwalk); dm_eggwalk_set(on); front_note(on ? "egg-on" : "egg-off"); } g_combo_fired = 1; }
+    else if (b & DM_BTN_L) { if (&dm_hide_ui) { int on = !atomic_load(&dm_hide_ui); atomic_store(&dm_hide_ui, on); fprintf(stderr, "hud: %s (− and L)\n", on ? "hidden" : "shown"); } g_combo_fired = 1; }
+}
 static void pads_merge(void) {
     g_pad_btn = 0; g_pad_lx = g_pad_ly = g_pad_rx = g_pad_ry = 0;
     for (int i = 0; i < NPAD; i++) if (g_pads[i].dev) { g_pad_btn |= g_pads[i].btn | g_pads[i].hat;
         g_pad_lx = strongest(g_pad_lx, g_pads[i].lx); g_pad_ly = strongest(g_pad_ly, g_pads[i].ly); g_pad_rx = strongest(g_pad_rx, g_pads[i].rx); g_pad_ry = strongest(g_pad_ry, g_pads[i].ry); }
+    if (g_pad_btn & DM_BTN_MINUS) pad_combo(g_pad_btn); else g_combo_fired = 0;
+    if (g_combo_fired) g_pad_btn &= ~(DM_BTN_MINUS | DM_BTN_L | DM_BTN_R | DM_BTN_ZL | DM_BTN_ZR | DM_BTN_X | DM_BTN_Y);   // (a combo's buttons do not reach the game until − is let go)
     dm_pad_set(g_pad_btn, g_pad_lx, g_pad_ly, g_pad_rx, g_pad_ry);
 }
 // Controller buttons: an Android key code → Switch buttons table, made once. DM_PAD_LAYOUT=position (default) maps the face buttons by place, the bottom button of an
@@ -216,10 +257,11 @@ static void pads_merge(void) {
 // (the settings screen's remapping, PadMapping.java) then moves single buttons: A B X Y L R ZL ZR LS RS PLUS MINUS UP DOWN LEFT RIGHT
 enum { KC_MAX = 512 };
 static uint64_t g_kc_map[KC_MAX];
+static int g_capture_kc = AKEYCODE_MEDIA_RECORD;   // the Capture key (a clean screenshot, on_input): DM_PAD_MAPPING CAPTURE:<key code>, else the key an Xbox pad's Share button sends
 // the in-game menu's changes to DM_PAD_LAYOUT / DM_PAD_MAPPING (nativeSetting), read here instead of the environment once set; the input thread rebuilds the table
 static pthread_mutex_t g_padset_mu = PTHREAD_MUTEX_INITIALIZER; static char g_padset_layout[16], g_padset_map[512]; static int g_padset_live; static _Atomic int g_padset_dirty;
 static void pad_map_init(void) {
-    memset(g_kc_map, 0, sizeof g_kc_map);
+    memset(g_kc_map, 0, sizeof g_kc_map); g_capture_kc = AKEYCODE_MEDIA_RECORD;
     char lay_live[16], map_live[512]; int live;
     pthread_mutex_lock(&g_padset_mu); live = g_padset_live; strcpy(lay_live, g_padset_layout); strcpy(map_live, g_padset_map); pthread_mutex_unlock(&g_padset_mu);
     static const struct { const char *name; uint64_t bit; int32_t pos, lab; } B[] = {
@@ -237,7 +279,8 @@ static void pad_map_init(void) {
     const char *m = live ? map_live : getenv("DM_PAD_MAPPING"); int moved = 0;
     while (m && *m) {
         char name[8]; int kc; int n = 0;
-        if (sscanf(m, " %7[A-Za-z]:%d%n", name, &kc, &n) == 2 && kc > 0 && kc < KC_MAX)
+        if (sscanf(m, " %7[A-Za-z]:%d%n", name, &kc, &n) == 2 && kc > 0 && kc < KC_MAX && !strcasecmp(name, "CAPTURE")) g_capture_kc = kc;
+        else if (sscanf(m, " %7[A-Za-z]:%d%n", name, &kc, &n) == 2 && kc > 0 && kc < KC_MAX)
             for (unsigned i = 0; i < sizeof B / sizeof *B; i++) if (!strcasecmp(name, B[i].name)) {
                 for (int k = 0; k < KC_MAX; k++) g_kc_map[k] &= ~B[i].bit;   // the button leaves its old key
                 g_kc_map[kc] |= B[i].bit; moved++; }
@@ -374,23 +417,49 @@ JNIEXPORT jboolean JNICALL Java_com_nxnative_GameMenu_nativeSetting(JNIEnv *env,
     else if (!strcmp(k, "DM_LSTICK_SENS")) { extern _Atomic int dm_lstick_pct __attribute__((weak)); int p = v ? atoi(v) : 100; if (p < 50 || p > 300) p = 100; if (&dm_lstick_pct) atomic_store(&dm_lstick_pct, p); else now = 0; }   // (hle_hid.c lsens)
     else if (!strcmp(k, "DM_ASPECT")) __atomic_store_n(&dm_aspect_mode, !v ? DM_ASPECT_FIT : !strcmp(v, "20:9") ? DM_ASPECT_20_9 : !strcmp(v, "fill") || !strcmp(v, "wide") ? DM_ASPECT_FILL : DM_ASPECT_FIT, __ATOMIC_RELAXED);
     else if (!strcmp(k, "DM_COLOR")) { extern volatile int dm_color_mode; dm_color_mode = v && !strcmp(v, "vibrant") ? 1 : v && !strcmp(v, "cinematic") ? 2 : 0; }   // (nvn_vk.c color_mode: live)
-    else if (!strcmp(k, "DM_SCALER")) { extern volatile int dm_scaler_mode; if (!v || !*v) v = getenv("DM_AUTO_SCALER"); dm_scaler_mode = v && !strcmp(v, "sgsr") ? 1 : v && !strcmp(v, "fsr") ? 3 : v && !strcmp(v, "smooth") ? 2 : 0; }   // (Auto: the app's pick)
+    else if (!strcmp(k, "DM_SCALER")) { extern volatile int dm_scaler_mode; extern volatile float dm_scaler_sharpness; if (!v || !*v) v = getenv("DM_AUTO_SCALER"); dm_scaler_mode = v && !strcmp(v, "sgsr") ? 1 : v && !strcmp(v, "fsr") ? 3 : v && !strcmp(v, "smooth") ? 2 : 0;   // (Auto: the app's pick)
+        // (a start on Smooth left the sharpness at -1, "off": Sharp chosen after it then drew the plain stretch until the next start. The player's Sharpness, or 0.7)
+        if (dm_scaler_mode != 2 && dm_scaler_sharpness < 0) { const char *sh = getenv("DM_SCALER_SHARPNESS"); float f = sh && *sh ? (float)atof(sh) : 0.7f; dm_scaler_sharpness = f >= 0 && f <= 2 ? f : 0.7f; } }
     else if (!strcmp(k, "DM_FRAMEGEN")) { extern volatile int dm_framegen_mode; dm_framegen_mode = v && (!strcmp(v, "on") || !strcmp(v, "1")) ? 1 : v && !strcmp(v, "debug") ? 2 : v && !strcmp(v, "lsfg") ? 3 : 0; window_rate(atomic_load(&g_window));   // nvn_vk.c present_window_locked
         window_rate(atomic_load(&g_window)); }   // (Android is told the doubled rate, or the game's own again)
     else if (!strcmp(k, "DM_LSFG_MULT")) { extern volatile int dm_lsfg_mult; int m = v ? atoi(v) : 0; dm_lsfg_mult = m >= 2 && m <= 4 ? m : 0; }   // nvn_vk.c lsfg_mult: 0 auto
-    else if (!strcmp(k, "DM_SCALER_SHARPNESS")) { extern volatile float dm_scaler_sharpness; dm_scaler_sharpness = !v || !strcmp(v, "sharp") ? 0.7f : !strcmp(v, "smooth") ? -1.0f : (float)atof(v); }   // nvn_vk.c scale_draw
+    else if (!strcmp(k, "DM_SCALER_SHARPNESS")) { extern volatile float dm_scaler_sharpness; float f = !v || !strcmp(v, "sharp") ? 0.7f : !strcmp(v, "smooth") ? -1.0f : (float)atof(v); dm_scaler_sharpness = f > 2 ? 2 : f;
+        if (v) setenv("DM_SCALER_SHARPNESS", v, 1); else unsetenv("DM_SCALER_SHARPNESS"); }
+    else if (!strcmp(k, "DM_SCALER_AA")) { extern volatile float dm_scaler_aa; dm_scaler_aa = !v ? 0 : !strcmp(v, "light") ? 0.6f : !strcmp(v, "strong") ? 1.0f : 0;   // nvn_vk.c / nr_scale.c scale_aa (☰ → Display → Edge smoothing)
+        if (v) setenv("DM_SCALER_AA", v, 1); else unsetenv("DM_SCALER_AA"); }   // nvn_vk.c scale_draw, nr_scale.c (the menu's Sharpness slider: 0 to 2)
     else if (!strcmp(k, "DM_CHEATS")) { void dm_cheats_reload(void); dm_cheats_reload(); }   // the menu changed the cheat files or their switches: read again, applied at once
     else if (!strcmp(k, "DM_PAD_LAYOUT") || !strcmp(k, "DM_PAD_MAPPING")) {
         pthread_mutex_lock(&g_padset_mu);
         if (!g_padset_live) { const char *l = getenv("DM_PAD_LAYOUT"), *m = getenv("DM_PAD_MAPPING"); snprintf(g_padset_layout, sizeof g_padset_layout, "%s", l ? l : ""); snprintf(g_padset_map, sizeof g_padset_map, "%s", m ? m : ""); g_padset_live = 1; }
         if (!strcmp(k, "DM_PAD_LAYOUT")) snprintf(g_padset_layout, sizeof g_padset_layout, "%s", v ? v : ""); else snprintf(g_padset_map, sizeof g_padset_map, "%s", v ? v : "");
         pthread_mutex_unlock(&g_padset_mu); atomic_store(&g_padset_dirty, 1);
+    }
+    else if (!strcmp(k, "DM_RTC_OFFSET")) {
+        extern void dm_rtc_set_offset_seconds(int64_t) __attribute__((weak));
+        if (&dm_rtc_set_offset_seconds) {
+            int64_t off = 0;
+            if (v) { char *end = NULL; long long val = strtoll(v, &end, 10); if (end != v && *end == '\0') off = (int64_t)val; }
+            dm_rtc_set_offset_seconds(off);
+        } else now = 0;
     } else now = 0;
     fprintf(stderr, "menu: %s=%s (%s)\n", k, v ? v : "(default)", now ? "now" : "from the next start");
     (*env)->ReleaseStringUTFChars(env, jk, k); (*env)->ReleaseStringUTFChars(env, jv, v0);
     return now ? JNI_TRUE : JNI_FALSE;
 }
 JNIEXPORT void JNICALL Java_com_nxnative_GameMenu_nativeEditTouch(JNIEnv *env, jclass c) { (void)env; (void)c; touch_ui_edit(); }   // "Move the touch controls"
+// the menu's Touch test (GameMenu.java touchTest): the controls as laid out now, and what a finger at (x, y) would hold (touch_ui.c; read only)
+int touch_ui_probe(char *out, int n); const char *touch_ui_target_name(float x, float y);
+JNIEXPORT jstring JNICALL Java_com_nxnative_GameMenu_nativeTouchLayout(JNIEnv *env, jclass c) { (void)c; char b[2048]; touch_ui_probe(b, sizeof b); return (*env)->NewStringUTF(env, b); }
+JNIEXPORT jstring JNICALL Java_com_nxnative_GameMenu_nativeTouchTarget(JNIEnv *env, jclass c, jfloat x, jfloat y) { (void)c; return (*env)->NewStringUTF(env, touch_ui_target_name(x, y)); }
+// the menu's Performance page, "Now in effect": what this start runs with, "key=value" lines (GameMenu.java inEffect words them)
+static int g_qt_tier; int dm_opmode(void) __attribute__((weak)); int rsel_native(void) __attribute__((weak));
+JNIEXPORT jstring JNICALL Java_com_nxnative_GameMenu_nativeInEffect(JNIEnv *env, jclass c) {
+    (void)c; char b[512]; int fl = &dm_fps_live ? __atomic_load_n(&dm_fps_live, __ATOMIC_RELAXED) : 0; const char *ft = getenv("DM_FPS_TARGET"), *dyn = getenv("DM_FPS_DYN"), *cap = getenv("DM_FPS_CAP");
+    snprintf(b, sizeof b, "tier=%d\nrenderer=%s\nmode=%s\nfps=%d\ndyn=%d\ncap=%s\nsaver=%d\nheat=%d\n", g_qt_tier,
+             !rsel_native ? "" : rsel_native() ? "new" : "older", !dm_opmode ? "" : dm_opmode() ? "tv" : "handheld",
+             fl ? fl : ft ? atoi(ft) : 30, dyn != NULL, cap ? cap : "", power_saver(), atomic_load(&g_heat_live));
+    return (*env)->NewStringUTF(env, b);
+}
 // Holding − on a controller for 3 s opens the controller buttons (front_open_menu(1)): a press starts a timer thread that checks the same press is still held
 uint64_t dm_nvn_frame_count(void) __attribute__((weak));   // (nvn: frames presented)
 static _Atomic int g_minus_seq, g_minus_held;
@@ -420,7 +489,7 @@ JNIEXPORT jint JNICALL Java_com_nxnative_GameActivity_nativePerfText(JNIEnv *env
 }
 static void *minus_hold_main(void *p) {
     int seq = (int)(intptr_t)p; usleep(3000000);
-    if (atomic_load(&g_minus_held) && atomic_load(&g_minus_seq) == seq) front_open_menu(1);
+    if (atomic_load(&g_minus_held) && atomic_load(&g_minus_seq) == seq && !g_combo_fired) front_open_menu(1);   // (not after a − combo: pad_combo)
     return NULL;
 }
 static uint64_t g_touch_btn; static int32_t g_touch_s[4];
@@ -433,6 +502,7 @@ static int32_t on_input(struct android_app *app, AInputEvent *e) {
     (void)app; int32_t src = AInputEvent_getSource(e), type = AInputEvent_getType(e);
     if (type == AINPUT_EVENT_TYPE_KEY) {
         int32_t kc = AKeyEvent_getKeyCode(e); uint64_t b = key_bit(kc);
+        if (kc == g_capture_kc) { if (AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_DOWN && AKeyEvent_getRepeatCount(e) == 0) front_hotkey("shot"); return 1; }   // the Capture key: a clean screenshot (key_bit read the mapping first)
         { int touch_ui_edit_back(void); if (kc == AKEYCODE_BACK && AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_UP && touch_ui_edit_back()) return 1; }   // (the layout editor: Back saves and leaves it)
         if (kc == AKEYCODE_BACK && !b) { uint64_t m = AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_DOWN ? DM_BTN_B : 0; dm_input_set(g_touch_btn | m, g_touch_s[0], g_touch_s[1], g_touch_s[2], g_touch_s[3]); return 1; }   // the system back = B (the game never closes on back)
         static uint8_t wasd; int wb = kc == AKEYCODE_W ? 1 : kc == AKEYCODE_S ? 2 : kc == AKEYCODE_A ? 4 : kc == AKEYCODE_D ? 8 : 0;
@@ -1133,6 +1203,37 @@ static void move_aside(const char *p) {   // an existing save folder becomes sav
     snprintf(b, sizeof b, "%s.backup-%04d%02d%02d-%02d%02d%02d", p, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     if (rename(p, b)) fprintf(stderr, "boot: [RED] save folder: could not keep %s as a backup (errno %d)\n", p, errno); else fprintf(stderr, "boot: save folder: the earlier save there kept as %s\n", b);
 }
+// Rolling save backups: at each start, before the game mounts its save, a copy as <player>/save.auto-<date>, the newest 8 kept (the menu's Saves → Save backups puts
+//   one back through save_import at the next start). None when nothing in the save changed since the newest copy, so starts without play add nothing
+static time_t tree_newest(const char *p) {
+    struct stat st; if (lstat(p, &st)) return 0; time_t t = st.st_mtime; if (!S_ISDIR(st.st_mode)) return t;
+    DIR *d = opendir(p); if (!d) return t; struct dirent *e;
+    while ((e = readdir(d))) { if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue; char q[1400]; snprintf(q, sizeof q, "%s/%s", p, e->d_name); time_t u = tree_newest(q); if (u > t) t = u; }
+    closedir(d); return t;
+}
+static void rm_tree(const char *p) {
+    struct stat st; if (lstat(p, &st)) return; if (!S_ISDIR(st.st_mode)) { unlink(p); return; }
+    DIR *d = opendir(p); if (d) { struct dirent *e; while ((e = readdir(d))) { if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue; char q[1400]; snprintf(q, sizeof q, "%s/%s", p, e->d_name); rm_tree(q); } closedir(d); }
+    rmdir(p);
+}
+static int auto_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+static void save_auto_backup(void) {
+    const char *sv = getenv("DM_SAVE"); char own[1100]; if (!sv) { snprintf(own, sizeof own, "%s/save", g_prof); sv = own; }
+    if (!dir_has_files(sv)) return;
+    char *names[64]; int n = 0; DIR *d = opendir(g_prof); if (!d) return; struct dirent *e;
+    while ((e = readdir(d)) && n < 64) if (!strncmp(e->d_name, "save.auto-", 10)) names[n++] = strdup(e->d_name);
+    closedir(d); qsort(names, (size_t)n, sizeof *names, auto_cmp);   // (yyyymmdd-hhmmss: the names sort by time)
+    char q[1400]; struct stat bs;
+    if (n) { snprintf(q, sizeof q, "%s/%s", g_prof, names[n - 1]); if (!stat(q, &bs) && tree_newest(sv) <= bs.st_mtime) { fprintf(stderr, "boot: save backups: the save is unchanged since %s\n", names[n - 1]); goto out; } }
+    { time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm); char tmp[1400];
+      snprintf(q, sizeof q, "%s/save.auto-%04d%02d%02d-%02d%02d%02d", g_prof, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+      snprintf(tmp, sizeof tmp, "%s/save.autotmp", g_prof); rm_tree(tmp); int files = 0;
+      if (!cp_tree(sv, tmp, &files) || rename(tmp, q)) { rm_tree(tmp); fprintf(stderr, "boot: [RED] save backups: copying the save failed (errno %d)\n", errno); goto out; }
+      fprintf(stderr, "boot: save backups: the save (%d files) kept as %s\n", files, strrchr(q, '/') + 1); }
+    for (int i = 0; i + 7 < n; i++) { snprintf(q, sizeof q, "%s/%s", g_prof, names[i]); rm_tree(q); }   // (with the new one: the newest 8)
+out:
+    for (int i = 0; i < n; i++) free(names[i]);
+}
 static int g_save_imported;   // a save archive was installed into the app's folder at this start: with the save in Documents, it is copied there
 static void save_place(void) {
     char app[1100], shared[1100], par[1100], st[1200], cur[16] = "app"; const char *e = getenv("DM_SAVE_SHARED"); int want = e && atoi(e) == 1;
@@ -1545,8 +1646,8 @@ static void heat_guard(void) {
     atomic_store(&g_guard_heat, hot ? 2 : 0);   // (no frame-rate steps here: hot means the scale is at its heat step already)
     // Sword / Shield take the scale while playing (hle_resscale.c: the game's own setter; no crash tied to it), so heat steps it at once
     if (hot && !on) { on = 1; calm_n = 0; dm_res_factor_set(0.667f);
-        fprintf(stderr, "heat guard: the phone is hot (thermal status %d, headroom %.2f, GPU limit %.0f %% of its top clock): 3D render scale %d %% (about 720p) until it cools\n", g_heat_st, (double)g_heat_hr, cs >= 0 ? cs * 100.0 : -1.0, (int)(0.667f * 100 + 0.5f)); }
-    else if (on && calm_n >= 12) { on = 0; dm_res_factor_set(1.0f); fprintf(stderr, "heat guard: cooled down: the game's own 3D render scale again\n"); }
+        fprintf(stderr, "heat guard: the phone is hot (thermal status %d, headroom %.2f, GPU limit %.0f %% of its top clock): 3D render scale %d %% (about 720p) until it cools\n", g_heat_st, (double)g_heat_hr, cs >= 0 ? cs * 100.0 : -1.0, (int)(0.667f * 100 + 0.5f)); heat_lowered(1); }
+    else if (on && calm_n >= 12) { on = 0; dm_res_factor_set(1.0f); fprintf(stderr, "heat guard: cooled down: the game's own 3D render scale again\n"); heat_lowered(0); }
 }
 // Locked 30, the last lever (Sword and Shield; Legends: Arceus has the same with its draw distance, lock30_draw there): when the lightest 3D render scale still falls
 //   short of 30 for 30 s, lighter shadows (DM_SHADOWS=low: 512 x 512 maps) and a shorter terrain-detail distance (DM_DRAW_DIST=75) are remembered in
@@ -1634,6 +1735,7 @@ static void graphics_auto(void) {
         int for_heat = hot && lv < RES_HOT && since >= 6 && !noheat && !probe,   // (heat alone stops at 720p; only a frame rate short of 30 goes lower)
             for_rate = (slow >= (gpu_bound ? 1 : 3) || fgp) && !nogain && !probe && !cpu_bound && !nr_auto_res();   // (one step at a time: the last one judged first; automatic resolution: its own)
         atomic_store(&g_guard_heat, hot ? (lv >= RES_HOT ? 2 : 1) : 0);
+        if (!hot && lv == 0) atomic_store(&g_heat_live, 0);   // (back at the full picture: no longer lighter for heat, the menu's "Now in effect")
         atomic_store(&g_guard_room, g_fps_guard && lv < res_lowest() && !nogain && !probe && !cpu_bound && !fgp && !nr_auto_res());
         if (fgp && for_rate) fprintf(stderr, "fps guard: frame generation costs the game frames: a lighter 3D picture first\n");
         // up early: the GPU's time projected to the next larger size (pixels grow with the square of the scale) fits in 75 % of the budget, after 10 s calm at the full rate
@@ -1644,7 +1746,7 @@ static void graphics_auto(void) {
             probe = 3; probe_hot = for_heat; fps_was = fps_avg > 1 ? fps_avg : fps;
             lv++; if (for_heat && lv < RES_HOT) lv = RES_HOT;   // hot: straight to 720p (67 % of 1080p), not one step every 30 s while the phone keeps heating up
             dm_res_factor_set(k_res_steps[lv]); cool = 0; held = 0; slow = 0; since = 0;
-            if (for_heat) fprintf(stderr, "graphics auto: the phone is hot: 3D render scale %d %% (about %dp)\n", (int)(k_res_eff[lv] * 100 + 0.5f), (int)(1080 * k_res_eff[lv] + 0.5f));
+            if (for_heat) { fprintf(stderr, "graphics auto: the phone is hot: 3D render scale %d %% (about %dp)\n", (int)(k_res_eff[lv] * 100 + 0.5f), (int)(1080 * k_res_eff[lv] + 0.5f)); heat_lowered(1); }
             else fprintf(stderr, "fps guard: %.1f fps, short of %d (GPU %.1f ms, game thread %.1f ms of %.1f): 3D render scale %d %%; a step up after %d s steady\n", fps, g_fps_guard, gpu, cpu, budget, (int)(k_res_eff[lv] * 100 + 0.5f), wait * 5);
         } else if (((lv > 0 && cool >= wait) || up_early) && !(power_saver() && lv <= RES_HOT)) {
             lv--; dm_res_factor_set(k_res_steps[lv]); cool = 0; held = 0; slow = 0; since = 0; probe = 0;
@@ -2006,6 +2108,7 @@ static void host_start(void) {
       } }
     snprintf(p, sizeof p, "%s/save", g_prof); mkdir(p, 0755); snprintf(p, sizeof p, "%s/temp", g_files); mkdir(p, 0755);
     save_place();   // (DM_SAVE_SHARED: the save in Documents, copied over at this start when the choice changed; after an import, which lands in the app's folder)
+    save_auto_backup();   // (the save as this start found it, before the game writes)
     snprintf(p, sizeof p, "%s/RomFS", g_game);
     if (stat(p, &st)) { fprintf(stderr, "boot: game files not found: %s (install the bundle, or copy RomFS, patched, shaders.pak, shader_map.tsv and font there)\n", p); ALOG("game files missing in %s", g_files); return; }
     chdir(g_files);
@@ -2496,6 +2599,7 @@ __attribute__((weak)) void nvn_vk_cache_save(void);
 __attribute__((weak)) void nvn_vk_heap_alive(void);   // nvn_vk.c: the dma-buf heap route lived to the background, so its crash marker goes
 __attribute__((weak)) void nvn_vk_window_term(void);   // releases the swapchain while the window still exists (nvn_vk.c)   // the pipeline cache file (nvn_vk.c), written when the app goes to the background
 static _Atomic int g_call_paused;
+JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeShotPrep(JNIEnv *env, jclass c) { (void)env; (void)c; touch_ui_hide(); }   // (a clean screenshot: GameActivity.java shot)
 JNIEXPORT void JNICALL Java_com_nxnative_GameActivity_nativeCallPause(JNIEnv *env, jclass c, jboolean on) {   // GameActivity.java callPoll: a call pauses the game and its sound
     (void)env; (void)c;
     { static int keep = -1; if (keep < 0) { const char *e = getenv("DM_CALL_PAUSE"); keep = e && !strcmp(e, "0"); }   // DM_CALL_PAUSE=0: a call leaves the game running (tests on a phone in a voice chat)

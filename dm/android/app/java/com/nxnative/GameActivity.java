@@ -63,6 +63,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
             if (!GameSettings.get(this, "DM_DISPLAY_RATE").equals("phone")) {
                 String fg = GameSettings.get(this, "DM_FRAMEGEN"); boolean gen = GameSettings.frameGenDev(this) && !fg.isEmpty() && !fg.equals("off");   // (locked off for now)
                 String f = GameSettings.get(this, "DM_FPS_TARGET"); int fps = f.equals("60") && GameSettings.has60(this) ? 60 : 30;
+                if (GameSettings.galar(this) && !f.equals("30") && GameSettings.maxRefresh(this) >= 119) fps = 120;   // (Sword / Shield: 40 / 60 in 120 Hz slots, android_main.c)
                 android.view.Display.Mode cur = d.getMode(), best = null;
                 for (android.view.Display.Mode m : d.getSupportedModes()) {
                     if (m.getPhysicalWidth() != cur.getPhysicalWidth() || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
@@ -181,6 +182,7 @@ public final class GameActivity extends NativeActivity implements InputManager.I
             if (perfH == null) perfH = new android.os.Handler(android.os.Looper.getMainLooper());
             perfH.post(new Runnable() { public void run() {
                 if (!perfOn) return;
+                if (shooting) { perfH.postDelayed(this, 300); return; }   // (a clean screenshot is being taken: shot)
                 String line = perfLine(); t.setText(line);
                 int drawn = 0;
                 try { android.graphics.Bitmap b = perfBitmap(line); byte[] px = new byte[b.getByteCount()]; b.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(px));
@@ -192,6 +194,37 @@ public final class GameActivity extends NativeActivity implements InputManager.I
                     android.view.View root = getWindow().getDecorView();
                     try { perf.showAtLocation(root, android.view.Gravity.TOP | android.view.Gravity.START, 16, 16); } catch (RuntimeException e) { perf = null; } }
                 perfH.postDelayed(this, 1000); } });
+        });
+    }
+    // A clean screenshot (the menu's Quick page): the touch controls and the performance line left out for a moment, then the window's picture as the game drew it,
+    //   saved to Pictures/<the app's name> (MediaStore: no permission). Only the game's own picture: what Android draws over it (the status bar) is not in the window
+    private static native void nativeShotPrep();   // android_main.c → touch_ui_hide
+    private volatile boolean shooting;
+    static volatile android.net.Uri lastShot;   // the last screenshot saved (the menu's Quick page: share it)
+    void shot() {
+        runOnUiThread(() -> {
+            shooting = true; try { nativeShotPrep(); if (perfOn) nativePerfText(null, 0, 0, 0, 0); } catch (UnsatisfiedLinkError e) { }
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                android.view.View v = getWindow().getDecorView(); int w = v.getWidth(), h = v.getHeight();
+                if (w <= 0 || h <= 0) { shooting = false; return; }
+                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                android.view.PixelCopy.request(getWindow(), b, r -> {
+                    shooting = false;
+                    if (r != android.view.PixelCopy.SUCCESS) { android.widget.Toast.makeText(this, T.t(this, "Screenshot failed (%d)", r), android.widget.Toast.LENGTH_SHORT).show(); b.recycle(); return; }
+                    new Thread(() -> {
+                        String name = "Screenshot_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(new java.util.Date()) + ".png"; boolean ok = false;
+                        try { android.content.ContentValues cv = new android.content.ContentValues();
+                              cv.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name); cv.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+                              cv.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/" + getApplicationInfo().loadLabel(getPackageManager()));
+                              android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                              if (u != null) try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { ok = o != null && b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, o); }
+                              if (ok) lastShot = u; }
+                        catch (Exception e) { ok = false; }
+                        b.recycle(); final boolean done = ok;
+                        runOnUiThread(() -> android.widget.Toast.makeText(this, done ? T.t(this, "Screenshot saved to Pictures. To share it: ☰ → Quick.") : T.t(this, "Screenshot could not be saved"), android.widget.Toast.LENGTH_SHORT).show());
+                    }).start();
+                }, new android.os.Handler(android.os.Looper.getMainLooper()));
+            }, 400);   // (the menu gone and a few frames drawn without the controls)
         });
     }
     // the line as the popup shows it (11 sp white with a shadow, on 40 % black, 12 x 4 px padding), premultiplied RGBA (ARGB_8888's bytes in memory)
@@ -272,7 +305,33 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         }, "live shaders");
         t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); t.start();
     }
-    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); osSaver(); }
+    @Override protected void onResume() { super.onResume(); check(); displayMode(); gyro(); batteryOn(); osSaver(); calibTipArm(); }
+    // the last screenshot to another app (Android's share sheet); the picture is the app's own MediaStore entry, read permission handed over with it
+    void shareShot() {
+        android.net.Uri u = lastShot; if (u == null) return;
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, u)
+            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(android.content.Intent.createChooser(i, T.t(this, "Share the screenshot"))); }
+        catch (Exception e) { android.widget.Toast.makeText(this, T.t(this, "No app here can take the picture"), android.widget.Toast.LENGTH_SHORT).show(); }
+    }
+    // A controller hotkey (android_main.c pad_combo: − and Y, − and X), on the UI thread: a clean screenshot, the performance overlay on / off (kept, as the menu's)
+    static void hotkey(android.app.Activity a, String key) {
+        if (!(a instanceof GameActivity)) return; GameActivity g = (GameActivity) a;
+        g.runOnUiThread(() -> {
+            if ("shot".equals(key)) g.shot();
+            else if ("overlay".equals(key)) { boolean on = !"on".equals(GameSettings.get(g, "DM_PERF_OVERLAY")); GameSettings.set(g, "DM_PERF_OVERLAY", on ? "on" : ""); g.perfOverlay(on); }
+        });
+    }
+    // Calibrate, offered once (players asked for presets and said settings did nothing, Galar #315 #412 #459, when Calibrate was in the menu all along): after 10
+    //   minutes of play on Graphics Auto with no calibration made, a note says where it is. Once per game folder (calib_tip), and only while the game is in front
+    private final android.os.Handler tipH = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable tipR = () -> {
+        File d = GameSettings.dir(this), mark = new File(d, "calib_tip");
+        if (mark.exists() || new File(d, "calibration.txt").exists() || !GameSettings.get(this, "DM_GRAPHICS").isEmpty()) return;
+        try { mark.createNewFile(); } catch (java.io.IOException e) { }
+        android.widget.Toast.makeText(this, T.t(this, "Game slow or the phone hot? ☰ → Performance → Calibrate performance picks the quality this phone holds."), android.widget.Toast.LENGTH_LONG).show();
+    };
+    private void calibTipArm() { tipH.removeCallbacks(tipR); if (!new File(GameSettings.dir(this), "calib_tip").exists()) tipH.postDelayed(tipR, 10 * 60 * 1000L); }
     // The phone's own battery saver (Android's, not the menu's Power setting): makers cap the CPU and GPU clocks under it, and nothing told the player (Galar #458:
     //   a Dimensity 8300's three Cortex-A715s held under the little cores' clock, 15 fps). Said once a session, when the game comes to the front with it on
     private boolean osSaverSaid;
@@ -321,7 +380,24 @@ public final class GameActivity extends NativeActivity implements InputManager.I
         if (listen) callH.postDelayed(audioOthersR, 5000);   // (to see a minute go by)
         else if (g < 1) callH.postDelayed(audioOthersR, gainLow - now + 50);   // (back to full after the answer)
     }
-    @Override protected void onPause() { gyroOff(); super.onPause(); }
+    @Override protected void onPause() { gyroOff(); batteryOff(); tipH.removeCallbacks(tipR); super.onPause(); }
+    // Low battery (once a session, off the charger): at 15 % a note to save soon, and battery-saver pacing for the rest of this session (as the menu's Power: Battery
+    //   saver, not stored; Legends: Arceus, which has no Power setting: the note only). A player who chose Battery saver or plugs in sees nothing
+    private boolean lowSaid; private android.content.BroadcastReceiver batRx;
+    private void batteryOn() {
+        if (batRx != null || lowSaid) return;
+        batRx = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) {
+            int lv = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) * 100 / Math.max(1, i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100));
+            boolean plugged = i.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            if (lowSaid || plugged || lv < 0 || lv > 15) return;
+            lowSaid = true; boolean saver = "saver".equals(GameSettings.get(GameActivity.this, "DM_POWER")) || GameSettings.arceus(GameActivity.this);   // (Legends: Arceus: no Power setting, none switched on)
+            if (!saver) GameMenu.live("DM_POWER", "saver");
+            android.widget.Toast.makeText(GameActivity.this, saver ? T.t(GameActivity.this, "Battery at %d %%: save in the game soon", lv)
+                : T.t(GameActivity.this, "Battery at %d %%: save in the game soon. Battery saver is on until the game closes", lv), android.widget.Toast.LENGTH_LONG).show();
+            batteryOff(); } };
+        registerReceiver(batRx, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+    private void batteryOff() { if (batRx != null) { try { unregisterReceiver(batRx); } catch (IllegalArgumentException e) { } batRx = null; } }
     // Android short of memory, or the game off the screen: the engine gives back what it keeps only as a cache (nvn_vk.c mp_serve), so Android is less likely to end
     //   the game to get memory (4 / 6 GB phones). Since Android 14 only TRIM_MEMORY_UI_HIDDEN and _BACKGROUND reach an app; the engine also watches the phone's
     //   available memory itself (android_main.c log_mirror)

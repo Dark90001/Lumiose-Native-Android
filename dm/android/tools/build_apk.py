@@ -116,6 +116,7 @@ def main():
 {''.join(f'    <queries><package android:name="{p}" /></queries>' + chr(10) for p in sorted({f.get('setup_from_app', '') for f in fam} - {''}))}    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -185,6 +186,12 @@ def main():
         z.writestr('assets/setup_from', ''.join(f'{f.id}\t{f.get("setup_from_app")}\n' for f in fam if f.get('setup_from_app', '')))   # an installed app a game can be set up from (SetupActivity)
         z.writestr('assets/app', f'{a.name}\t{g.get("app_repo", "github.com/simipoB/Galar-Native-Android")}\n')   # the app's name and where its official releases are (SetupActivity)
         for t in sorted(glob.glob(os.path.join(ANDROID, 'app/assets/lang/*.tsv'))): z.write(t, 'assets/lang/' + os.path.basename(t))   # the app's text in other languages (T.java)
+        # every text the app shows has a line in each language table (lang_check.py): a missing one shows in English. Said here, the build goes on
+        try:
+            r = subprocess.run([sys.executable, os.path.join(HERE, 'lang_check.py')], capture_output=True, text=True)
+            miss = [l for l in r.stdout.splitlines() if ': missing: ' in l or 'placeholders differ' in l]
+            if miss: print(f'build_apk: WARNING: {len(miss)} app texts are missing or wrong in the language tables (dm/android/tools/lang_check.py lists them)', file=sys.stderr)
+        except Exception as e: print(f'build_apk: lang_check.py did not run: {e}', file=sys.stderr)
         # the licences (GameMenu's About page): the app's own (NOTICE, then the GPL-3.0 text and the MIT notice its older code keeps), whose notice must stay with every
         #   copy, then the third-party code and fonts the APK carries.
         #   licenses/index.tsv: file, name, what it is; the app's own first. A build without the app's LICENSE fails: an APK must not go out without its notice

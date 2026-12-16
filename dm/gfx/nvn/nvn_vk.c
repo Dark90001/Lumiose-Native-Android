@@ -8076,10 +8076,16 @@ static float scale_sharpness(void) {
     float s = dm_scaler_sharpness;
     if (s > -2) return s;
     const char *e = getenv("DM_SCALER");
+    // the menu's Sharpness slider (DM_SCALER_SHARPNESS, 0 to 2; Sharp and FSR): before it, a saved value was set live only and every start went back to 0.7
+    { const char *ss = getenv("DM_SCALER_SHARPNESS"); if (ss && *ss && !(e && (!strcmp(e, "smooth") || !strcmp(e, "off")))) { float v = (float)atof(ss); if (v >= 0 && v <= 2) {dm_scaler_sharpness = v; return v; } } }
     s = !e || !*e || !strcmp(e, "sharp") || !strcmp(e, "fsr") || !strcmp(e, "sgsr") ? 0.7f : !strcmp(e, "smooth") || !strcmp(e, "off") ? -1.0f : fminf(2.0f, fmaxf(0.0f, (float)atof(e)));
     dm_scaler_sharpness = s;
     return s;
 }
+// Edge smoothing (DM_SCALER_AA, ☰ → Display → Edge smoothing, live: android_main.c): light 0.6, strong 1. On, the sharp upscaler's shader runs for every picture,
+//   scaled up or not, with the strength negated: scale.frag then blends along edges instead of sharpening (less shimmer on grass, fences, hair). SGSR and FSR give way to it
+extern volatile float dm_scaler_aa;   // (gfx_state.c)
+static float scale_aa(void) { float a = dm_scaler_aa; if (a >= 0) return a; const char *e = getenv("DM_SCALER_AA"); a = !e || !*e ? 0 : !strcmp(e, "light") ? 0.6f : !strcmp(e, "strong") ? 1.0f : fminf(1.0f, fmaxf(0.0f, (float)atof(e))); dm_scaler_aa = a; return a; }
 static int scale_setup(VkFormat fmt, int which) {
     if (SC.failed || SC.bad[which] || !p_push) return 0;
     if (SC.pipe[which] && SC.fmt[which] == fmt) return 1;
@@ -8280,9 +8286,9 @@ static void scale_rec(VkCommandBuffer cb, int which, VkImageView sv, uint32_t tw
 // as after the blit. Returns 0 (nothing recorded: the caller blits) when the upscaler does not apply
 static int scale_draw_view(VkCommandBuffer cb, VkImageView sv, uint32_t tw, uint32_t th, int32_t cx, int32_t cy, int32_t cw, int32_t ch, int flip, uint32_t ii, const int32_t box[4]) {
     int mode = scaler_mode(); float sh = scale_sharpness();
-    if (!W.rot && !color_mode() && (mode == 2 || (sh < 0 && mode != 3) || box[2] <= cw || box[3] <= ch)) return 0;   // not scaling up, or the plain stretch chosen: the blit (a turned swapchain, or a colour chosen, always draws here)
+    if (!W.rot && !color_mode() && !(scale_aa() > 0) && (mode == 2 || (sh < 0 && mode != 3) || box[2] <= cw || box[3] <= ch)) return 0;   // not scaling up, or the plain stretch chosen: the blit (a turned swapchain, or a colour chosen, always draws here)
     if (!sv || tw == 0 || th == 0 || !W.view[ii]) return 0;
-    if (mode == 3 && box[2] > cw && box[3] > ch && fsr_draw(cb, sv, tw, th, cx, cy, cw, ch, flip, ii, box, sh)) {   // FSR 1 (fsr_draw); else the sharp upscaler below
+    if (mode == 3 && !(scale_aa() > 0) && box[2] > cw && box[3] > ch && fsr_draw(cb, sv, tw, th, cx, cy, cw, ch, flip, ii, box, sh)) {   // FSR 1 (fsr_draw); else the sharp upscaler below
         VkImageMemoryBarrier eb = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
             .oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .image = W.img[ii], .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
@@ -8290,9 +8296,10 @@ static int scale_draw_view(VkCommandBuffer cb, VkImageView sv, uint32_t tw, uint
         static int said; if (!said++) VLOG("upscaler FSR 1: %dx%d → %dx%d%s", cw, ch, box[2], box[3], W.rot ? " (pre-rotated)" : "");
         return 1;
     }
-    int which = mode == 1 && !color_mode() ? 1 : 0; if (which && !scale_setup(W.fmt, 1)) which = 0;   // (SGSR has no colour: with one chosen, the sharp upscaler)
+    int which = mode == 1 && !color_mode() && !(scale_aa() > 0) ? 1 : 0; if (which && !scale_setup(W.fmt, 1)) which = 0;   // (SGSR has no colour: with one chosen, the sharp upscaler)
     if (!scale_setup(W.fmt, which)) return 0;
     if (mode == 2 || sh < 0) sh = 0;   // (turned but smooth: plain bilinear)
+    if (scale_aa() > 0) sh = -scale_aa();   // (edge smoothing: scale.frag smooths instead)
     VkImageMemoryBarrier ib = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,   /* (READ: the pass after loads it; SYNC-HAZARD-READ-AFTER-WRITE) */
         .oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .image = W.img[ii], .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
@@ -8312,7 +8319,7 @@ static int scale_draw_view(VkCommandBuffer cb, VkImageView sv, uint32_t tw, uint
 // (the game's own frame x: sampled through a view of it; sv / tw / th above: any picture in the GENERAL layout, frame generation's in-between one)
 static int scale_draw(VkCommandBuffer cb, vtex *x, int32_t cx, int32_t cy, int32_t cw, int32_t ch, int flip, uint32_t ii, const int32_t box[4]) {
     if (!(x->usage & VK_IMAGE_USAGE_SAMPLED_BIT) || x->is3d) return 0;
-    if (!W.rot && !color_mode() && (scaler_mode() == 2 || (scale_sharpness() < 0 && scaler_mode() != 3) || box[2] <= cw || box[3] <= ch)) return 0;   // (the blit: no view needed)
+    if (!W.rot && !color_mode() && !(scale_aa() > 0) && (scaler_mode() == 2 || (scale_sharpness() < 0 && scaler_mode() != 3) || box[2] <= cw || box[3] <= ch)) return 0;   // (the blit: no view needed)
     return scale_draw_view(cb, view_get(x, VK_IMAGE_VIEW_TYPE_2D, x->fmt, 0, 1, 0, 1, SW_ID, VK_IMAGE_ASPECT_COLOR_BIT), x->w, x->h, cx, cy, cw, ch, flip, ii, box);
 }
 // ---------- Frame generation (nvn_fgen.h): DM_FRAMEGEN=on, off by default, experimental ----------
@@ -8692,13 +8699,14 @@ static int present_compose_one(VkCommandBuffer cb, uint32_t ii, const pres_src *
     int32_t cx = s->cx, cy = s->cy, cw = s->cw, ch = s->ch;
     int32_t box[4]; dm_picture_box((int32_t)W.lext.width, (int32_t)W.lext.height, cw, ch, box);
     int mode = scaler_mode(); float sh = scale_sharpness(); int up = box[2] > cw && box[3] > ch;
-    int plain = !W.rot && !color_mode() && (mode == 2 || (sh < 0 && mode != 3) || !up);   // (where the three-step compose blits)
-    int which = !plain && mode == 1 && !color_mode() ? 1 : 0; if (which && !scale_setup(W.fmt, 1)) which = 0;   // (SGSR has no colour: with one chosen, the sharp upscaler)
+    int plain = !W.rot && !color_mode() && !(scale_aa() > 0) && (mode == 2 || (sh < 0 && mode != 3) || !up);   // (where the three-step compose blits)
+    int which = !plain && mode == 1 && !color_mode() && !(scale_aa() > 0) ? 1 : 0; if (which && !scale_setup(W.fmt, 1)) which = 0;   // (SGSR has no colour: with one chosen, the sharp upscaler)
     // the picture made visible to the fragment shader that samples it (the game's frame: its passes, copies; frame generation's: its render or compute passes)
     VkMemoryBarrier mb = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT };
     vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &mb, 0, NULL, 0, NULL);
-    int fsr = !plain && mode == 3 && up && fsr_easu(cb, sv, tw, th, cx, cy, cw, ch, flip, box);   // (FSR 1's first half into its own image, before the pass; else the sharp upscaler)
-    if (plain || (!fsr && (mode == 2 || sh < 0))) sh = 0;   // (the plain stretch, or turned but smooth: plain bilinear; FSR keeps the setting, as fsr_draw)
+    int fsr = !plain && mode == 3 && up && !(scale_aa() > 0) && fsr_easu(cb, sv, tw, th, cx, cy, cw, ch, flip, box);   // (FSR 1's first half into its own image, before the pass; else the sharp upscaler)
+    if (plain || (!fsr && (mode == 2 || sh < 0))) sh = 0;
+    if (!fsr && scale_aa() > 0) sh = -scale_aa();   // (edge smoothing: scale.frag smooths instead)   // (the plain stretch, or turned but smooth: plain bilinear; FSR keeps the setting, as fsr_draw)
     dm_ovl_item it[128]; int n = ovl_prep(cb, W.fmt, W.lext, it, 128);   // (the label atlas uploaded outside the pass)
     // (from COLOR_ATTACHMENT_OUTPUT: the stage the image's acquire semaphore is waited at, so the transition follows it)
     VkImageMemoryBarrier ib = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,

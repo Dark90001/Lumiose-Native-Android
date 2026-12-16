@@ -47,7 +47,14 @@ import java.util.zip.ZipOutputStream;
 public final class GameMenu {
     private GameMenu() { }
     private static native boolean nativeSetting(String key, String value);
+    static void live(String key, String value) { try { nativeSetting(key, value); } catch (UnsatisfiedLinkError e) { } }   // a setting for this session only (GameActivity: low battery)
     private static native void nativeEditTouch();
+    private static native String nativeTouchLayout();   // android_main.c → touch_ui.c touch_ui_probe: "name x y radius shown" lines
+    private static native String nativeTouchTarget(float x, float y);   // touch_ui.c: what a finger landing there would hold
+    private static native String nativeInEffect();   // android_main.c: what this start runs with, "key=value" lines
+    private static native boolean nativeDenLobby();   // android_main.c → hle_ldn.c: in a solo den lobby
+    private static native boolean nativeDenReroll();
+    private static native int nativeQuick(int what, int set);   // android_main.c: 0 turbo, 1 auto egg-walk; set -1 reads, 0 / 1 sets; returns the state   // the one-tap den reroll (dm_den_reroll)
     private static native String nativeLsfgImport(byte[] dll, String dir);
     private static native byte[] nativeCheatInfo();   // android_main.c → cheats.c dm_cheats_info
     private static native String nativeFramegenNote();   // android_main.c: "" making pictures (or off), "paused:<fps>", "slow:<ms>", "cost:<fps>", "off"
@@ -77,11 +84,12 @@ public final class GameMenu {
         TextView t = new TextView(a); t.setText(s); t.setTextSize(sp); t.setTextColor(color); if (bold) t.setTypeface(Typeface.DEFAULT_BOLD); return t;
     }
     private static String t(Activity a, String en, Object... args) { return T.t(a, en, args); }
+    private static boolean za(Activity a) { return "0100F43008C44000".equalsIgnoreCase(GameSettings.game(a)[0]); }   // Pokémon Legends: Z-A (Lumiose Native; this file is the same in every app)
 
     // ---------- the panel ----------
     private static Dialog dlg; private static Activity act; private static LinearLayout rail, body; private static ScrollView scroll; private static TextView status;
-    private static String page = "display"; private static final Set<String> RESTART = new HashSet<>();   // settings changed that apply from the next start
-    private static final String[][] TABS = { { "display", "Display" }, { "perf", "Performance" }, { "controls", "Controls" }, { "mods", "Mods" }, { "cheats", "Cheats" }, { "saves", "Saves" },
+    private static String page = "quick"; private static final Set<String> RESTART = new HashSet<>();   // settings changed that apply from the next start
+    private static final String[][] TABS = { { "quick", "Quick" }, { "display", "Display" }, { "perf", "Performance" }, { "controls", "Controls" }, { "mods", "Mods" }, { "cheats", "Cheats" }, { "saves", "Saves" },
                                              { "online", "Online" }, { "system", "System" }, { "about", "About" } };
 
     // android_main.c: what 0 = the menu, 1 = the controller buttons
@@ -131,7 +139,7 @@ public final class GameMenu {
     private static void go(String p) {
         page = p; Activity a = act; if (a == null || body == null) return;
         rail.removeAllViews();
-        String top = p.equals("remap") ? "controls" : p.equals("driver") ? "system" : p.equals("order") ? "mods" : p.equals("cheatadd") ? "cheats" : p;
+        String top = p.equals("remap") ? "controls" : p.equals("backups") || p.equals("files") ? "saves" : p.equals("driver") ? "system" : p.equals("order") ? "mods" : p.equals("cheatadd") ? "cheats" : p;
         for (String[] tb : TABS) {
             boolean on = tb[0].equals(top);
             TextView r = text(a, t(a, tb[1]), 15, on ? TEXT : SUB, on); r.setPadding(dp(a, 14), dp(a, 11), dp(a, 10), dp(a, 11));
@@ -140,7 +148,9 @@ public final class GameMenu {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(a, 4); rail.addView(r, lp);
         }
         body.removeAllViews();
+        restartCard(a, p);
         switch (p) {
+            case "quick": quick(a); break;
             case "display": display(a); break;
             case "perf": perf(a); break;
             case "controls": controls(a); break;
@@ -150,6 +160,8 @@ public final class GameMenu {
             case "cheats": cheats(a); break;
             case "cheatadd": cheatAdd(a); break;
             case "saves": saves(a); break;
+            case "backups": backups(a); break;
+            case "files": files(a); break;
             case "online": online(a); break;
             case "driver": driver(a); break;
             case "about": about(a); break;
@@ -276,6 +288,40 @@ public final class GameMenu {
         if (!now) RESTART.add(key);
     }
 
+    // Settings changed this time that apply from the next start: a card at the top of every page with Restart now (players closed and opened the app by hand, or
+    //   thought the setting did nothing). Only over the game (the panel over the setup screen has no game to restart)
+    private static void restartCard(Activity a, String p) {
+        if (RESTART.isEmpty() || !(a instanceof GameActivity) || p.equals("remap") || p.equals("cheatadd")) return;
+        LinearLayout c = card(a); titleRow(a, c, t(a, "Some changes apply from the next start"), null);
+        c.addView(text(a, t(a, "Restart the game to use them now. Progress you have not saved in the game is lost, as on the console."), 13, SUB, false));
+        LinearLayout r = new LinearLayout(a); c.addView(r);
+        button(a, r, t(a, "Restart now"), true, () -> confirm(a, t(a, "Restart the game? Progress you have not saved in the game is lost, as on the console."), t(a, "Restart"), () -> restartNow(a)));
+    }
+    // "Now in effect" on the Performance page (android_main.c nativeInEffect): what Auto picked for this start, so a player sees what a setting changed
+    private static String inEffect(Activity a) {
+        String raw; try { raw = nativeInEffect(); } catch (UnsatisfiedLinkError e) { return null; }
+        if (raw == null || raw.isEmpty()) return null;
+        Map<String, String> v = new HashMap<>(); for (String l : raw.split("\n")) { int k = l.indexOf('='); if (k > 0) v.put(l.substring(0, k), l.substring(k + 1)); }
+        List<String> out = new ArrayList<>(); String tier = v.getOrDefault("tier", "-1");
+        if (tier.equals("0")) out.add(t(a, "quality tier: top")); else if (tier.equals("1")) out.add(t(a, "quality tier: middle")); else if (tier.equals("2")) out.add(t(a, "quality tier: low"));
+        String r = v.getOrDefault("renderer", ""); if (r.equals("new")) out.add(t(a, "the new renderer")); else if (r.equals("older")) out.add(t(a, "the older engine"));
+        String m = v.getOrDefault("mode", ""); if (m.equals("tv")) out.add(t(a, "TV mode (docked)")); else if (m.equals("handheld")) out.add(t(a, "handheld mode"));
+        String fps = v.getOrDefault("fps", "30"), cap = v.getOrDefault("cap", "");
+        out.add(v.getOrDefault("dyn", "0").equals("1") ? t(a, "up to %s fps", cap.isEmpty() ? fps : cap) : t(a, "%s fps", fps));
+        if (v.getOrDefault("saver", "0").equals("1")) out.add(t(a, "Battery saver"));
+        if (v.getOrDefault("heat", "0").equals("1")) out.add(t(a, "a lighter picture while the phone is hot"));
+        return t(a, "Now in effect: %s", String.join(" · ", out));
+    }
+    // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
+    private static void calibrate(Activity a) {
+        android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);   // (the phone's battery saver caps the clocks: measured under it, the phone would look slower than it is, Galar #458)
+        if (pm != null && pm.isPowerSaveMode()) { android.widget.Toast.makeText(a, t(a, "Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs."), android.widget.Toast.LENGTH_LONG).show(); return; }
+        File d = GameSettings.dir(a); new File(d, "calibrate.done").delete();
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(d, "calibrate.req"))) { w.write("1"); } catch (IOException e) { }
+        android.widget.Toast.makeText(a, t(a, "Calibrating: close the menu and play normally for about two minutes. The result shows when it's done."), android.widget.Toast.LENGTH_LONG).show();
+    }
+    private static String calibSub(Activity a) { return t(a, "Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto."); }
+
     // ---------- the pages ----------
     private static void display(Activity a) {
         heading(a, t(a, "Screen"));
@@ -287,6 +333,19 @@ public final class GameMenu {
             { "sharp", t(a, "Sharp"), t(a, "Sharp: the picture upscaled with sharpening (lighter settings keep their detail)") },
             { "sgsr", "SGSR", t(a, "Snapdragon Game Super Resolution (Qualcomm's upscaler)") },
             { "fsr", "FSR", t(a, "AMD FidelityFX Super Resolution 1: edge-aware upscaling, then sharpening (Sharpness sets how much)") }, { "smooth", t(a, "Smooth"), t(a, "Smooth: a plain stretch") } });
+        // Sharpness (DM_SCALER_SHARPNESS, nr_scale.c / nvn_vk.c scale_sharpness: 0 to 2, 0.7 the default): for Sharp and FSR, the upscalers that sharpen. Live.
+        //   Positions 0..40 = 0 % to 200 % in steps of 5; stored "" at the default, else the fraction ("0.45")
+        { String sc = GameSettings.get(a, "DM_SCALER"); boolean sharp = (sc.equals("sharp") || sc.equals("fsr") || (sc.isEmpty() && !rec.equals("SGSR"))) && GameSettings.get(a, "DM_SCALER_AA").isEmpty();
+          if (sharp) { slider(a, t(a, "Sharpness"), "DM_SCALER_SHARPNESS", 0, 40, 14, v -> v == 14 ? t(a, "70 % (default)") : (v * 5) + " %",
+                              v -> v == 14 ? "" : String.format(java.util.Locale.ROOT, "%.2f", v * 0.05),
+                              st -> { try { return Math.max(0, Math.min(40, (int) Math.round(Double.parseDouble(st) * 20))); } catch (RuntimeException e) { return 14; } });
+                       note(a, t(a, "How much the upscaler sharpens the picture. Lower: softer, less shimmer on edges and grass. Higher: crisper detail.")); } }
+        // Edge smoothing (DM_SCALER_AA, scale.frag smooth_edges; nvn_vk.c / nr_scale.c scale_aa): FXAA-style, along each edge, for every picture; it takes the sharpening's
+        //   place (the slider above hides). For players the shimmer of grass, fences and hair bothers (a player with strabismus, 12-16). Live
+        choice(a, "DM_SCALER_AA", t(a, "Edge smoothing"), new String[][] { { "", t(a, "Off"), t(a, "Off: edges as the game draws them") },
+            { "light", t(a, "Light"), t(a, "Light: jagged, shimmering edges softened a little") },
+            { "strong", t(a, "Strong"), t(a, "Strong: the least shimmer on grass, fences and hair; the picture is softer") } });
+        note(a, t(a, "Easier on the eyes if flickering edges bother you. While it is on, it takes the place of the sharpening."));
         // the picture's colour, graded in the upscaler's last shader (nvn_vk.c color_mode): live
         choice(a, "DM_COLOR", t(a, "Colour"), new String[][] { { "", t(a, "Natural"), t(a, "Natural: the colours as the game draws them") },
             { "vibrant", t(a, "Vibrant"), t(a, "Vibrant: muted colours lifted, a touch more contrast (less grey haze)") }, { "cinematic", t(a, "Cinematic"), t(a, "Cinematic: stronger contrast, a slightly warm tone") } });
@@ -323,6 +382,8 @@ public final class GameMenu {
     private static void perf(Activity a) {
         String[] p = GameSettings.profile(a);
         note(a, t(a, "This phone: %s", p[1]));
+        { String ie = inEffect(a); if (ie != null) note(a, ie); }
+        action(a, t(a, "Calibrate performance"), calibSub(a), () -> calibrate(a));
         heading(a, t(a, "Speed"));
         String g = t(a, p[2].equals("high") ? "High" : p[2].equals("auto") ? "Adaptive" : "Low");
         String[][] gfx = { { "", t(a, "Auto"), t(a, "Auto: this phone gets %s", g) }, { "high", t(a, "High"), t(a, "High: TV mode, 1080p, full effects") },
@@ -330,6 +391,14 @@ public final class GameMenu {
             // Lowest: handheld mode with the game's 3D render scale capped (Pokémon Sword / Shield: the engine's hle_resscale.c; Scarlet / Violet have no such scale)
             { "lowest", t(a, "Lowest"), t(a, GameSettings.paldea(a) ? "Lowest: handheld mode, 3D at 960x540, coolest" : "Lowest: 3D at 960x540, coolest") } };
         choice(a, "DM_GRAPHICS", t(a, "Graphics"), GameSettings.paldea(a) || GameSettings.arceus(a) ? java.util.Arrays.copyOf(gfx, 4) : gfx);   // (Lowest: Sword / Shield's render scale only)
+        // which engine draws (android_main.c: DM_RENDERER, read once at start; "" = native unless nr_fallback.h's marker switched this phone to the older engine).
+        //   A player's pick stays in env.txt through updates, where the automatic switch is cleared by an update (a player's report, 12-14).
+        //   Sword / Shield and Scarlet / Violet only, and not for a Switch 2 program (title ID 04...): the older engine has never run Switch 2 Scarlet
+        if (GameSettings.galar(a) || (GameSettings.paldea(a) && !GameSettings.game(a)[0].toUpperCase(java.util.Locale.ROOT).startsWith("04")))
+        choice(a, "DM_RENDERER", t(a, "Graphics engine"), new String[][] {
+            { "", t(a, "Auto"), t(a, "Auto: the new renderer, or the older engine if the new one fails on this phone (from the next start)") },
+            { "native", t(a, "New"), t(a, "New: always the new renderer (from the next start)") },
+            { "old", t(a, "Older"), t(a, "Older: the engine from before the new renderer. Try it if the picture flickers or the game crashes with the new one. Some settings change with it (from the next start)") } });
         // Quality (docked) or Performance (handheld), live (android_main.c DM_DISPLAY_MODE); Sword / Shield keep TV mode and draw the 3D at 720p for Performance
         boolean galarMode = GameSettings.isShield(a) || "0100ABF008968000".equalsIgnoreCase(GameSettings.game(a)[0]);
         choice(a, "DM_DISPLAY_MODE", t(a, "Mode"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: as the Graphics setting decides") },
@@ -364,14 +433,26 @@ public final class GameMenu {
         if (galarMode) {
             choice(a, "DM_SHADOWS", t(a, "Shadows"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: as the game is made on a fast phone, lighter on the others (from the next start)") },
                 { "normal", t(a, "Normal"), t(a, "Normal: as the game is made") },
-                { "low", t(a, "Low"), t(a, "Low: softer shadows, lighter on the GPU (from the next start)") },
-                { "lowest", t(a, "Lowest"), t(a, "Lowest: soft shadows near you only, far shadows off: the lightest (from the next start)") } });
+                { "low", t(a, "Low"), t(a, "Low: blockier shadows up close (most visible on hair and faces), lighter on the GPU (from the next start)") },
+                { "lowest", t(a, "Lowest"), t(a, "Lowest: blockier shadows near you only, far shadows off: the lightest (from the next start)") } });
             slider(a, t(a, "Draw distance"), "DM_DRAW_DIST", 50, 200, 100, v -> v == 100 ? t(a, "the game's own (100 %)") : v + " %");
             note(a, t(a, "How far grass and field details are drawn (from the next start). Lower: lighter and cooler. Higher: more detail in the distance, heavier on the GPU."));
         }
+        // Legends: Arceus: shadow maps 512 instead of the game's 1024 (loader.c DM_ARC_SHADOW; the quality tier's on low phones, with one cascade). "0": the game's own,
+        //   kept over the tier's, its cascades too (android_main.c own_shadows), from the next start
+        else if (GameSettings.arceus(a))
+            choice(a, "DM_ARC_SHADOW", t(a, "Shadows"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: as the game is made on a fast phone, lighter on the others (from the next start)") },
+                { "0", t(a, "Normal"), t(a, "Normal: as the game is made (from the next start)") },
+                { "512", t(a, "Low"), t(a, "Low: softer shadow edges, lighter on the GPU (from the next start)") } });
+        // Scarlet / Violet: one shadow cascade instead of two (loader.c pal_quality DM_PAL_CASCADES; no longer the quality tier's, 12-16: blocky hair). "0": the game's own two,
+        //   kept over any tier (quality_tier.h qt_may_set keeps any value the player set), from the next start. Not for a Switch 2 program (title ID 04...)
+        else if (GameSettings.paldea(a) && !GameSettings.game(a)[0].toUpperCase(java.util.Locale.ROOT).startsWith("04"))
+            choice(a, "DM_PAL_CASCADES", t(a, "Shadows"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: as the game is made, on every phone (from the next start)") },
+                { "0", t(a, "Normal"), t(a, "Normal: as the game is made, shadows far into the distance (from the next start)") },
+                { "1", t(a, "Low"), t(a, "Low: one shadow cascade, lighter on the GPU: shadows end nearer you and can look blocky up close (from the next start)") } });
         // Legends: Z-A: the shadow maps' size (loader.c za_quality DM_ZA_SHADOW; the game's own 2048, the quality tier's 1024 on mid and low phones, which on low also
         //   set 2 cascades). "0": the game's own, kept over the tier's, its cascades too (android_main.c own_shadows), from the next start
-        else if (GameSettings.lumiose(a))
+        else if (za(a))
             choice(a, "DM_ZA_SHADOW", t(a, "Shadows"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: as the game is made on a fast phone, lighter on the others (from the next start)") },
                 { "0", t(a, "Normal"), t(a, "Normal: as the game is made, sharp shadows far into the distance (from the next start)") },
                 { "1024", t(a, "Low"), t(a, "Low: softer shadow edges, lighter on the GPU (from the next start)") } });
@@ -395,7 +476,11 @@ public final class GameMenu {
             note(a, GameSettings.arceus(a) || GameSettings.paldea(a) ? t(a, "Left: Auto, the game's own resolution. Lower: cooler and faster, the 3D softer; text and menus stay sharp.")
                                            : t(a, "Left: Auto, what the Graphics setting gives, lowered by itself when the phone is hot. Lower: cooler and faster, the 3D softer; text and menus stay sharp."));
         }
-        if (GameSettings.has60(a)) choice(a, "DM_FPS_TARGET", t(a, "Frame rate"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: this phone gets %s fps", GameSettings.arceus(a) ? "30" : p[5]) },
+        if (GameSettings.has60(a) && GameSettings.galar(a)) choice(a, "DM_FPS_TARGET", t(a, "Frame rate"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: 40 fps (30 on a screen without 120 Hz)") },
+            { "30", "30 fps", t(a, "30 fps, as the game is made") },
+            { "40", "40 fps", t(a, "40 fps, held steady; game speed stays right (needs a 120 Hz screen)") },
+            { "dyn", "60 fps", t(a, "Up to 60 fps: 60 / 40 / 30 as the phone holds them; game speed stays right") } });   // (no fixed 60: it slowed the game on phones under 60)   // (no fixed 60: it slowed the game on phones under 60)
+        else if (GameSettings.has60(a)) choice(a, "DM_FPS_TARGET", t(a, "Frame rate"), new String[][] { { "", t(a, "Auto"), t(a, "Auto: this phone gets %s fps", GameSettings.arceus(a) ? "30" : p[5]) },
             { "30", "30 fps", t(a, "30 fps, as the game is made") }, { "60", "60 fps", GameSettings.paldea(a) ? t(a, "Up to 60 fps: smoother where the phone can, the game keeps its real speed")
                                                                                                : t(a, "60 fps: smoother; drops to 720p when needed to hold 60 (with Graphics on Auto or Adaptive)") },
             { "dyn", t(a, "Dynamic"), t(a, "Dynamic: 60 where the phone can, 30 where it cannot, at the full picture; game speed stays right") } });
@@ -426,6 +511,7 @@ public final class GameMenu {
         choice(a, "DM_PAD_LAYOUT", t(a, "Controller buttons"), new String[][] { { "", t(a, "By position"), t(a, "By position, as on a Switch pad") },
                                                                                  { "labels", t(a, "By label"), t(a, "By label (the button marked A is A)") } });
         action(a, t(a, "Remap controller buttons"), t(a, "Or hold − for 3 s on a controller. Hold − and + together for 1 s to open this menu."), () -> go("remap"));
+        note(a, t(a, "Controller shortcuts: hold − and press Y for a screenshot, or X to show or hide the performance overlay."));
         choice(a, "DM_RUMBLE", t(a, "Rumble"), new String[][] { { "", t(a, "On"), t(a, "On: the controller's motor, else the phone's") }, { "pad", t(a, "Controllers only"), "" },
                                                                  { "off", t(a, "Off"), "" } });
         // the right stick / camera, touch and controller alike (hle_hid.c rsens)
@@ -457,6 +543,9 @@ public final class GameMenu {
         // L3 / R3 (pressing the sticks, touch_ui.c): off by default, Sword and Shield hardly use them (the left stick whistles in the Wild Area)
         choice(a, "DM_TOUCH_L3R3", t(a, "L3 / R3 buttons"), new String[][] { { "", t(a, "Off"), t(a, "Off: no L3 / R3 on screen (a controller's stick buttons still work)") },
                                                                              { "on", t(a, "On"), t(a, "On: L3 and R3 above the sticks (move them with Move the touch controls)") } });
+        // ZL / ZR on screen (touch_ui.c zlzr_pref, Galar #356 #410): the game's default, or always shown / hidden whatever the layout editor kept. Live
+        choice(a, "DM_TOUCH_ZLZR", t(a, "ZL / ZR buttons"), new String[][] { { "", t(a, "Default"), t(a, "Default: as the game uses them (shown in Legends: Arceus and Scarlet / Violet), or as you set them in Move the touch controls") },
+            { "on", t(a, "Show"), t(a, "Show: ZL and ZR above L and R") }, { "off", t(a, "Hide"), t(a, "Hide: no ZL / ZR on screen (a controller's still work)") } });
         // the short click when a touch button is pressed (touch_ui.c): by default it goes with Rumble, so Rumble Off silences the phone entirely (#114)
         choice(a, "DM_TOUCH_HAPTIC", t(a, "Vibrate on press"), new String[][] { { "", t(a, "Like rumble"), t(a, "Like rumble: off when Rumble is Off") },
                                                                                 { "on", t(a, "On"), "" }, { "off", t(a, "Off"), "" } });
@@ -476,6 +565,7 @@ public final class GameMenu {
         slider(a, t(a, "Fade after"), "DM_TOUCH_FADE", 0, 10, 3, v -> v == 0 ? t(a, "never fade") : t(a, "%d s without a touch", v));
         action(a, t(a, "Move the touch controls"), t(a, "Drag a control to move it. To resize one, touch it, then pinch with two fingers anywhere. Double-tap to hide. Hold − for 2 s to save (hold + and − together to reset)."), () -> {
             if (dlg != null) dlg.dismiss(); try { nativeEditTouch(); } catch (UnsatisfiedLinkError e) { } });
+        if (a instanceof GameActivity) action(a, t(a, "Touch test"), t(a, "See where the phone says your fingers are and which control each one presses: for buttons that press by themselves or stop responding"), () -> touchTest(a));
     }
     // Remapping (PadMapping.java, DM_PAD_MAPPING): tap a Switch button, then press the controller key for it (the panel takes the key: remapKey)
     private static String capture;
@@ -710,16 +800,122 @@ public final class GameMenu {
         action(a, t(a, "Export save data"), t(a, "Save in the game first: the export is the last save the game wrote."),
                () -> pick(a, Intent.ACTION_CREATE_DOCUMENT, GameSettings.saveZipName(a), REQ_EXPORT));
         action(a, t(a, "Import save data"), t(a, "Your current save is kept as a backup."), () -> pick(a, Intent.ACTION_OPEN_DOCUMENT, null, REQ_IMPORT));
+        action(a, t(a, "Save backups"), t(a, "A copy of your save from each of the last 8 starts that played"), () -> go("backups"));
+        action(a, t(a, "Where are my files"), t(a, "The folders of your save, backups, mods, cheats, logs and screenshots"), () -> go("files"));
         // where the save lives (android_main.c save_place, Arceus-Native-Android#8): Documents for a sync tool; copied over at the next start, the earlier save there kept as a backup
         choice(a, "DM_SAVE_SHARED", t(a, "Save folder"), new String[][] { { "", t(a, "App folder"), t(a, "App folder: Android/data, as before") },
             { "1", t(a, "Documents"), t(a, "Documents/%s/%s/save, for sync tools such as Syncthing. Your save is copied there at the next start; anything already there is kept as a backup. Needs All files access", GameSettings.docsDir(a), GameSettings.game(a)[0].toUpperCase(java.util.Locale.ROOT)) } });
+    }
+    // Save backups (android_main.c save_auto_backup): <player>/save.auto-<date>, newest first. Putting one back copies it to save_import, which the next start installs
+    //   with the current save kept as save.before-import-* (as an import); then Restart
+    private static void backups(Activity a) {
+        heading(a, t(a, "Save backups"));
+        note(a, t(a, "A copy of your save is made each time the game starts after you played. Put one back and the game uses it from the next start; your current save is kept as a backup too."));
+        File root = GameSettings.saveRoot(a); File[] k = root.listFiles((d, n) -> n.startsWith("save.auto-"));
+        if (k == null || k.length == 0) { note(a, t(a, "No backups yet: the first is made at the next start.")); return; }
+        java.util.Arrays.sort(k, (x, y) -> y.getName().compareTo(x.getName()));
+        for (File b : k) {
+            String n = b.getName().substring(10), when = n.length() >= 15 ? n.substring(0, 4) + "-" + n.substring(4, 6) + "-" + n.substring(6, 8) + " " + n.substring(9, 11) + ":" + n.substring(11, 13) : n;
+            action(a, when, t(a, "Put this save back"), () -> confirm(a, t(a, "Use the save from %s? It replaces your current save from the next start (the current one is kept as a backup).", when), t(a, "Use it"), () -> {
+                File imp = new File(root, "save_import"); Profiles.deleteTree(imp);
+                try { copyTree(b, imp); } catch (java.io.IOException e) { Profiles.deleteTree(imp); say(t(a, "Could not copy the backup: %s", e.getMessage())); return; }
+                say(t(a, "The save from %s is used from the next start. Restart the game (System) to load it now.", when)); }));
+        }
+    }
+    private static void copyTree(File from, File to) throws java.io.IOException {
+        if (from.isDirectory()) { if (!to.mkdirs() && !to.isDirectory()) throw new java.io.IOException("could not make " + to.getName());
+            File[] k = from.listFiles(); if (k != null) for (File f : k) copyTree(f, new File(to, f.getName())); return; }
+        try (java.io.InputStream i = new java.io.FileInputStream(from); java.io.OutputStream o = new java.io.FileOutputStream(to)) { byte[] b = new byte[65536]; int n; while ((n = i.read(b)) > 0) o.write(b, 0, n); }
+    }
+    // Where are my files (Galar #412: saves, logs and game files seemed scattered): each folder the app uses, as a file manager or a PC shows it, with Copy
+    private static String shown(Activity a, File f) {
+        String p = f.getAbsolutePath(), ext = android.os.Environment.getExternalStorageDirectory().getAbsolutePath();
+        return p.startsWith(ext + "/") ? p.substring(ext.length() + 1) : p;
+    }
+    private static void fileRow(Activity a, String title, String path, String sub) {
+        LinearLayout c = card(a); titleRow(a, c, title, null);
+        TextView pv = text(a, path, 13, TEXT, false); pv.setTypeface(Typeface.MONOSPACE); pv.setTextIsSelectable(true); pv.setPadding(0, dp(a, 4), 0, 0); c.addView(pv);
+        if (sub != null) { TextView sv = text(a, sub, 13, SUB, false); sv.setPadding(0, dp(a, 4), 0, 0); c.addView(sv); }
+        LinearLayout r = new LinearLayout(a); c.addView(r);
+        button(a, r, t(a, "Copy"), false, () -> { android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("path", path)); say(t(a, "Copied: %s", path)); });
+    }
+    private static void files(Activity a) {
+        heading(a, t(a, "Where are my files"));
+        note(a, t(a, "Android hides Android/data from most file managers on the phone; a PC over USB shows it. Saves in Documents (Saves → Save folder) are visible everywhere."));
+        File d = GameSettings.dir(a); String app = String.valueOf(a.getApplicationInfo().loadLabel(a.getPackageManager()));
+        fileRow(a, t(a, "Your save"), shown(a, GameSettings.activeSave(a)), t(a, "Player: %s", Profiles.currentName(GameSettings.root(a))));
+        fileRow(a, t(a, "Save backups"), shown(a, GameSettings.saveRoot(a)), t(a, "The folders named save.auto-<date>"));
+        fileRow(a, t(a, "Mods"), shown(a, modsDir(a)), null);
+        fileRow(a, t(a, "Cheats"), shown(a, new File(d, "cheats")), null);
+        fileRow(a, t(a, "Settings and logs"), shown(a, d), t(a, "env.txt holds the settings; log.txt is the last run's log"));
+        fileRow(a, t(a, "Screenshots"), "Pictures/" + app, null);
+        fileRow(a, t(a, "Debug reports and frame captures"), "Download", null);
+        LinearLayout r = new LinearLayout(a); body.addView(r); button(a, r, t(a, "Done"), false, () -> go("saves"));
+    }
+    // Touch test (Arceus #7 #12 #23 #49 #50 #62 #74 #82 #132: ghost presses, touch that died): a full-screen page over the game that draws the touch controls where
+    //   they are, every finger where Android reports it with the control it would press (touch_ui.c's own decision for a finger landing there), and a log of the
+    //   fingers landing and lifting. Save writes the log to touch_test.txt, which the debug report carries. Nothing reaches the game while it is open
+    private static void touchTest(Activity a) {
+        if (dlg != null) dlg.dismiss();
+        Dialog d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        final List<String> log = new ArrayList<>(); final long t0 = android.os.SystemClock.uptimeMillis();
+        final Map<Integer, String> held = new HashMap<>(); final Map<Integer, Long> down = new HashMap<>();
+        final android.graphics.Paint ring = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), txt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        ring.setStyle(android.graphics.Paint.Style.STROKE); ring.setStrokeWidth(dp(a, 2)); txt.setColor(Color.WHITE); txt.setTextSize(dp(a, 13)); txt.setShadowLayer(dp(a, 2), 0, 0, Color.BLACK);
+        final String layout; String lay; try { lay = nativeTouchLayout(); } catch (UnsatisfiedLinkError e) { lay = ""; } layout = lay == null ? "" : lay;
+        final int[] game = new int[2]; a.getWindow().getDecorView().getLocationOnScreen(game);
+        View v = new View(a) {
+            final int[] me = new int[2];
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                c.drawColor(0xE0101216); getLocationOnScreen(me); float ox = game[0] - me[0], oy = game[1] - me[1];
+                for (String l : layout.split("\n")) { String[] f = l.split(" "); if (f.length < 5) continue;
+                    float x = Float.parseFloat(f[1]) + ox, y = Float.parseFloat(f[2]) + oy, r = Float.parseFloat(f[3]); boolean on = f[4].equals("1");
+                    ring.setColor(on ? 0x99FFFFFF : 0x33FFFFFF); c.drawCircle(x, y, r, ring); txt.setAlpha(on ? 200 : 80); c.drawText(f[0], x - txt.measureText(f[0]) / 2, y + dp(a, 5), txt); }
+                txt.setAlpha(255);
+                c.drawText(t(a, "Touch anywhere. Each finger: where the phone reports it, and the control it presses. Back closes."), dp(a, 16), dp(a, 24), txt);
+                int y = dp(a, 48); for (int i = Math.max(0, log.size() - 10); i < log.size(); i++) { c.drawText(log.get(i), dp(a, 16), y, txt); y += dp(a, 18); }
+                for (int i = 0; i < pts.length; i++) if (pts[i] != null) { fill.setColor(0x8800C2FF); c.drawCircle(pts[i][0], pts[i][1], dp(a, 28), fill);
+                    String n = "#" + i + " " + held.getOrDefault(i, ""); c.drawText(n, pts[i][0] + dp(a, 32), pts[i][1] - dp(a, 32), txt); }
+                c.drawText(t(a, "Fingers down: %d", held.size()), dp(a, 16), getHeight() - dp(a, 16), txt);
+            }
+            final float[][] pts = new float[16][];
+            @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+                getLocationOnScreen(me); float ox = me[0] - game[0], oy = me[1] - game[1];
+                int act = e.getActionMasked(), idx = e.getActionIndex(); String ts = String.format(java.util.Locale.ROOT, "%7.2f s", (android.os.SystemClock.uptimeMillis() - t0) / 1000.0);
+                if (act == android.view.MotionEvent.ACTION_DOWN || act == android.view.MotionEvent.ACTION_POINTER_DOWN) {
+                    int id = e.getPointerId(idx); float x = e.getX(idx), y = e.getY(idx); String tg; try { tg = nativeTouchTarget(x + ox, y + oy); } catch (UnsatisfiedLinkError er) { tg = "?"; }
+                    held.put(id, tg); down.put(id, android.os.SystemClock.uptimeMillis());
+                    log.add(String.format(java.util.Locale.ROOT, "%s  down #%d at (%.0f, %.0f) → %s", ts, id, x + ox, y + oy, tg)); }
+                else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_POINTER_UP) {
+                    int id = e.getPointerId(idx); Long w = down.remove(id); String tg = held.remove(id); if (id < pts.length) pts[id] = null;
+                    log.add(String.format(java.util.Locale.ROOT, "%s  up   #%d (%s) after %.2f s", ts, id, tg, w == null ? 0 : (android.os.SystemClock.uptimeMillis() - w) / 1000.0)); }
+                else if (act == android.view.MotionEvent.ACTION_CANCEL) { log.add(ts + "  cancel: the phone took every finger (" + held.size() + ")"); held.clear(); down.clear(); java.util.Arrays.fill(pts, null); }
+                if (act != android.view.MotionEvent.ACTION_UP && act != android.view.MotionEvent.ACTION_CANCEL)
+                    for (int k = 0; k < e.getPointerCount(); k++) { int id = e.getPointerId(k); if (id < pts.length && held.containsKey(id) && !(k == idx && act == android.view.MotionEvent.ACTION_POINTER_UP)) pts[id] = new float[] { e.getX(k), e.getY(k) }; }
+                if (log.size() > 2000) log.subList(0, 1000).clear();
+                invalidate(); return true;
+            }
+        };
+        android.widget.FrameLayout root = new android.widget.FrameLayout(a); root.addView(v);
+        LinearLayout bar = new LinearLayout(a); bar.setGravity(Gravity.END);
+        android.widget.FrameLayout.LayoutParams bl = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END); bl.setMargins(0, 0, dp(a, 16), dp(a, 12)); root.addView(bar, bl);
+        button(a, bar, t(a, "Save for a bug report"), true, () -> {
+            try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "touch_test.txt"))) {
+                w.write("Touch test, " + new java.util.Date() + "\nScreen layout (control x y radius shown):\n" + layout + "\n"); for (String l : log) w.write(l + "\n"); }
+            catch (IOException e) { }
+            android.widget.Toast.makeText(a, t(a, "Saved: it goes into the next debug report (System → Make a debug report)."), android.widget.Toast.LENGTH_LONG).show(); });
+        button(a, bar, t(a, "Close"), false, d::dismiss);
+        d.setContentView(root); hideBars(d.getWindow()); d.show(); hideBars(d.getWindow());
     }
     // Online room (hle_relay.c, dm/server): local play with players elsewhere through a room server someone hosts (their own Railway service, or any PC); everyone enters the
     // same server address and room code. Applies from the next start; mods stay off for local play, as on Wi-Fi
     private static void online(Activity a) {
         heading(a, t(a, "Local play"));
-        choice(a, "DM_LDN", t(a, "Local play"), new String[][] { { "", t(a, "Off"), t(a, "Off: the game says local play is unavailable.") },
-            { "1", t(a, "On"), t(a, "On: link battles, trades and raids with phones on the same Wi-Fi.") } });
+        String[][] ldn = { { "", t(a, "Off"), t(a, "Off: the game says local play is unavailable.") },
+            { "solo", t(a, "Solo (den skip)"), t(a, "Solo (den skip): \"Invite Others\" at a Max Raid Den opens a lobby on this phone only, with no Wi-Fi, and mods may stay on. Use it with the clock's +1 day (System).") },
+            { "1", t(a, "On"), t(a, "On: link battles, trades and raids with phones on the same Wi-Fi.") } };
+        choice(a, "DM_LDN", t(a, "Local play"), GameSettings.galar(a) ? ldn : new String[][] { ldn[0], ldn[2] });   // (Solo: Sword / Shield's den lobby, hle_ldn.c)
         heading(a, t(a, "Online room"));
         note(a, t(a, "Play the game's local link battles, trades and raids with friends anywhere: everyone enters the same room server and room code. Host your own server (dm/server in the project: Railway or any PC). Mods must be off."));
         String room = GameSettings.get(a, "DM_RELAY_ROOM");
@@ -791,11 +987,82 @@ public final class GameMenu {
         if (!notes.isEmpty()) { TextView n = text(a, notes, 13, SUB, false); n.setPadding(0, dp(a, 6), 0, 0); c.addView(n); }
         LinearLayout row = new LinearLayout(a); c.addView(row);
         if (AppUpdater.canInstall(a)) button(a, row, t(a, "Update now"), true, () -> AppUpdater.install(a));
+        // what an update keeps (a player afraid of setting up again holds off updating): the save, the settings, the setup; shaders a new version translates
+        //   differently are made again at its first start from the files the setup kept (SetupActivity.shadersOnly), nothing to choose
+        if (AppUpdater.canInstall(a)) { TextView k = text(a, t(a, "Your save, settings and setup are kept. If this version translates the game's shaders differently, it updates them by itself at the first start, without your game files. A release that needs a new setup says so in its notes."), 13, SUB, false); k.setPadding(0, dp(a, 6), 0, 0); c.addView(k); }
         if (!AppUpdater.busy()) button(a, row, t(a, "Check for updates"), false, () -> AppUpdater.check(a, true));
         boolean auto = AppUpdater.auto(a);
         button(a, c, auto ? t(a, "Look for updates when the app starts: on") : t(a, "Look for updates when the app starts: off"), false, () -> { AppUpdater.setAuto(a, !auto); redraw(); });
     }
+    // Quick: the helpers a player reaches for while playing, at the top of the menu, in every game (Sword / Shield's own as well: turbo, the egg-walk, the HUD, the
+    //   den reroll; their cards show only where the engine has them). Turbo and the egg-walk are off at every start
+    private static int quickState(int what, int set) { try { return nativeQuick(what, set); } catch (UnsatisfiedLinkError e) { return -1; } }
+    private static void quick(Activity a) {
+        heading(a, t(a, "Quick"));
+        int turbo = quickState(0, -1), egg = quickState(1, -1);
+        if (turbo >= 0) { LinearLayout c = card(a); titleRow(a, c, t(a, "Turbo"), turbo == 1 ? t(a, "On") : t(a, "Off"));
+            c.addView(text(a, t(a, "Up to 60 fps at the game's normal speed, where the phone holds it. − and ZR on a controller."), 13, SUB, false));
+            LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, turbo == 1 ? t(a, "Turn off") : t(a, "Turn on"), turbo != 1, () -> { quickState(0, turbo == 1 ? 0 : 1); redraw(); }); }
+        if (egg >= 0) { LinearLayout c = card(a); titleRow(a, c, t(a, "Auto egg-walk"), egg == 1 ? t(a, "On") : t(a, "Off"));
+            c.addView(text(a, t(a, "Get on the bike in an open spot, then turn it on: the player rides in circles and every egg in the party hatches (nicknames skipped). Any button stops it. − and ZL on a controller."), 13, SUB, false));
+            LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, egg == 1 ? t(a, "Stop") : t(a, "Start"), egg != 1, () -> { quickState(1, egg == 1 ? 0 : 1); if (egg != 1 && dlg != null) dlg.dismiss(); else redraw(); }); }
+        int hud = quickState(2, -1);
+        if (hud >= 0) { LinearLayout c = card(a); titleRow(a, c, t(a, "Hide the HUD"), hud == 1 ? t(a, "Hidden") : t(a, "Shown"));
+            c.addView(text(a, t(a, "For screenshots: the HUD, prompts and menus are not drawn until you show them again. − and L on a controller. Touch: back here and tap Show."), 13, SUB, false));
+            LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, hud == 1 ? t(a, "Show") : t(a, "Hide"), hud != 1, () -> { quickState(2, hud == 1 ? 0 : 1); if (hud != 1 && dlg != null) dlg.dismiss(); else redraw(); }); }
+        boolean lobby = false; try { lobby = nativeDenLobby(); } catch (UnsatisfiedLinkError e) { }
+        if (GameSettings.galar(a)) { LinearLayout c = card(a); titleRow(a, c, t(a, "Reroll den"), lobby ? t(a, "In a den lobby") : "");
+            c.addView(text(a, t(a, "At a Max Raid Den: Invite Others (Local play on Solo), then Reroll den: a day on, out of the lobby and back to the den with a new Pokémon. − and R on a controller."), 13, SUB, false));
+            if (lobby) { LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, t(a, "Reroll den"), true, () -> { boolean ok = false; try { ok = nativeDenReroll(); } catch (UnsatisfiedLinkError e) { }
+                if (ok) { if (dlg != null) dlg.dismiss(); } else say(t(a, "Not in a den lobby: Invite Others at a Max Raid Den first")); }); }
+            else if (GameSettings.get(a, "DM_LDN").isEmpty()) { LinearLayout r = new LinearLayout(a); c.addView(r); button(a, r, t(a, "Local play: Solo"), false, () -> { set(a, "DM_LDN", "solo"); redraw(); }); } }
+        if (a instanceof GameActivity) action(a, t(a, "Take a screenshot"), t(a, "The game's picture without the touch controls or the performance line, saved to Pictures. − and Y on a controller."), () -> { if (dlg != null) dlg.dismiss(); ((GameActivity) a).shot(); });
+        if (a instanceof GameActivity && GameActivity.lastShot != null) action(a, t(a, "Share the last screenshot"), t(a, "Send it to another app: a chat, social media, your files"), () -> ((GameActivity) a).shareShot());
+        choice(a, "DM_PERF_OVERLAY", t(a, "Performance overlay"), new String[][] { { "", t(a, "Off"), "" }, { "on", t(a, "On"), t(a, "On: fps, temperature, GPU, memory, battery") } });
+        action(a, t(a, "Frame rate and resolution"), t(a, "Performance"), () -> go("perf"));
+        action(a, t(a, "Save backups"), t(a, "A copy of your save from each of the last 8 starts that played"), () -> go("backups"));
+        if (a instanceof GameActivity) action(a, t(a, "Restart the game"), t(a, "Closes the game and opens it again: for settings that apply from the next start"), () -> confirm(a, t(a, "Restart the game? Progress you have not saved in the game is lost, as on the console."),
+            t(a, "Restart"), () -> restartNow(a)));
+    }
+    // The game's clock in the games without the den skip (hle_time.c DM_RTC_OFFSET, live): an hour or a day on, for day and night, the daily events and anything
+    //   that waits for a day to pass; the steady clock is untouched. Back to phone time undoes it
+    private static void clock(Activity a) {
+        heading(a, t(a, "Clock"));
+        long off = rtcOffset(a);
+        String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(System.currentTimeMillis() + off * 1000));
+        String tag = off == 0 ? t(a, "Phone time") : (off > 0 ? "+" : "−") + (Math.abs(off) / 86400 > 0 ? Math.abs(off) / 86400 + " d " : "") + (Math.abs(off) % 86400) / 3600 + " h";
+        LinearLayout tc = card(a); titleRow(a, tc, t(a, "Game clock"), tag);
+        tc.addView(text(a, t(a, "The game's date and time: %s. Move it on for day and night or the daily events; it stays until you set it back.", when), 13, SUB, false));
+        LinearLayout tr = new LinearLayout(a); tc.addView(tr);
+        button(a, tr, t(a, "+1 hour"), false, () -> { set(a, "DM_RTC_OFFSET", String.valueOf(rtcOffset(a) + 3600)); redraw(); });
+        button(a, tr, t(a, "+1 day"), false, () -> { set(a, "DM_RTC_OFFSET", String.valueOf(rtcOffset(a) + 86400)); redraw(); });
+        if (off != 0) button(a, tr, t(a, "Back to phone time"), false, () -> { set(a, "DM_RTC_OFFSET", ""); say(t(a, "Game clock: phone time")); redraw(); });
+    }
+    // Den skip (hle_time.c, hle_ldn.c): the game's clock moved on a day at a time, steady clock untouched (the idea: DaKaufeeBoii's fork, GPL-3.0). Live
+    private static long rtcOffset(Activity a) { try { String v = GameSettings.get(a, "DM_RTC_OFFSET"); return v.isEmpty() ? 0 : Long.parseLong(v); } catch (NumberFormatException e) { return 0; } }
     private static void system(Activity a) {
+        if (!GameSettings.galar(a)) clock(a); else {
+        heading(a, t(a, "Clock (den skip)"));
+        long off = rtcOffset(a), days = off / 86400;
+        String when = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(System.currentTimeMillis() + off * 1000));
+        LinearLayout tc = card(a); titleRow(a, tc, t(a, "Game clock"), off == 0 ? t(a, "Phone time") : (days >= 0 ? "+" : "") + days + " d");
+        boolean lobby = false; try { lobby = nativeDenLobby(); } catch (UnsatisfiedLinkError e) { }
+        tc.addView(text(a, t(a, "The game's date: %s. At a Max Raid Den: Invite Others, then Reroll den here (or − and R on a controller): a day on, out of the lobby and back to the den with a new Pokémon.", when), 13, SUB, false));
+        if (lobby) { LinearLayout rr = new LinearLayout(a); tc.addView(rr);
+            button(a, rr, t(a, "Reroll den"), true, () -> { boolean ok = false; try { ok = nativeDenReroll(); } catch (UnsatisfiedLinkError e) { }
+                if (ok) { if (dlg != null) dlg.dismiss(); } else say(t(a, "Not in a den lobby: Invite Others at a Max Raid Den first")); }); }
+        if (GameSettings.get(a, "DM_LDN").isEmpty()) { TextView w = text(a, t(a, "Local play (Online) must be on Solo or On for Invite Others to open."), 13, WARN, false); w.setPadding(0, dp(a, 6), 0, 0); tc.addView(w); }
+        LinearLayout tr = new LinearLayout(a); tc.addView(tr);
+        button(a, tr, t(a, "+1 day"), !lobby, () -> { long n = rtcOffset(a) + 86400; set(a, "DM_RTC_OFFSET", String.valueOf(n)); say(t(a, "Game clock: +%d d", n / 86400)); redraw(); });
+        if (off != 0) button(a, tr, t(a, "Back to phone time"), false, () -> { set(a, "DM_RTC_OFFSET", ""); say(t(a, "Game clock: phone time")); redraw(); });
+        if (GameSettings.get(a, "DM_LDN").isEmpty()) button(a, tr, t(a, "Local play: Solo"), false, () -> { set(a, "DM_LDN", "solo"); redraw(); }); }
+        if (GameSettings.galar(a)) {   // (loader.c galar_intro_skip: the opening movie and its logos end at once)
+            heading(a, t(a, "Start"));
+            choice(a, "DM_INTRO_SKIP", t(a, "Opening"), new String[][] { { "", t(a, "Play it"), t(a, "Play it: the opening with the logos, as on the console") },
+                { "1", t(a, "Skip it"), t(a, "Skip it: straight to the title screen. From the next start") } });
+            choice(a, "DM_AUTO_CONTINUE", t(a, "Title screen"), new String[][] { { "", t(a, "Wait for A"), t(a, "Wait for A: as on the console") },
+                { "1", t(a, "Continue at once"), t(a, "Continue at once: your save loads by itself, unless you press a button first. From the next start") } });
+        }
         heading(a, t(a, "Graphics driver"));
         action(a, t(a, "Graphics driver"), DriverPackages.label(DriverPackages.current(a)), () -> go("driver"));
         heading(a, t(a, "Language"));
@@ -808,6 +1075,9 @@ public final class GameMenu {
         //   as turning the console off does; what was not saved in the game is lost, which the card says
         action(a, t(a, "Quit the game"), t(a, "Closes the game completely"), () -> confirm(a, t(a, "Quit the game? Progress you have not saved in the game is lost, as on the console."),
             t(a, "Quit"), () -> { a.finishAndRemoveTask(); android.os.Process.killProcess(android.os.Process.myPid()); }));
+        // Restart (the idea: DaKaufeeBoii's fork): the same stop, then the app opens again a moment later (an alarm, as the process that asks for the start is the one that ends)
+        action(a, t(a, "Restart the game"), t(a, "Closes the game and opens it again: for settings that apply from the next start"), () -> confirm(a, t(a, "Restart the game? Progress you have not saved in the game is lost, as on the console."),
+            t(a, "Restart"), () -> restartNow(a)));
         // the replay on its own thread (hle_nvn.c DM_NVN_ASYNC): the game's thread hands each frame's graphics work over instead of translating it itself (about a quarter
         //   of a frame on a slow CPU, #99). Off by default until players have run it on many phones
         heading(a, t(a, "Performance"));
@@ -823,12 +1093,7 @@ public final class GameMenu {
         // a frame capture for a bug report (nvn_vk.c, Frame capture): the engine reads capture.req (frames to wait, so the menu can be closed first) and writes the ZIP
         // the performance calibration (android_main.c dm_calib_window, calib.h): calibrate.req starts it at the engine's next timing window; GameActivity shows the result
         heading(a, t(a, "Calibration"));
-        action(a, t(a, "Calibrate performance"), t(a, "Play normally for about two minutes: the game measures how this phone handles it (loading screens and a hot phone don't count) and picks the quality that holds 30 fps steadily, from the next start. With Graphics on Auto."),
-               () -> { android.os.PowerManager pm = a.getSystemService(android.os.PowerManager.class);   // (the phone's battery saver caps the clocks: measured under it, the phone would look slower than it is, Galar #458)
-                       if (pm != null && pm.isPowerSaveMode()) { android.widget.Toast.makeText(a, t(a, "Turn off the phone's battery saver first: it slows the phone, and the calibration would pick a lower quality than this phone needs."), android.widget.Toast.LENGTH_LONG).show(); return; }
-                       File d = GameSettings.dir(a); new File(d, "calibrate.done").delete();
-                       try (java.io.FileWriter w = new java.io.FileWriter(new File(d, "calibrate.req"))) { w.write("1"); } catch (IOException e) { }
-                       android.widget.Toast.makeText(a, t(a, "Calibrating: close the menu and play normally for about two minutes. The result shows when it's done."), android.widget.Toast.LENGTH_LONG).show(); });
+        action(a, t(a, "Calibrate performance"), calibSub(a), () -> calibrate(a));
         heading(a, t(a, "Bug reports"));
         action(a, t(a, "Capture a frame"), t(a, "Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue."),
                () -> { try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "capture.req"))) { w.write("90"); } catch (IOException e) { }
@@ -838,7 +1103,8 @@ public final class GameMenu {
                () -> { try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "framegraph.req"))) { w.write("3 90"); } catch (IOException e) { }
                        android.widget.Toast.makeText(a, t(a, "Recording in 3 seconds: close the menu."), android.widget.Toast.LENGTH_LONG).show(); });
         // the debug report (DebugBundle): logs, Android's crash records, phone / GPU / driver details in one ZIP in Download, and a pre-filled GitHub issue
-        action(a, t(a, "Make a debug report"), t(a, "Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves."),
+        action(a, t(a, "Make a debug report"), DebugBundle.ISSUES_OPEN ? t(a, "Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip), and a GitHub issue with them filled in. No game files or saves.")
+                                         : t(a, "Logs, Android's crash records and this phone's GPU and driver details in one file in Download (a ZIP ending in debug-report.zip). No game files or saves."),
                () -> DebugBundle.run(a));
         // the driver check (DriverCheck.java) again at the next start: its results dropped
         action(a, t(a, "Check the graphics driver again"), t(a, "The few-second graphics driver check runs again the next time the game starts (it runs by itself after a system update or a driver change)."),

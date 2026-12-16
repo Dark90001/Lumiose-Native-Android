@@ -6,6 +6,7 @@
 // the in-game menu sets these (android_main.c); -1 / -2: not read yet (each renderer reads DM_SCALER / DM_COLOR / the sharpness itself then)
 volatile int dm_scaler_mode = -1;        // 0 sharp, 1 SGSR, 2 smooth (the plain stretch), 3 FSR 1
 volatile int dm_color_mode = -1;         // 0 the game's, 1 vibrant, 2 cinematic
+volatile float dm_scaler_aa = -1;   // the menu's Edge smoothing (DM_SCALER_AA): -1 not read yet, 0 off, else its strength (nvn_vk.c / nr_scale.c scale_aa)
 volatile float dm_scaler_sharpness = -2; // -1: off (smooth); an aligned float load / store is single-copy atomic on arm64
 
 _Atomic uint64_t g_nvn_game_work_ns;      // the frame's work (nvn_work.h: the game thread's own, without its acquire sleep and sync waits, or the replay thread's)
