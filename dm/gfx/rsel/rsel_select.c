@@ -13,6 +13,11 @@
 
 int rsel_native(void) {   // 1: the native renderer draws (decided once, at the first backend call: env.txt is read before the engine starts)
     static int v = -1;
+    // (Android: android_main.c sets dm_renderer_decided once DM_RENDERER is chosen. A call before that is answered "older engine" without keeping it: GameActivity's
+    //   prewarm poll (nativePrewarm, 300 ms after the activity starts) came before env.txt on a cold start, kept the older engine for the whole run under the game
+    //   renderer on the native device, and 9 draws in 10 were left out, pools not found (Lumiose, Mali-G720, 12-15: a black picture). Elsewhere as before)
+    extern int dm_renderer_decided __attribute__((weak));
+    if (v < 0 && &dm_renderer_decided && !__atomic_load_n(&dm_renderer_decided, __ATOMIC_ACQUIRE)) return 0;
     if (v < 0) { extern void nr_init(void) __attribute__((weak)); const char *e = getenv("DM_RENDERER");
         v = e && !strcmp(e, "native") && nr_init;
         if (e && !strcmp(e, "native") && !nr_init) fprintf(stderr, "[rsel] DM_RENDERER=native, but this build has no native renderer: the NVN->Vulkan engine draws\n");

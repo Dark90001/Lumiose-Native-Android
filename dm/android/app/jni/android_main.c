@@ -51,6 +51,7 @@ void dm_audio_suspend(int on);
 static struct android_app *g_app;
 static _Atomic(ANativeWindow *) g_window;
 static char g_files[1024], g_game[1024];
+int dm_renderer_decided;   // 1 once DM_RENDERER is chosen at start (after env.txt and nr_fallback): the renderer selector keeps no answer before it (rsel_select.c)
 // The game this start is for: one app and one engine run the games of the profile's family (game.py DM_GAME_FAMILY: Pokémon Shield and Sword, the same engine build).
 // The setup screen writes the title ID to <files>/current_game before starting the game; the profile's own game keeps the app's folder (as before: Shield players
 // keep their setup and saves), another one has <files>/<title ID>/. Its program ID goes to DM_PROGRAM_ID, its name to the log files
@@ -1848,7 +1849,8 @@ static void host_start(void) {
     { const char *rr = getenv("DM_RENDERER"); if (!rr || !*rr) setenv("DM_RENDERER", "native", 1);
       rr = getenv("DM_RENDERER"); if (!strcmp(rr, "native")) { const char *g = getenv("DM_GR"); if (!g || !*g) setenv("DM_GR", "2", 1); }
       fprintf(stderr, "boot: renderer %s%s (DM_RENDERER=%s DM_GR=%s)\n", !strcmp(rr, "native") ? "native" : "NVN->Vulkan (older engine)",
-              !strcmp(rr, "native") && getenv("DM_GR") && atoi(getenv("DM_GR")) == 2 ? ", the game renderer drawing" : "", rr, getenv("DM_GR") ? getenv("DM_GR") : "unset"); }
+              !strcmp(rr, "native") && getenv("DM_GR") && atoi(getenv("DM_GR")) == 2 ? ", the game renderer drawing" : "", rr, getenv("DM_GR") ? getenv("DM_GR") : "unset");
+      __atomic_store_n(&dm_renderer_decided, 1, __ATOMIC_RELEASE); }   // (the renderer selector answers from here on, rsel_select.c; before, it kept nothing)
     // the Mali white-screen check's state (nvn_vk.c mali_white_vk.inc), one file per phone: in the app's files folder itself, which Sword and Shield share
     //   (MaliLadder.java reads it there for the PanVK offer); env.txt may name another
     { const char *root = g_app->activity->externalDataPath; snprintf(q, sizeof q, "%s/mali_ladder.txt", root ? root : g_files); setenv("DM_MALI_LADDER_FILE", q, 0); }
