@@ -1,0 +1,44 @@
+name: Build Lumiose Native Mali G615
+
+on:
+  push:
+    branches:
+      - work/za-mali-shadow-fixes-2026-12-16
+    paths:
+      - 'dm/**'
+      - 'scripts/build_apk_pc.sh'
+      - '.github/workflows/build-lumiose-mali.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GAME: '0100F43008C44000'
+      APP_NAME: 'Lumiose Native Mali G615'
+      APP_PACKAGE: 'com.nxnative.pokemonlegendsza.mali'
+      APK_NAME: 'LumioseNativeMaliG615-v0.15.apk'
+      VERSION: '115'
+      VERSION_NAME: '0.15'
+      TURNIP: '1'
+      STRICT_16K: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl python3-venv build-essential cmake ninja-build
+      - name: Build isolated ZA Mali APK
+        run: bash scripts/build_apk_pc.sh
+      - name: Publish APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumioseNativeMaliG615-v0.15
+          path: ~/psa-build/LumioseNativeMaliG615-v0.15.apk
+          if-no-files-found: error
+          retention-days: 14

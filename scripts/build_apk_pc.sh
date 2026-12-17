@@ -107,7 +107,13 @@ else   # an earlier build's copies in $LIBS would otherwise still go into the AP
     echo "skipped (TURNIP=0)"; fi
 
 step "8/8 the APK"
-OUT="$WORK/$(python3 "$REPO/dm/games/game.py" $GAME app_name | tr -d ' ').apk"   # GalarNative.apk / PaldeaNative.apk
-python3 "$A/tools/build_apk.py" --game $GAME --libs "$LIBS" --pylib "$PY/prefix/lib/python3.14" --capstone-py "$WORK/capstone-py/capstone" --bt "$BT" --jar "$JAR" \
-    --ks "${KS:-$WORK/debug.keystore}" --out "$OUT" $([ "${OFFICIAL:-0}" = 1 ] && echo --official) $([ -n "${VERSION:-}" ] && echo --version "$VERSION") $([ -n "${VERSION_NAME:-}" ] && echo --version-name "$VERSION_NAME")
+APK_NAME=${APK_NAME:-$(python3 "$REPO/dm/games/game.py" $GAME app_name | tr -d ' ').apk}
+OUT="$WORK/$APK_NAME"
+BUILD_ARGS=(--game "$GAME" --libs "$LIBS" --pylib "$PY/prefix/lib/python3.14" --capstone-py "$WORK/capstone-py/capstone" --bt "$BT" --jar "$JAR" --ks "${KS:-$WORK/debug.keystore}" --out "$OUT")
+[ -n "${APP_NAME:-}" ] && BUILD_ARGS+=(--name "$APP_NAME")
+[ -n "${APP_PACKAGE:-}" ] && BUILD_ARGS+=(--package "$APP_PACKAGE")
+[ "${OFFICIAL:-0}" = 1 ] && BUILD_ARGS+=(--official)
+[ -n "${VERSION:-}" ] && BUILD_ARGS+=(--version "$VERSION")
+[ -n "${VERSION_NAME:-}" ] && BUILD_ARGS+=(--version-name "$VERSION_NAME")
+python3 "$A/tools/build_apk.py" "${BUILD_ARGS[@]}"
 echo; echo "done: $OUT (install it, open it, choose your game files and keys)"
