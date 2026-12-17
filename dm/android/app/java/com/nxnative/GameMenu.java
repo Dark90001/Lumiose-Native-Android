@@ -1095,6 +1095,9 @@ public final class GameMenu {
         heading(a, t(a, "Calibration"));
         action(a, t(a, "Calibrate performance"), calibSub(a), () -> calibrate(a));
         heading(a, t(a, "Bug reports"));
+        // Bounded pass-level trace for ZA's depth-clamp decision; off by default, read at the next start.
+        choice(a, "DM_VK_TRACE_DEPTH_CLAMP", t(a, "Depth-clamp diagnostics"), new String[][] { { "", t(a, "Off"), "" },
+            { "1", t(a, "On"), t(a, "On: records up to 128 Vulkan pipeline decisions (requested / eligible / applied, colour and depth targets, dimensions). Restart the game, reproduce the shadow issue, then make a debug report. No rendering setting is changed.") } });
         action(a, t(a, "Capture a frame"), t(a, "Close this menu within 3 seconds and stay where the problem shows: the next frame is saved, step by step, as pictures and notes in Download (a ZIP ending in frame-capture.zip). Attach it to your issue."),
                () -> { try (java.io.FileWriter w = new java.io.FileWriter(new File(GameSettings.dir(a), "capture.req"))) { w.write("90"); } catch (IOException e) { }
                        android.widget.Toast.makeText(a, t(a, "Capturing in 3 seconds: close the menu."), android.widget.Toast.LENGTH_LONG).show(); });

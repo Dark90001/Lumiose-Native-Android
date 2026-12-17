@@ -5872,6 +5872,17 @@ static int depth_clamp_here(void) {
     static int all = -1; if (all < 0) { const char *e = getenv("DM_VK_CLAMP_COLOR"); all = e ? atoi(e) != 0 : !DM_PORT_LUMIOSE; }
     return all || !P.ncolor || !P.hd || P.dsq;
 }
+// A bounded trace of the actual pass decision, requested only from Bug reports. It records pipeline builds,
+// not every draw, and never changes the decision above. One start writes at most 128 entries.
+static void depth_clamp_trace(int requested, int eligible, int result) {
+    static _Atomic unsigned n;
+    const char *e = getenv("DM_VK_TRACE_DEPTH_CLAMP");
+    if (!e || atoi(e) == 0) return;
+    unsigned i = atomic_fetch_add(&n, 1);
+    if (i >= 128) return;
+    VLOG("depth-clamp[%u]: requested=%d eligible=%d result=%d colors=%u depth=%d stencil=%d square=%d target=%ux%u",
+         i + 1, requested, eligible, result, P.ncolor, P.hd, P.hs, P.dsq, P.tw, P.th);
+}
 int nvn_port_lumiose(void) { return DM_PORT_LUMIOSE; }   // (hle_nvn.c: its Lumiose Native defaults; game_profile.h is this file's)
 // vbm: the vertex bindings the pipeline reads (bit 16: the zeros of unbound attributes), so the draw binds and looks up only those
 static VkPipeline pso_get(vprog *pr, VkPrimitiveTopology topo, uint32_t *vbm) {
@@ -5880,7 +5891,11 @@ static VkPipeline pso_get(vprog *pr, VkPrimitiveTopology topo, uint32_t *vbm) {
     for (int i = 0; i < 5; i++) k.sh[i] = pr->sh[i];
     memcpy(k.cfmt, P.cfmt, sizeof k.cfmt); k.dfmt = P.hd ? P.dfmt : 0; k.sfmt = P.hs ? P.sfmt : 0; k.samples = (uint8_t)P.samples; k.b10 = (uint8_t)P.b10;
     k.chmask = S.chmask.mask; k.blend_en = (uint8_t)S.color.blend_en; for (int i = 0; i < 8; i++) if (k.cfmt[i]) k.blend[i] = S.blend[i];
-    k.a2c = S.ms.a2c; k.poly = S.poly.mode == NVN_POLYGON_MODE_LINE ? 1 : S.poly.mode == NVN_POLYGON_MODE_POINT ? 2 : 0; k.clamp = (uint8_t)(S.depth_clamp && depth_clamp_here()); k.topo = (uint8_t)topo_class(topo);
+    k.a2c = S.ms.a2c; k.poly = S.poly.mode == NVN_POLYGON_MODE_LINE ? 1 : S.poly.mode == NVN_POLYGON_MODE_POINT ? 2 : 0;
+    int dc_eligible = !P.ncolor || !P.hd || P.dsq;
+    int dc_result = S.depth_clamp && depth_clamp_here();
+    k.clamp = (uint8_t)dc_result; depth_clamp_trace(S.depth_clamp, dc_eligible, dc_result);
+    k.topo = (uint8_t)topo_class(topo);
     k.logic_en = S.color.logic_op != NVN_LOGIC_OP_COPY; k.logic_op = (uint8_t)S.color.logic_op; k.depth_zero = (uint8_t)atomic_load(&g_depth_zero); k.yflip = (uint8_t)(g_yflip && !atomic_load(&g_origin_ll)); k.discard = (uint8_t)!!S.rast_discard;
     if (P_tf && g_tf_pts > 0) { k.discard = 0; k.tfpts = (uint8_t)P.ncolor; }   // (a capture drawn as points: tf_points.h)
     k.ds_swap = (uint8_t)g_ds_swap; k.lgrp = (uint8_t)(g_lsplit ? g_lsplit - 1 : 0);
